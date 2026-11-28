@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
+	"strconv"
 	"time"
 )
 
@@ -91,6 +94,17 @@ type OnlineConfAdminsResponse struct {
 	Admins []OnlineConfAdmin `json:"admins"`
 }
 
+// FeatureFlagEvaluationResponse содержит результат применения feature flag к пользователю.
+type FeatureFlagEvaluationResponse struct {
+	Scope      OnlineConfScope `json:"scope" example:"posts"`
+	Name       string          `json:"name" example:"likes_enabled"`
+	ProfileUID string          `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Enabled    bool            `json:"enabled"`
+	Reason     string          `json:"reason" example:"rollout" enums:"exclude,include,rollout"`
+	Rollout    int             `json:"rollout" example:"20"`
+	Bucket     int             `json:"bucket" example:"12"`
+}
+
 // OnlineConfFlagTarget содержит внутренние и публичные данные пользователя для раскатки флага
 type OnlineConfFlagTarget struct {
 	ProfileID  int64                    `json:"-"`
@@ -110,4 +124,12 @@ type OnlineConfSnapshot struct {
 	Scope   OnlineConfScope                   `json:"scope" example:"posts"`
 	Configs map[string]json.RawMessage        `json:"configs"`
 	Flags   map[string]OnlineConfFlagSnapshot `json:"flags"`
+}
+
+// FeatureFlagBucket возвращает постоянную корзину пользователя от 0 до 99.
+// Одинаковая пара пользователя и флага всегда попадёт в одну и ту же корзину.
+func FeatureFlagBucket(profileID int64, scope OnlineConfScope, name string) int {
+	value := string(scope) + "/" + name + ":" + strconv.FormatInt(profileID, 10)
+	digest := sha256.Sum256([]byte(value))
+	return int(binary.BigEndian.Uint64(digest[:8]) % 100)
 }

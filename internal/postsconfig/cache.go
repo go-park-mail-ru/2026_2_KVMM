@@ -2,12 +2,9 @@ package postsconfig
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -28,8 +25,8 @@ func likesEnabled(f domain.OnlineConfFlagSnapshot, userID int64) bool {
 	if slices.Contains(f.IncludeIDs, userID) {
 		return true
 	}
-	hash := sha256.Sum256([]byte("posts/likes_enabled:" + strconv.FormatInt(userID, 10)))
-	return binary.BigEndian.Uint64(hash[:8])%100 < uint64(f.Rollout)
+	bucket := domain.FeatureFlagBucket(userID, domain.OnlineConfScopePosts, "likes_enabled")
+	return bucket < f.Rollout
 }
 
 type snapshot struct {

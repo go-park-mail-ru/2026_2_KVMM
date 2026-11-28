@@ -26,6 +26,7 @@ type adminUseCase interface {
 	GrantAdmin(ctx context.Context, sessionToken, csrfToken string, req domain.GrantOnlineConfAdminRequest) (domain.OnlineConfAdmin, error)
 	RevokeAdmin(ctx context.Context, sessionToken, csrfToken, profileUID string) error
 	ListAdmins(ctx context.Context, sessionToken string) ([]domain.OnlineConfAdmin, error)
+	EvaluateFlag(ctx context.Context, sessionToken string, scope domain.OnlineConfScope, name string, profileUID string) (domain.FeatureFlagEvaluationResponse, error)
 }
 
 // Handler обрабатывает HTTP-запросы административной панели OnlineConf.
@@ -51,6 +52,7 @@ func NewRouter(handler *Handler) http.Handler {
 	router.HandleFunc("/api/onlineconf/admin/admins", handler.GrantAdmin).Methods(http.MethodPost)
 	router.HandleFunc("/api/onlineconf/admin/admins", handler.ListAdmins).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/admins/{profile_uid}", handler.RevokeAdmin).Methods(http.MethodDelete)
+	router.HandleFunc("/api/onlineconf/admin/flags/{scope}/{name}/check", handler.EvaluateFlag).Methods(http.MethodGet)
 	return router
 }
 
@@ -268,6 +270,41 @@ func (h *Handler) RevokeAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// EvaluateFlag проверяет, применится ли feature flag к пользователю.
+// @Summary Проверить feature flag для пользователя
+// @Tags onlineconf
+// @Security SessionCookie
+// @Produce json
+// @Param scope path string true "Scope flag"
+// @Param name path string true "Имя flag"
+// @Param profile_uid query string true "UUID пользователя"
+// @Success 200 {object} domain.FeatureFlagEvaluationResponse
+// @Failure 400 {object} domain.ErrorResponse
+// @Failure 401 {object} domain.ErrorResponse
+// @Failure 403 {object} domain.ErrorResponse
+// @Failure 404 {object} domain.ErrorResponse
+// @Failure 500 {object} domain.ErrorResponse
+// @Router /api/onlineconf/admin/flags/{scope}/{name}/check [get]
+func (h *Handler) EvaluateFlag(w http.ResponseWriter, r *http.Request) {
+	profileUID, err := helpers.UUIDQuery(r, "profile_uid")
+	if err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	result, err := h.useCase.EvaluateFlag(
+		r.Context(),
+		helpers.SessionCookie(r),
+		domain.OnlineConfScope(strings.TrimSpace(mux.Vars(r)["scope"])),
+		strings.TrimSpace(mux.Vars(r)["name"]),
+		profileUID,
+	)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) writeError(w http.ResponseWriter, err error) {

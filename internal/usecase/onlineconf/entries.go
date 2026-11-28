@@ -29,8 +29,64 @@ type entryRepository interface {
 	CreateEntry(context.Context, repository.CreateOnlineConfEntryParams) (domain.OnlineConfEntry, error)
 	UpdateEntry(context.Context, string, repository.UpdateOnlineConfEntryParams) (domain.OnlineConfEntry, error)
 	ReadEntry(context.Context, string) (domain.OnlineConfEntry, error)
+	ReadEntryByScopeName(context.Context, domain.OnlineConfScope, string) (domain.OnlineConfEntry, error)
 	ListEntries(context.Context, domain.OnlineConfScope, string) ([]domain.OnlineConfEntry, error)
 	Snapshot(context.Context, domain.OnlineConfScope) (domain.OnlineConfSnapshot, error)
+}
+
+// EvaluateFlag показывает, применится ли конкретный feature flag к пользователю.
+func (u *AdminUseCase) EvaluateFlag(
+	ctx context.Context,
+	sessionToken string,
+	scope domain.OnlineConfScope,
+	name string,
+	profileUID string,
+) (domain.FeatureFlagEvaluationResponse, error) {
+	if _, err := u.authorizeRead(ctx, sessionToken); err != nil {
+		return domain.FeatureFlagEvaluationResponse{}, err
+	}
+	if !isOnlineConfScope(scope) {
+		return domain.FeatureFlagEvaluationResponse{}, fmt.Errorf("%w: unknown scope", ErrInvalidEntry)
+	}
+	name = strings.TrimSpace(name)
+	profileUID = strings.ToLower(strings.TrimSpace(profileUID))
+	if name == "" || profileUID == "" {
+		return domain.FeatureFlagEvaluationResponse{}, fmt.Errorf("%w: name and profile_uid are required", ErrInvalidEntry)
+	}
+	entry, err := u.entries.ReadEntryByScopeName(ctx, scope, name)
+	if err != nil {
+		return domain.FeatureFlagEvaluationResponse{}, err
+	}
+	if entry.Kind != domain.OnlineConfEntryFlag || entry.Rollout == nil {
+		return domain.FeatureFlagEvaluationResponse{}, fmt.Errorf("%w: entry must have kind flag", ErrInvalidEntry)
+	}
+	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
+	if err != nil {
+		if errors.Is(err, repository.ErrProfileNotFound) {
+			return domain.FeatureFlagEvaluationResponse{}, fmt.Errorf("%w: profile does not exist", ErrInvalidEntry)
+		}
+		return domain.FeatureFlagEvaluationResponse{}, err
+	}
+	bucket := domain.FeatureFlagBucket(profileID, scope, name)
+	response := domain.FeatureFlagEvaluationResponse{
+		Scope:      scope,
+		Name:       name,
+		ProfileUID: profileUID,
+		Rollout:    *entry.Rollout,
+		Bucket:     bucket,
+	}
+	if containsUID(entry.Exclude, profileUID) {
+		response.Reason = "exclude"
+		return response, nil
+	}
+	if containsUID(entry.Include, profileUID) {
+		response.Enabled = true
+		response.Reason = "include"
+		return response, nil
+	}
+	response.Enabled = bucket < *entry.Rollout
+	response.Reason = "rollout"
+	return response, nil
 }
 
 type adminRepository interface {
@@ -351,7 +407,7 @@ func (u *AdminUseCase) resolveTargets(
 	seen := make(map[string]struct{}, len(include)+len(exclude))
 	appendTargets := func(values []string, mode domain.OnlineConfFlagTargetMode) error {
 		for _, value := range values {
-			uid := strings.TrimSpace(value)
+			uid := strings.ToLower(strings.TrimSpace(value))
 			if uid == "" {
 				return fmt.Errorf("%w: profile UUID is required", ErrInvalidEntry)
 			}
@@ -391,4 +447,13 @@ func isOnlineConfScope(scope domain.OnlineConfScope) bool {
 	default:
 		return false
 	}
+}
+
+func containsUID(values []string, value string) bool {
+	for _, item := range values {
+		if item == value {
+			return true
+		}
+	}
+	return false
 }

@@ -141,6 +141,9 @@ components:
           type: string
         created_at:
           type: string
+        is_subscribed:
+          example: true
+          type: boolean
         subscribers_count:
           example: 42
           type: integer
@@ -224,6 +227,33 @@ components:
       required:
       - community_name
       type: object
+    domain.CreateOnlineConfEntryRequest:
+      properties:
+        exclude:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        include:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        kind:
+          $ref: '#/components/schemas/domain.OnlineConfEntryKind'
+          example: config
+        name:
+          example: max_text_length
+          type: string
+        rollout:
+          example: 20
+          type: integer
+        scope:
+          $ref: '#/components/schemas/domain.OnlineConfScope'
+          example: posts
+        value:
+          type: object
+      type: object
     domain.CreatePostRequest:
       properties:
         media_urls:
@@ -233,7 +263,6 @@ components:
           uniqueItems: false
         post_text:
           example: Привет, мир!
-          maxLength: 2048
           type: string
       type: object
     domain.CreateRelationshipRequest:
@@ -276,6 +305,33 @@ components:
           example: Invalid credentials
           type: string
       type: object
+    domain.FeatureFlagEvaluationResponse:
+      properties:
+        bucket:
+          example: 12
+          type: integer
+        enabled:
+          type: boolean
+        name:
+          example: likes_enabled
+          type: string
+        profile_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+        reason:
+          enum:
+          - exclude
+          - include
+          - rollout
+          example: rollout
+          type: string
+        rollout:
+          example: 20
+          type: integer
+        scope:
+          $ref: '#/components/schemas/domain.OnlineConfScope'
+          example: posts
+      type: object
     domain.FeedResponse:
       properties:
         cursor:
@@ -306,6 +362,12 @@ components:
       - GenderMale
       - GenderFemale
       - GenderOther
+    domain.GrantOnlineConfAdminRequest:
+      properties:
+        profile_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+      type: object
     domain.LoginByEmailRequest:
       properties:
         code:
@@ -402,6 +464,122 @@ components:
           type: array
           uniqueItems: false
       type: object
+    domain.OnlineConfAdmin:
+      properties:
+        created_at:
+          type: string
+        is_bootstrap:
+          type: boolean
+        profile_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+      type: object
+    domain.OnlineConfAdminsResponse:
+      properties:
+        admins:
+          items:
+            $ref: '#/components/schemas/domain.OnlineConfAdmin'
+          type: array
+          uniqueItems: false
+      type: object
+    domain.OnlineConfEntriesResponse:
+      properties:
+        entries:
+          items:
+            $ref: '#/components/schemas/domain.OnlineConfEntry'
+          type: array
+          uniqueItems: false
+      type: object
+    domain.OnlineConfEntry:
+      properties:
+        created_at:
+          type: string
+        exclude:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        include:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        kind:
+          $ref: '#/components/schemas/domain.OnlineConfEntryKind'
+          example: config
+        name:
+          example: max_text_length
+          type: string
+        rollout:
+          example: 20
+          type: integer
+        scope:
+          $ref: '#/components/schemas/domain.OnlineConfScope'
+          example: posts
+        uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+        updated_at:
+          type: string
+        value:
+          type: object
+      type: object
+    domain.OnlineConfEntryKind:
+      enum:
+      - config
+      - flag
+      type: string
+      x-enum-varnames:
+      - OnlineConfEntryConfig
+      - OnlineConfEntryFlag
+    domain.OnlineConfFlagSnapshot:
+      properties:
+        exclude_ids:
+          items:
+            type: integer
+          type: array
+          uniqueItems: false
+        include_ids:
+          items:
+            type: integer
+          type: array
+          uniqueItems: false
+        rollout:
+          example: 20
+          type: integer
+      type: object
+    domain.OnlineConfScope:
+      enum:
+      - frontend
+      - auth
+      - user
+      - posts
+      - community
+      - backend
+      type: string
+      x-enum-varnames:
+      - OnlineConfScopeFrontend
+      - OnlineConfScopeAuth
+      - OnlineConfScopeUser
+      - OnlineConfScopePosts
+      - OnlineConfScopeCommunity
+      - OnlineConfScopeBackend
+    domain.OnlineConfSnapshot:
+      properties:
+        configs:
+          additionalProperties:
+            items:
+              type: integer
+            type: array
+          type: object
+        flags:
+          additionalProperties:
+            $ref: '#/components/schemas/domain.OnlineConfFlagSnapshot'
+          type: object
+        scope:
+          $ref: '#/components/schemas/domain.OnlineConfScope'
+          example: posts
+      type: object
     domain.Post:
       properties:
         author:
@@ -486,10 +664,16 @@ components:
         birthday:
           example: "2000-05-14T00:00:00Z"
           type: string
+        city:
+          example: Москва
+          type: string
         created_at:
           example: "2026-01-01T12:00:00Z"
           type: string
         deleted_at:
+          type: string
+        education:
+          example: МГУ
           type: string
         email:
           example: ivan@example.com
@@ -517,6 +701,9 @@ components:
           type: string
         updated_at:
           example: "2026-01-02T12:00:00Z"
+          type: string
+        workplace:
+          example: ООО Пример
           type: string
       type: object
     domain.ProfileRelationship:
@@ -767,11 +954,28 @@ components:
           minLength: 2
           type: string
       type: object
+    domain.UpdateOnlineConfEntryRequest:
+      properties:
+        exclude:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        include:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        rollout:
+          example: 20
+          type: integer
+        value:
+          type: object
+      type: object
     domain.UpdatePostRequest:
       properties:
         post_text:
           example: Обновлённый текст
-          maxLength: 2048
           type: string
         post_uid:
           example: 550e8400-e29b-41d4-a716-446655440000
@@ -789,8 +993,16 @@ components:
         birthday:
           example: "2000-05-14"
           type: string
+        city:
+          example: Москва
+          maxLength: 128
+          type: string
         confirm_password:
           example: sjkdfhgs4536njbjjkh
+          type: string
+        education:
+          example: МГУ
+          maxLength: 256
           type: string
         email:
           example: ivan@example.com
@@ -829,6 +1041,10 @@ components:
           example: Иванов
           maxLength: 32
           minLength: 2
+          type: string
+        workplace:
+          example: ООО Пример
+          maxLength: 256
           type: string
       type: object
     domain.UserPostsResponse:
@@ -2234,6 +2450,387 @@ paths:
       summary: Лента публикаций
       tags:
       - feed
+  /api/onlineconf/admin/admins:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.OnlineConfAdminsResponse'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Получить администраторов OnlineConf
+      tags:
+      - onlineconf
+    post:
+      parameters:
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/domain.GrantOnlineConfAdminRequest'
+              description: UUID профиля
+              summary: request
+        description: UUID профиля
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.OnlineConfAdmin'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Выдать права администратора OnlineConf
+      tags:
+      - onlineconf
+  /api/onlineconf/admin/admins/{profile_uid}:
+    delete:
+      parameters:
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      - description: UUID профиля
+        in: path
+        name: profile_uid
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Отозвать права администратора OnlineConf
+      tags:
+      - onlineconf
+  /api/onlineconf/admin/entries:
+    get:
+      parameters:
+      - description: 'Scope: frontend, auth, user, posts, community или backend'
+        in: query
+        name: scope
+        schema:
+          type: string
+      - description: Подстрока имени
+        in: query
+        name: q
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.OnlineConfEntriesResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Получить конфигурации и feature flags
+      tags:
+      - onlineconf
+    post:
+      parameters:
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/domain.CreateOnlineConfEntryRequest'
+              description: Новая запись
+              summary: request
+        description: Новая запись
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.OnlineConfEntry'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Создать конфигурацию или feature flag
+      tags:
+      - onlineconf
+  /api/onlineconf/admin/entries/{uid}:
+    patch:
+      parameters:
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      - description: UUID записи
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/domain.UpdateOnlineConfEntryRequest'
+              description: Изменяемые поля
+              summary: request
+        description: Изменяемые поля
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.OnlineConfEntry'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Изменить конфигурацию или feature flag
+      tags:
+      - onlineconf
+  /api/onlineconf/admin/flags/{scope}/{name}/check:
+    get:
+      parameters:
+      - description: Scope flag
+        in: path
+        name: scope
+        required: true
+        schema:
+          type: string
+      - description: Имя flag
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      - description: UUID пользователя
+        in: query
+        name: profile_uid
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.FeatureFlagEvaluationResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Проверить feature flag для пользователя
+      tags:
+      - onlineconf
   /api/posts/{uid}/like:
     delete:
       parameters:
@@ -3317,6 +3914,71 @@ paths:
       summary: Получить список связей по типам
       tags:
       - relationships
+  /internal/onlineconf/admin/access:
+    get:
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+      security:
+      - SessionCookie: []
+      summary: Проверить доступ к OnlineConf
+      tags:
+      - onlineconf
+  /internal/onlineconf/snapshot:
+    get:
+      parameters:
+      - description: 'Scope: frontend, auth, user, posts, community или backend'
+        in: query
+        name: scope
+        required: true
+        schema:
+          type: string
+      - description: Внутренний токен сервиса
+        in: header
+        name: X-OnlineConf-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.OnlineConfSnapshot'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      summary: Получить внутренний снимок OnlineConf
+      tags:
+      - onlineconf
 servers:
 - description: Локальный backend
   url: http://localhost

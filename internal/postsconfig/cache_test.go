@@ -17,3 +17,20 @@ func TestLikesPercentage(t *testing.T) {
 		t.Fatal("a bucket equal to rollout must be disabled")
 	}
 }
+
+func TestLikesPriority(t *testing.T) {
+	if !likesEnabled(domain.OnlineConfFlagSnapshot{
+		Rollout:    0,
+		IncludeIDs: []int64{1},
+	}, 1) {
+		t.Fatal("include must enable a flag even with zero rollout")
+	}
+
+	if likesEnabled(domain.OnlineConfFlagSnapshot{
+		Rollout:    100,
+		IncludeIDs: []int64{1},
+		ExcludeIDs: []int64{1},
+	}, 1) {
+		t.Fatal("exclude must have priority over include and rollout")
+	}
+}

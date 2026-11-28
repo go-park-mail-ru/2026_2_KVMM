@@ -64,6 +64,12 @@ const readOnlineConfEntryQuery = `
 	FROM onlineconf_entry
 	WHERE uid = $1::uuid`
 
+const readOnlineConfEntryByScopeNameQuery = `
+	SELECT ` + onlineConfEntryColumns + `
+	FROM onlineconf_entry
+	WHERE scope = $1
+		AND name = $2`
+
 const listOnlineConfEntriesQuery = `
 	SELECT ` + onlineConfEntryColumns + `
 	FROM onlineconf_entry
@@ -244,6 +250,29 @@ func (r *OnlineConfRepository) UpdateEntry(
 // ReadEntry возвращает запись OnlineConf вместе с персональными правилами feature flag.
 func (r *OnlineConfRepository) ReadEntry(ctx context.Context, uid string) (domain.OnlineConfEntry, error) {
 	entry, err := scanOnlineConfEntry(r.pool.QueryRow(ctx, readOnlineConfEntryQuery, strings.TrimSpace(uid)))
+	if err != nil {
+		return domain.OnlineConfEntry{}, normalizeOnlineConfEntryError(err)
+	}
+	targetsByEntry, err := readOnlineConfTargets(ctx, r.pool, []int64{entry.ID})
+	if err != nil {
+		return domain.OnlineConfEntry{}, err
+	}
+	applyOnlineConfTargets(&entry, targetsByEntry[entry.ID])
+	return entry, nil
+}
+
+// ReadEntryByScopeName возвращает запись OnlineConf по scope и имени вместе с правилами пользователей.
+func (r *OnlineConfRepository) ReadEntryByScopeName(
+	ctx context.Context,
+	scope domain.OnlineConfScope,
+	name string,
+) (domain.OnlineConfEntry, error) {
+	entry, err := scanOnlineConfEntry(r.pool.QueryRow(
+		ctx,
+		readOnlineConfEntryByScopeNameQuery,
+		string(scope),
+		strings.TrimSpace(name),
+	))
 	if err != nil {
 		return domain.OnlineConfEntry{}, normalizeOnlineConfEntryError(err)
 	}
