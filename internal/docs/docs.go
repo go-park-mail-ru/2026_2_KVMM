@@ -758,29 +758,6 @@ const docTemplate = `{
                     "OnlineConfEntryFlag"
                 ]
             },
-            "domain.OnlineConfFlagSnapshot": {
-                "properties": {
-                    "exclude_ids": {
-                        "items": {
-                            "type": "integer"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "include_ids": {
-                        "items": {
-                            "type": "integer"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "rollout": {
-                        "example": 20,
-                        "type": "integer"
-                    }
-                },
-                "type": "object"
-            },
             "domain.OnlineConfScope": {
                 "enum": [
                     "frontend",
@@ -799,30 +776,6 @@ const docTemplate = `{
                     "OnlineConfScopeCommunity",
                     "OnlineConfScopeBackend"
                 ]
-            },
-            "domain.OnlineConfSnapshot": {
-                "properties": {
-                    "configs": {
-                        "additionalProperties": {
-                            "items": {
-                                "type": "integer"
-                            },
-                            "type": "array"
-                        },
-                        "type": "object"
-                    },
-                    "flags": {
-                        "additionalProperties": {
-                            "$ref": "#/components/schemas/domain.OnlineConfFlagSnapshot"
-                        },
-                        "type": "object"
-                    },
-                    "scope": {
-                        "$ref": "#/components/schemas/domain.OnlineConfScope",
-                        "example": "posts"
-                    }
-                },
-                "type": "object"
             },
             "domain.Post": {
                 "properties": {
@@ -6171,76 +6124,6 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "Проверить доступ к OnlineConf",
-                "tags": [
-                    "onlineconf"
-                ]
-            }
-        },
-        "/internal/onlineconf/snapshot": {
-            "get": {
-                "parameters": [
-                    {
-                        "description": "Scope: frontend, auth, user, posts, community или backend",
-                        "in": "query",
-                        "name": "scope",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "description": "Внутренний токен сервиса",
-                        "in": "header",
-                        "name": "X-OnlineConf-Token",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/domain.OnlineConfSnapshot"
-                                }
-                            }
-                        },
-                        "description": "OK"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/domain.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad Request"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/domain.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/domain.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal Server Error"
-                    }
-                },
-                "summary": "Получить внутренний снимок OnlineConf",
                 "tags": [
                     "onlineconf"
                 ]

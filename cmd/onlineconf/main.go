@@ -114,7 +114,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              cfg.OnlineConf.HTTPAddr,
-		Handler:           onlineconfhandler.NewRouter(onlineconfhandler.NewHandler(adminUseCase, cfg.OnlineConf.InternalToken)),
+		Handler:           onlineconfhandler.NewRouter(onlineconfhandler.NewHandler(adminUseCase)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

@@ -3,7 +3,6 @@ package onlineconf
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"net/http"
 	"strings"
@@ -22,7 +21,6 @@ type adminUseCase interface {
 	ListEntries(ctx context.Context, sessionToken string, scope domain.OnlineConfScope, query string) ([]domain.OnlineConfEntry, error)
 	CreateEntry(ctx context.Context, sessionToken, csrfToken string, req domain.CreateOnlineConfEntryRequest) (domain.OnlineConfEntry, error)
 	UpdateEntry(ctx context.Context, sessionToken, csrfToken string, entryUID string, req domain.UpdateOnlineConfEntryRequest) (domain.OnlineConfEntry, error)
-	Snapshot(ctx context.Context, scope domain.OnlineConfScope) (domain.OnlineConfSnapshot, error)
 	GrantAdmin(ctx context.Context, sessionToken, csrfToken string, req domain.GrantOnlineConfAdminRequest) (domain.OnlineConfAdmin, error)
 	RevokeAdmin(ctx context.Context, sessionToken, csrfToken, profileUID string) error
 	ListAdmins(ctx context.Context, sessionToken string) ([]domain.OnlineConfAdmin, error)
@@ -31,13 +29,12 @@ type adminUseCase interface {
 
 // Handler обрабатывает HTTP-запросы административной панели OnlineConf.
 type Handler struct {
-	useCase       adminUseCase
-	internalToken string
+	useCase adminUseCase
 }
 
 // NewHandler создаёт HTTP-обработчик административного API OnlineConf.
-func NewHandler(useCase adminUseCase, internalToken string) *Handler {
-	return &Handler{useCase: useCase, internalToken: internalToken}
+func NewHandler(useCase adminUseCase) *Handler {
+	return &Handler{useCase: useCase}
 }
 
 // NewRouter создаёт маршруты HTTP API OnlineConf.
@@ -45,7 +42,6 @@ func NewRouter(handler *Handler) http.Handler {
 	router := mux.NewRouter()
 	router.HandleFunc("/health", Health).Methods(http.MethodGet)
 	router.HandleFunc("/internal/onlineconf/admin/access", handler.Access).Methods(http.MethodGet)
-	router.HandleFunc("/internal/onlineconf/snapshot", handler.Snapshot).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.ListEntries).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.CreateEntry).Methods(http.MethodPost)
 	router.HandleFunc("/api/onlineconf/admin/entries/{uid}", handler.UpdateEntry).Methods(http.MethodPatch)
@@ -76,30 +72,6 @@ func (h *Handler) Access(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// Snapshot возвращает снимок конфигураций одного scope для продуктового сервиса.
-// @Summary Получить внутренний снимок OnlineConf
-// @Tags onlineconf
-// @Produce json
-// @Param scope query string true "Scope: frontend, auth, user, posts, community или backend"
-// @Param X-OnlineConf-Token header string true "Внутренний токен сервиса"
-// @Success 200 {object} domain.OnlineConfSnapshot
-// @Failure 400 {object} domain.ErrorResponse
-// @Failure 401 {object} domain.ErrorResponse
-// @Failure 500 {object} domain.ErrorResponse
-// @Router /internal/onlineconf/snapshot [get]
-func (h *Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
-	if h.internalToken == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-OnlineConf-Token")), []byte(h.internalToken)) != 1 {
-		helpers.WriteError(w, http.StatusUnauthorized, "unauthorized", "valid internal token is required")
-		return
-	}
-	snapshot, err := h.useCase.Snapshot(r.Context(), domain.OnlineConfScope(strings.TrimSpace(r.URL.Query().Get("scope"))))
-	if err != nil {
-		h.writeError(w, err)
-		return
-	}
-	helpers.WriteJSON(w, http.StatusOK, snapshot)
 }
 
 // ListEntries возвращает конфигурации и feature flags с фильтрацией по scope и названию.
