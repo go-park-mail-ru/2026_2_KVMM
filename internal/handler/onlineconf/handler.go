@@ -23,6 +23,9 @@ type adminUseCase interface {
 	CreateEntry(ctx context.Context, sessionToken, csrfToken string, req domain.CreateOnlineConfEntryRequest) (domain.OnlineConfEntry, error)
 	UpdateEntry(ctx context.Context, sessionToken, csrfToken string, entryUID string, req domain.UpdateOnlineConfEntryRequest) (domain.OnlineConfEntry, error)
 	Snapshot(ctx context.Context, scope domain.OnlineConfScope) (domain.OnlineConfSnapshot, error)
+	GrantAdmin(ctx context.Context, sessionToken, csrfToken string, req domain.GrantOnlineConfAdminRequest) (domain.OnlineConfAdmin, error)
+	RevokeAdmin(ctx context.Context, sessionToken, csrfToken, profileUID string) error
+	ListAdmins(ctx context.Context, sessionToken string) ([]domain.OnlineConfAdmin, error)
 }
 
 // Handler обрабатывает HTTP-запросы административной панели OnlineConf.
@@ -45,6 +48,9 @@ func NewRouter(handler *Handler) http.Handler {
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.ListEntries).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.CreateEntry).Methods(http.MethodPost)
 	router.HandleFunc("/api/onlineconf/admin/entries/{uid}", handler.UpdateEntry).Methods(http.MethodPatch)
+	router.HandleFunc("/api/onlineconf/admin/admins", handler.GrantAdmin).Methods(http.MethodPost)
+	router.HandleFunc("/api/onlineconf/admin/admins", handler.ListAdmins).Methods(http.MethodGet)
+	router.HandleFunc("/api/onlineconf/admin/admins/{profile_uid}", handler.RevokeAdmin).Methods(http.MethodDelete)
 	return router
 }
 
@@ -185,6 +191,85 @@ func (h *Handler) UpdateEntry(w http.ResponseWriter, r *http.Request) {
 	helpers.WriteJSON(w, http.StatusOK, entry)
 }
 
+// GrantAdmin выдаёт пользователю доступ к административной панели OnlineConf.
+// @Summary Выдать права администратора OnlineConf
+// @Tags onlineconf
+// @Security SessionCookie
+// @Accept json
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF-токен"
+// @Param request body domain.GrantOnlineConfAdminRequest true "UUID профиля"
+// @Success 201 {object} domain.OnlineConfAdmin
+// @Failure 400 {object} domain.ErrorResponse
+// @Failure 401 {object} domain.ErrorResponse
+// @Failure 403 {object} domain.ErrorResponse
+// @Failure 409 {object} domain.ErrorResponse
+// @Failure 500 {object} domain.ErrorResponse
+// @Router /api/onlineconf/admin/admins [post]
+func (h *Handler) GrantAdmin(w http.ResponseWriter, r *http.Request) {
+	var req domain.GrantOnlineConfAdminRequest
+	if err := helpers.DecodeJSON(w, r, &req); err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	if !helpers.IsUUID(req.ProfileUID) {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "profile_uid must be a valid UUID")
+		return
+	}
+	admin, err := h.useCase.GrantAdmin(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), req)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusCreated, admin)
+}
+
+// ListAdmins возвращает всех пользователей с доступом к OnlineConf.
+// @Summary Получить администраторов OnlineConf
+// @Tags onlineconf
+// @Security SessionCookie
+// @Produce json
+// @Success 200 {object} domain.OnlineConfAdminsResponse
+// @Failure 401 {object} domain.ErrorResponse
+// @Failure 403 {object} domain.ErrorResponse
+// @Failure 500 {object} domain.ErrorResponse
+// @Router /api/onlineconf/admin/admins [get]
+func (h *Handler) ListAdmins(w http.ResponseWriter, r *http.Request) {
+	admins, err := h.useCase.ListAdmins(r.Context(), helpers.SessionCookie(r))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, domain.OnlineConfAdminsResponse{Admins: admins})
+}
+
+// RevokeAdmin отзывает доступ пользователя к административной панели OnlineConf.
+// @Summary Отозвать права администратора OnlineConf
+// @Tags onlineconf
+// @Security SessionCookie
+// @Produce json
+// @Param X-CSRF-Token header string true "CSRF-токен"
+// @Param profile_uid path string true "UUID профиля"
+// @Success 204
+// @Failure 400 {object} domain.ErrorResponse
+// @Failure 401 {object} domain.ErrorResponse
+// @Failure 403 {object} domain.ErrorResponse
+// @Failure 404 {object} domain.ErrorResponse
+// @Failure 500 {object} domain.ErrorResponse
+// @Router /api/onlineconf/admin/admins/{profile_uid} [delete]
+func (h *Handler) RevokeAdmin(w http.ResponseWriter, r *http.Request) {
+	profileUID := strings.ToLower(strings.TrimSpace(mux.Vars(r)["profile_uid"]))
+	if !helpers.IsUUID(profileUID) {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "profile_uid must be a valid UUID")
+		return
+	}
+	if err := h.useCase.RevokeAdmin(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), profileUID); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, sessionusecase.ErrUnauthorized):
@@ -199,6 +284,12 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		helpers.WriteError(w, http.StatusNotFound, "not_found", "onlineconf entry not found")
 	case errors.Is(err, onlineconfusecase.ErrEntryConflict):
 		helpers.WriteError(w, http.StatusConflict, "conflict", "onlineconf entry already exists")
+	case errors.Is(err, onlineconfusecase.ErrInvalidAdmin):
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+	case errors.Is(err, onlineconfusecase.ErrAdminNotFound):
+		helpers.WriteError(w, http.StatusNotFound, "not_found", "onlineconf administrator not found")
+	case errors.Is(err, onlineconfusecase.ErrAdminConflict):
+		helpers.WriteError(w, http.StatusConflict, "conflict", "onlineconf administrator already has access")
 	default:
 		helpers.WriteInternalError(w, "onlineconf", err)
 	}

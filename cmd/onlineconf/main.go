@@ -92,9 +92,10 @@ func main() {
 	onlineConfRepository := repository.NewOnlineConfRepository(database)
 	adminUseCase := onlineconfusecase.NewAdminUseCase(
 		onlineConfRepository,
+		onlineConfRepository,
 		sessionusecase.New(authClient),
 		profilesClient,
-		bootstrap.Profile.ID,
+		bootstrap.Profile,
 	)
 	grpcListener, err := net.Listen("tcp", cfg.OnlineConf.GRPCAddr)
 	if err != nil {

@@ -74,6 +74,23 @@ type UpdateOnlineConfEntryRequest struct {
 	Exclude *[]string        `json:"exclude,omitempty"`
 }
 
+// GrantOnlineConfAdminRequest содержит UUID профиля, которому выдаётся доступ к админке.
+type GrantOnlineConfAdminRequest struct {
+	ProfileUID string `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+}
+
+// OnlineConfAdmin описывает дополнительного администратора OnlineConf.
+type OnlineConfAdmin struct {
+	ProfileUID  string    `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	CreatedAt   time.Time `json:"created_at"`
+	IsBootstrap bool      `json:"is_bootstrap"`
+}
+
+// OnlineConfAdminsResponse содержит всех пользователей с доступом к OnlineConf.
+type OnlineConfAdminsResponse struct {
+	Admins []OnlineConfAdmin `json:"admins"`
+}
+
 // OnlineConfFlagTarget содержит внутренние и публичные данные пользователя для раскатки флага
 type OnlineConfFlagTarget struct {
 	ProfileID  int64                    `json:"-"`

@@ -16,8 +16,11 @@ import (
 var (
 	ErrForbidden     = errors.New("onlineconf admin access required")
 	ErrInvalidEntry  = errors.New("invalid onlineconf entry")
+	ErrInvalidAdmin  = errors.New("invalid onlineconf administrator")
 	ErrEntryNotFound = repository.ErrOnlineConfEntryNotFound
 	ErrEntryConflict = repository.ErrOnlineConfEntryConflict
+	ErrAdminNotFound = repository.ErrOnlineConfAdminNotFound
+	ErrAdminConflict = repository.ErrOnlineConfAdminConflict
 )
 
 var onlineConfNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,127}$`)
@@ -30,31 +33,117 @@ type entryRepository interface {
 	Snapshot(context.Context, domain.OnlineConfScope) (domain.OnlineConfSnapshot, error)
 }
 
+type adminRepository interface {
+	CreateAdmin(context.Context, repository.CreateOnlineConfAdminParams) (domain.OnlineConfAdmin, error)
+	ReadAdminByProfileID(context.Context, int64) (domain.OnlineConfAdmin, error)
+	ListAdmins(context.Context) ([]domain.OnlineConfAdmin, error)
+	DeleteAdmin(context.Context, int64) error
+}
+
 type profileResolver interface {
 	GetProfileIDByUID(context.Context, string) (int64, error)
 }
 
 // AdminUseCase содержит сценарии управления конфигурациями и feature flags из админки.
 type AdminUseCase struct {
-	entries  entryRepository
-	sessions *sessionusecase.UseCase
-	profiles profileResolver
-	adminID  int64
+	entries   entryRepository
+	admins    adminRepository
+	sessions  *sessionusecase.UseCase
+	profiles  profileResolver
+	bootstrap ProfileIdentity
 }
 
 // NewAdminUseCase создаёт usecase административного API OnlineConf.
 func NewAdminUseCase(
 	entries entryRepository,
+	admins adminRepository,
 	sessions *sessionusecase.UseCase,
 	profiles profileResolver,
-	adminID int64,
+	bootstrap ProfileIdentity,
 ) *AdminUseCase {
 	return &AdminUseCase{
-		entries:  entries,
-		sessions: sessions,
-		profiles: profiles,
-		adminID:  adminID,
+		entries:   entries,
+		admins:    admins,
+		sessions:  sessions,
+		profiles:  profiles,
+		bootstrap: bootstrap,
 	}
+}
+
+// ListAdmins возвращает bootstrap и дополнительных администраторов OnlineConf.
+func (u *AdminUseCase) ListAdmins(ctx context.Context, sessionToken string) ([]domain.OnlineConfAdmin, error) {
+	if _, err := u.authorizeRead(ctx, sessionToken); err != nil {
+		return nil, err
+	}
+	admins, err := u.admins.ListAdmins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bootstrap := domain.OnlineConfAdmin{
+		ProfileUID:  u.bootstrap.UID,
+		CreatedAt:   u.bootstrap.CreatedAt,
+		IsBootstrap: true,
+	}
+	return append([]domain.OnlineConfAdmin{bootstrap}, admins...), nil
+}
+
+// GrantAdmin выдаёт обычному пользователю Nexly доступ к админке OnlineConf.
+func (u *AdminUseCase) GrantAdmin(
+	ctx context.Context,
+	sessionToken string,
+	csrfToken string,
+	req domain.GrantOnlineConfAdminRequest,
+) (domain.OnlineConfAdmin, error) {
+	grantedByID, err := u.authorizeWrite(ctx, sessionToken, csrfToken)
+	if err != nil {
+		return domain.OnlineConfAdmin{}, err
+	}
+	profileUID := strings.ToLower(strings.TrimSpace(req.ProfileUID))
+	if profileUID == "" {
+		return domain.OnlineConfAdmin{}, fmt.Errorf("%w: profile_uid is required", ErrInvalidAdmin)
+	}
+	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
+	if err != nil {
+		if errors.Is(err, repository.ErrProfileNotFound) {
+			return domain.OnlineConfAdmin{}, fmt.Errorf("%w: profile does not exist", ErrInvalidAdmin)
+		}
+		return domain.OnlineConfAdmin{}, err
+	}
+	if profileID == u.bootstrap.ID {
+		return domain.OnlineConfAdmin{}, fmt.Errorf("%w: bootstrap administrator already has access", ErrInvalidAdmin)
+	}
+	return u.admins.CreateAdmin(ctx, repository.CreateOnlineConfAdminParams{
+		ProfileID:          profileID,
+		ProfileUID:         profileUID,
+		GrantedByProfileID: grantedByID,
+	})
+}
+
+// RevokeAdmin отзывает дополнительный доступ пользователя к админке OnlineConf.
+func (u *AdminUseCase) RevokeAdmin(
+	ctx context.Context,
+	sessionToken string,
+	csrfToken string,
+	profileUID string,
+) error {
+	if _, err := u.authorizeWrite(ctx, sessionToken, csrfToken); err != nil {
+		return err
+	}
+	profileUID = strings.ToLower(strings.TrimSpace(profileUID))
+	if profileUID == "" {
+		return fmt.Errorf("%w: profile_uid is required", ErrInvalidAdmin)
+	}
+	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
+	if err != nil {
+		if errors.Is(err, repository.ErrProfileNotFound) {
+			return fmt.Errorf("%w: profile does not exist", ErrInvalidAdmin)
+		}
+		return err
+	}
+	if profileID == u.bootstrap.ID {
+		return fmt.Errorf("%w: bootstrap administrator access cannot be revoked", ErrInvalidAdmin)
+	}
+	return u.admins.DeleteAdmin(ctx, profileID)
 }
 
 // CheckAccess проверяет, что пользователь текущей Nexly-сессии имеет доступ к админке.
@@ -182,8 +271,8 @@ func (u *AdminUseCase) authorizeRead(ctx context.Context, sessionToken string) (
 	if err != nil {
 		return 0, err
 	}
-	if profileID != u.adminID {
-		return 0, ErrForbidden
+	if err := u.ensureAdmin(ctx, profileID); err != nil {
+		return 0, err
 	}
 	return profileID, nil
 }
@@ -193,10 +282,23 @@ func (u *AdminUseCase) authorizeWrite(ctx context.Context, sessionToken, csrfTok
 	if err != nil {
 		return 0, err
 	}
-	if profileID != u.adminID {
-		return 0, ErrForbidden
+	if err := u.ensureAdmin(ctx, profileID); err != nil {
+		return 0, err
 	}
 	return profileID, nil
+}
+
+func (u *AdminUseCase) ensureAdmin(ctx context.Context, profileID int64) error {
+	if profileID == u.bootstrap.ID {
+		return nil
+	}
+	if _, err := u.admins.ReadAdminByProfileID(ctx, profileID); err != nil {
+		if errors.Is(err, repository.ErrOnlineConfAdminNotFound) {
+			return ErrForbidden
+		}
+		return err
+	}
+	return nil
 }
 
 func validateNewEntry(req domain.CreateOnlineConfEntryRequest) error {

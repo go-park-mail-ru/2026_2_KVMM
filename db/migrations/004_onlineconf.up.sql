@@ -52,4 +52,16 @@ CREATE TABLE onlineconf_flag_target (
         ON DELETE CASCADE
 );
 
+-- Дополнительные администраторы OnlineConf. Bootstrap-администратор хранится в конфигурации сервиса.
+CREATE TABLE onlineconf_admin (
+    profile_id BIGINT NOT NULL,
+    profile_uid UUID NOT NULL,
+    granted_by_profile_id BIGINT NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (profile_id),
+    UNIQUE (profile_uid)
+);
+
 

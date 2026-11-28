@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"kvmm/internal/domain"
 	"kvmm/internal/repository"
@@ -33,8 +34,10 @@ type BootstrapResult struct {
 
 // ProfileIdentity содержит внутренний ID и nickname bootstrap-профиля.
 type ProfileIdentity struct {
-	ID       int64
-	Nickname string
+	ID        int64
+	UID       string
+	Nickname  string
+	CreatedAt time.Time
 }
 
 // Bootstrapper создаёт и находит обычный Nexly-профиль администратора OnlineConf.
@@ -63,7 +66,7 @@ func (u *Bootstrapper) EnsureProfile(ctx context.Context, login, password string
 		if bcrypt.CompareHashAndPassword([]byte(profile.PasswordHash), []byte(password)) != nil {
 			return BootstrapResult{}, errors.New("ONLINECONF_ADMIN_PASSWORD does not match the existing bootstrap profile")
 		}
-		return BootstrapResult{Profile: ProfileIdentity{ID: profile.Profile.ID, Nickname: profile.Profile.Nickname}}, nil
+		return BootstrapResult{Profile: profileIdentity(profile.Profile)}, nil
 	}
 	if !errors.Is(err, repository.ErrProfileNotFound) {
 		return BootstrapResult{}, fmt.Errorf("read bootstrap profile: %w", err)
@@ -75,7 +78,7 @@ func (u *Bootstrapper) EnsureProfile(ctx context.Context, login, password string
 	}
 	created, err := u.profiles.Create(ctx, repository.CreateProfileParams{Nickname: login, PasswordHash: string(hash)})
 	if err == nil {
-		return BootstrapResult{Profile: ProfileIdentity{ID: created.ID, Nickname: created.Nickname}, Created: true}, nil
+		return BootstrapResult{Profile: profileIdentity(created), Created: true}, nil
 	}
 	if !errors.Is(err, repository.ErrProfileConflict) {
 		return BootstrapResult{}, fmt.Errorf("create bootstrap profile: %w", err)
@@ -88,5 +91,9 @@ func (u *Bootstrapper) EnsureProfile(ctx context.Context, login, password string
 	if bcrypt.CompareHashAndPassword([]byte(profile.PasswordHash), []byte(password)) != nil {
 		return BootstrapResult{}, errors.New("ONLINECONF_ADMIN_PASSWORD does not match the concurrent bootstrap profile")
 	}
-	return BootstrapResult{Profile: ProfileIdentity{ID: profile.Profile.ID, Nickname: profile.Profile.Nickname}}, nil
+	return BootstrapResult{Profile: profileIdentity(profile.Profile)}, nil
+}
+
+func profileIdentity(profile domain.Profile) ProfileIdentity {
+	return ProfileIdentity{ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname, CreatedAt: profile.CreatedAt}
 }

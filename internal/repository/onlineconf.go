@@ -15,6 +15,8 @@ import (
 var (
 	ErrOnlineConfEntryNotFound = errors.New("onlineconf entry not found")
 	ErrOnlineConfEntryConflict = errors.New("onlineconf entry already exists")
+	ErrOnlineConfAdminNotFound = errors.New("onlineconf admin not found")
+	ErrOnlineConfAdminConflict = errors.New("onlineconf admin already exists")
 )
 
 const onlineConfEntryColumns = `
@@ -29,6 +31,11 @@ const onlineConfEntryColumns = `
 	updated_by_profile_id,
 	created_at,
 	updated_at`
+
+const onlineConfAdminColumns = `
+	profile_id,
+	profile_uid,
+	created_at`
 
 const createOnlineConfEntryQuery = `
 	INSERT INTO onlineconf_entry (
@@ -86,6 +93,25 @@ const insertOnlineConfTargetsQuery = `
 	FROM UNNEST($2::BIGINT[], $3::UUID[], $4::TEXT[])
 		AS target(profile_id, profile_uid, mode)`
 
+const createOnlineConfAdminQuery = `
+	INSERT INTO onlineconf_admin (profile_id, profile_uid, granted_by_profile_id)
+	VALUES ($1, $2::uuid, $3)
+	RETURNING ` + onlineConfAdminColumns
+
+const readOnlineConfAdminByProfileIDQuery = `
+	SELECT ` + onlineConfAdminColumns + `
+	FROM onlineconf_admin
+	WHERE profile_id = $1`
+
+const listOnlineConfAdminsQuery = `
+	SELECT ` + onlineConfAdminColumns + `
+	FROM onlineconf_admin
+	ORDER BY created_at, profile_id`
+
+const deleteOnlineConfAdminQuery = `
+	DELETE FROM onlineconf_admin
+	WHERE profile_id = $1`
+
 // OnlineConfRepository выполняет SQL-операции сервиса OnlineConf
 type OnlineConfRepository struct {
 	pool dbPool
@@ -109,6 +135,13 @@ type UpdateOnlineConfEntryParams struct {
 	ReplaceTargets     bool
 	Targets            []domain.OnlineConfFlagTarget
 	UpdatedByProfileID int64
+}
+
+// CreateOnlineConfAdminParams содержит нового администратора и того, кто выдал ему права.
+type CreateOnlineConfAdminParams struct {
+	ProfileID          int64
+	ProfileUID         string
+	GrantedByProfileID int64
 }
 
 type onlineConfQuerier interface {
@@ -298,6 +331,66 @@ func (r *OnlineConfRepository) Snapshot(
 	return snapshot, nil
 }
 
+// CreateAdmin выдаёт пользователю доступ к административному API OnlineConf.
+func (r *OnlineConfRepository) CreateAdmin(
+	ctx context.Context,
+	params CreateOnlineConfAdminParams,
+) (domain.OnlineConfAdmin, error) {
+	admin, err := scanOnlineConfAdmin(r.pool.QueryRow(
+		ctx,
+		createOnlineConfAdminQuery,
+		params.ProfileID,
+		strings.TrimSpace(params.ProfileUID),
+		params.GrantedByProfileID,
+	))
+	if err != nil {
+		return domain.OnlineConfAdmin{}, normalizeOnlineConfAdminError(err)
+	}
+	return admin, nil
+}
+
+// ReadAdminByProfileID проверяет, есть ли у пользователя дополнительный доступ к админке.
+func (r *OnlineConfRepository) ReadAdminByProfileID(ctx context.Context, profileID int64) (domain.OnlineConfAdmin, error) {
+	admin, err := scanOnlineConfAdmin(r.pool.QueryRow(ctx, readOnlineConfAdminByProfileIDQuery, profileID))
+	if err != nil {
+		return domain.OnlineConfAdmin{}, normalizeOnlineConfAdminError(err)
+	}
+	return admin, nil
+}
+
+// ListAdmins возвращает всех дополнительных администраторов OnlineConf.
+func (r *OnlineConfRepository) ListAdmins(ctx context.Context) ([]domain.OnlineConfAdmin, error) {
+	rows, err := r.pool.Query(ctx, listOnlineConfAdminsQuery)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	admins := make([]domain.OnlineConfAdmin, 0)
+	for rows.Next() {
+		admin, err := scanOnlineConfAdmin(rows)
+		if err != nil {
+			return nil, err
+		}
+		admins = append(admins, admin)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return admins, nil
+}
+
+// DeleteAdmin отзывает дополнительный доступ к административному API OnlineConf.
+func (r *OnlineConfRepository) DeleteAdmin(ctx context.Context, profileID int64) error {
+	result, err := r.pool.Exec(ctx, deleteOnlineConfAdminQuery, profileID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrOnlineConfAdminNotFound
+	}
+	return nil
+}
+
 func insertOnlineConfTargets(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -406,6 +499,19 @@ func scanOnlineConfEntries(rows pgx.Rows) ([]domain.OnlineConfEntry, error) {
 	return entries, nil
 }
 
+func scanOnlineConfAdmin(row rowScanner) (domain.OnlineConfAdmin, error) {
+	var (
+		admin      domain.OnlineConfAdmin
+		profileID  int64
+		profileUID pgtype.UUID
+	)
+	if err := row.Scan(&profileID, &profileUID, &admin.CreatedAt); err != nil {
+		return domain.OnlineConfAdmin{}, err
+	}
+	admin.ProfileUID = uuidString(profileUID)
+	return admin, nil
+}
+
 func applyOnlineConfTargets(entry *domain.OnlineConfEntry, targets []domain.OnlineConfFlagTarget) {
 	entry.Include = nil
 	entry.Exclude = nil
@@ -453,6 +559,16 @@ func normalizeOnlineConfEntryError(err error) error {
 	}
 	if isUniqueViolation(err) {
 		return ErrOnlineConfEntryConflict
+	}
+	return err
+}
+
+func normalizeOnlineConfAdminError(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrOnlineConfAdminNotFound
+	}
+	if isUniqueViolation(err) {
+		return ErrOnlineConfAdminConflict
 	}
 	return err
 }
