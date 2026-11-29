@@ -88,6 +88,10 @@ func (h *PostHandler) writeError(w http.ResponseWriter, err error) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 	case errors.Is(err, postusecase.ErrPostNotFound), errors.Is(err, postusecase.ErrProfileNotFound):
 		helpers.WriteError(w, http.StatusNotFound, "not_found", "post or profile not found")
+	case errors.Is(err, postusecase.ErrRepostNotFound):
+		helpers.WriteError(w, http.StatusNotFound, "repost_not_found", "active repost not found")
+	case errors.Is(err, postusecase.ErrPostAlreadyReposted):
+		helpers.WriteError(w, http.StatusConflict, "already_reposted", "remove the existing repost before creating a new one")
 	case errors.Is(err, postusecase.ErrCommunityNotFound):
 		helpers.WriteError(w, http.StatusNotFound, "not_found", "community or post not found")
 	case errors.Is(err, postusecase.ErrCommunityForbidden):

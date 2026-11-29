@@ -52,6 +52,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		router.HandleFunc("/api/posts/runtime", deps.Posts.Runtime).Methods(http.MethodGet)
 		router.HandleFunc("/api/posts/create", deps.Posts.Create).Methods(http.MethodPost)
 		router.HandleFunc("/api/posts/repost", deps.Posts.Repost).Methods(http.MethodPost)
+		router.HandleFunc("/api/posts/repost", deps.Posts.RemoveRepost).Methods(http.MethodDelete)
 		router.HandleFunc("/api/posts/delete", deps.Posts.Delete).Methods(http.MethodDelete)
 		router.HandleFunc("/api/posts/update", deps.Posts.Update).Methods(http.MethodPatch)
 		router.HandleFunc("/api/posts/user", deps.Posts.UserPosts).Methods(http.MethodGet)

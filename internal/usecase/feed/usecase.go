@@ -12,6 +12,10 @@ type likeStatsReader interface {
 	AttachLikeStats(context.Context, []domain.Post, int64) error
 }
 
+type repostStatsReader interface {
+	AttachRepostStats(context.Context, []domain.Post, int64) error
+}
+
 type postParentsReader interface {
 	ReadPostParents(context.Context, []domain.Post) ([]domain.Post, error)
 }
@@ -43,11 +47,8 @@ func (u *UseCase) List(ctx context.Context, cursor int64, limit int) (domain.Fee
 		logging.LogUseCaseErrorContext(ctx, "feed", "read feed posts", err)
 		return domain.FeedResponse{}, err
 	}
-	if reader, ok := u.posts.(likeStatsReader); ok {
-		if err := reader.AttachLikeStats(ctx, posts, 0); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)
-			return domain.FeedResponse{}, err
-		}
+	if err := u.attachPostStats(ctx, posts, 0); err != nil {
+		return domain.FeedResponse{}, err
 	}
 	parents, err := u.readPostParents(ctx, posts, 0)
 	if err != nil {
@@ -74,11 +75,8 @@ func (u *UseCase) ListByUID(ctx context.Context, cursorUID string, limit int, se
 			viewerID = id
 		}
 	}
-	if reader, ok := u.posts.(likeStatsReader); ok {
-		if err := reader.AttachLikeStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)
-			return domain.FeedResponse{}, err
-		}
+	if err := u.attachPostStats(ctx, posts, viewerID); err != nil {
+		return domain.FeedResponse{}, err
 	}
 	parents, err := u.readPostParents(ctx, posts, viewerID)
 	if err != nil {
@@ -97,10 +95,25 @@ func (u *UseCase) readPostParents(ctx context.Context, posts []domain.Post, view
 	if err != nil {
 		return nil, err
 	}
-	if likes, ok := u.posts.(likeStatsReader); ok {
-		if err := likes.AttachLikeStats(ctx, parents, viewerID); err != nil {
-			return nil, err
-		}
+	if err := u.attachPostStats(ctx, parents, viewerID); err != nil {
+		return nil, err
 	}
 	return parents, nil
+}
+
+// attachPostStats добавляет пакетные состояния лайков и репостов для зрителя.
+func (u *UseCase) attachPostStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if likes, ok := u.posts.(likeStatsReader); ok {
+		if err := likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
+			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)
+			return err
+		}
+	}
+	if reposts, ok := u.posts.(repostStatsReader); ok {
+		if err := reposts.AttachRepostStats(ctx, posts, viewerID); err != nil {
+			logging.LogUseCaseErrorContext(ctx, "feed", "attach repost stats", err)
+			return err
+		}
+	}
+	return nil
 }

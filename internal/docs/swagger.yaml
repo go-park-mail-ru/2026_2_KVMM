@@ -153,6 +153,35 @@ components:
         updated_at:
           type: string
       type: object
+    domain.CommunityDetails:
+      properties:
+        avatar_url:
+          example: /api/media/community_avatars/avatar.png
+          type: string
+        bio:
+          example: Сообщество разработчиков Go
+          type: string
+        can_delete:
+          type: boolean
+        can_edit:
+          type: boolean
+        community_name:
+          example: Go developers
+          type: string
+        created_at:
+          type: string
+        is_subscribed:
+          example: true
+          type: boolean
+        subscribers_count:
+          example: 42
+          type: integer
+        uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+        updated_at:
+          type: string
+      type: object
     domain.CommunityPage:
       properties:
         communities:
@@ -626,6 +655,9 @@ components:
         is_liked_by_me:
           example: false
           type: boolean
+        is_reposted_by_me:
+          example: false
+          type: boolean
         likes_count:
           example: 0
           type: integer
@@ -883,6 +915,12 @@ components:
             $ref: '#/components/schemas/domain.ProfileRelationship'
           type: array
           uniqueItems: false
+      type: object
+    domain.RemoveRepostResponse:
+      properties:
+        repost_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
       type: object
     domain.RepostPostRequest:
       properties:
@@ -1950,7 +1988,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/domain.Community'
+                $ref: '#/components/schemas/domain.CommunityDetails'
           description: OK
         "404":
           content:
@@ -3442,6 +3480,62 @@ paths:
       tags:
       - posts
   /api/posts/repost:
+    delete:
+      parameters:
+      - description: UUID исходной публикации
+        in: query
+        name: repost_from
+        required: true
+        schema:
+          type: string
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.RemoveRepostResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Удалить репост
+      tags:
+      - posts
     post:
       parameters:
       - description: CSRF-токен
@@ -3490,6 +3584,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/domain.ErrorResponse'
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Conflict
         "500":
           content:
             application/json:

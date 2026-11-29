@@ -9,11 +9,14 @@ import (
 	"kvmm/internal/domain"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
 	ErrPostNotFound                = errors.New("post not found")
+	ErrPostAlreadyReposted         = errors.New("post is already reposted by this profile")
+	ErrRepostNotFound              = errors.New("active repost not found")
 	ErrInvalidPostAuthor           = errors.New("exactly one post author is required")
 	ErrProfileServiceUnavailable   = errors.New("profile service is unavailable")
 	ErrCommunityServiceUnavailable = errors.New("community service is unavailable")
@@ -62,13 +65,37 @@ const createRepostByUUIDQuery = `
 	FROM post source
 	WHERE source.uid = $2::uuid
 		AND source.deleted_at IS NULL
+		AND (source.suggested_community_id IS NULL OR source.suggestion_status = 'approved')
 	RETURNING ` + postReturningColumns
 
+const removeRepostByUUIDQuery = `
+	UPDATE post AS repost
+	SET deleted_at = CURRENT_TIMESTAMP,
+		updated_at = CURRENT_TIMESTAMP
+	FROM post AS source
+	WHERE source.uid = $2::uuid
+		AND repost.author_profile_id = $1
+		AND repost.repost_from = source.id
+		AND repost.deleted_at IS NULL
+	RETURNING repost.uid`
+
 const readPostParentsQuery = `
+	WITH RECURSIVE parent_posts AS (
+		SELECT id, repost_from
+		FROM post
+		WHERE id = ANY($1::BIGINT[])
+			AND deleted_at IS NULL
+
+		UNION
+
+		SELECT source.id, source.repost_from
+		FROM post source
+		JOIN parent_posts child ON child.repost_from = source.id
+		WHERE source.deleted_at IS NULL
+	)
 	SELECT ` + postColumns + `
 	FROM post
-	WHERE id = ANY($1::BIGINT[])
-		AND deleted_at IS NULL`
+	WHERE id IN (SELECT id FROM parent_posts)`
 
 const updateCommunityPostByUUIDQuery = `
 	UPDATE post SET post_text = $1, updated_at = NOW()
@@ -146,6 +173,23 @@ const postLikeSummaryQuery = `
 		FROM profile_like
 		WHERE post_id = ANY($1::BIGINT[]) AND deleted_at IS NULL
 		GROUP BY post_id`
+
+const postRepostSummaryQuery = `
+	SELECT source.id,
+		COUNT(repost.id)::BIGINT AS reposts_count,
+		EXISTS (
+			SELECT 1
+			FROM post own_repost
+			WHERE own_repost.author_profile_id = $2
+				AND own_repost.repost_from = source.id
+				AND own_repost.deleted_at IS NULL
+		) AS reposted_by_me
+	FROM post source
+	LEFT JOIN post repost
+		ON repost.repost_from = source.id
+		AND repost.deleted_at IS NULL
+	WHERE source.id = ANY($1::BIGINT[])
+	GROUP BY source.id`
 const likePostByUUIDQuery = `
 		INSERT INTO profile_like (profile_id, post_id)
 		SELECT $1, post.id
@@ -282,6 +326,19 @@ func (r *PostRepository) CreateRepostByUUID(ctx context.Context, authorID int64,
 	return posts[0], nil
 }
 
+// RemoveRepostByUUID мягко удаляет активный репост текущего профиля для исходной публикации.
+func (r *PostRepository) RemoveRepostByUUID(ctx context.Context, authorID int64, sourceUID string) (string, error) {
+	var uid pgtype.UUID
+	err := r.pool.QueryRow(ctx, removeRepostByUUIDQuery, authorID, sourceUID).Scan(&uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrRepostNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return uuidString(uid), nil
+}
+
 // CreateSuggestedCommunityPost сохраняет публикацию, ожидающую решения администрации сообщества.
 func (r *PostRepository) CreateSuggestedCommunityPost(ctx context.Context, params CreateSuggestedCommunityPostParams) (domain.Post, error) {
 	post, err := scanPost(r.pool.QueryRow(
@@ -405,7 +462,7 @@ func (r *PostRepository) ReadCommunityPostsByUID(ctx context.Context, communityU
 	return items, next, more, nil
 }
 
-// ReadPostParents возвращает исходные посты для переданной страницы репостов.
+// ReadPostParents возвращает исходные посты для всех цепочек репостов переданной страницы.
 func (r *PostRepository) ReadPostParents(ctx context.Context, posts []domain.Post) ([]domain.Post, error) {
 	ids := make([]int64, 0)
 	seen := make(map[int64]struct{})
@@ -445,15 +502,21 @@ func (r *PostRepository) ReadPostParents(ctx context.Context, posts []domain.Pos
 	for _, parent := range parents {
 		byID[parent.ID] = parent.UID
 	}
+	attachRepostParentUIDs(posts, byID)
+	attachRepostParentUIDs(parents, byID)
+	return parents, nil
+}
+
+// attachRepostParentUIDs добавляет публичные UUID родителей к постам по их внутренним идентификаторам.
+func attachRepostParentUIDs(posts []domain.Post, parents map[int64]string) {
 	for index := range posts {
 		if posts[index].RepostFrom == nil {
 			continue
 		}
-		if parentUID, ok := byID[*posts[index].RepostFrom]; ok {
+		if parentUID, ok := parents[*posts[index].RepostFrom]; ok {
 			posts[index].RepostFromUID = &parentUID
 		}
 	}
-	return parents, nil
 }
 
 // ReadSuggestedCommunityPosts возвращает предложенные посты, ожидающие решения администрации.
@@ -541,6 +604,38 @@ func (r *PostRepository) AttachLikeStats(ctx context.Context, posts []domain.Pos
 		if index, ok := indexes[postID]; ok {
 			posts[index].LikesCount = count
 			posts[index].IsLikedByMe = likedByMe
+		}
+	}
+	return rows.Err()
+}
+
+// AttachRepostStats загружает состояние репоста текущего пользователя для страницы публикаций.
+func (r *PostRepository) AttachRepostStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(posts))
+	indexes := make(map[int64]int, len(posts))
+	for i := range posts {
+		posts[i].RepostsCount = 0
+		posts[i].IsRepostedByMe = false
+		ids = append(ids, posts[i].ID)
+		indexes[posts[i].ID] = i
+	}
+	rows, err := r.pool.Query(ctx, postRepostSummaryQuery, ids, viewerID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var postID, repostsCount int64
+		var repostedByMe bool
+		if err := rows.Scan(&postID, &repostsCount, &repostedByMe); err != nil {
+			return err
+		}
+		if index, ok := indexes[postID]; ok {
+			posts[index].RepostsCount = repostsCount
+			posts[index].IsRepostedByMe = repostedByMe
 		}
 	}
 	return rows.Err()
@@ -1141,6 +1236,10 @@ func derefString(value *string) string {
 func normalizePostError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPostNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "post_active_profile_repost_unique" {
+		return ErrPostAlreadyReposted
 	}
 	return err
 }
