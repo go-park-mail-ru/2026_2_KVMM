@@ -127,7 +127,11 @@ func (h *Handler) Communities(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) search(ctx context.Context, index, q string, from, limit int, filter map[string]any, fields []string) ([]json.RawMessage, string, bool, error) {
 	should := []any{map[string]any{"multi_match": map[string]any{"query": q, "fields": fields, "fuzziness": "AUTO"}}}
 	if index == "profiles" || index == "communities" {
-		should = append(should, map[string]any{"match": map[string]any{"translit": unidecode.Unidecode(q)}})
+		should = append(should,
+			map[string]any{"match": map[string]any{"translit": unidecode.Unidecode(q)}},
+			map[string]any{"match_bool_prefix": map[string]any{"text": q}},
+			map[string]any{"match_bool_prefix": map[string]any{"translit": unidecode.Unidecode(q)}},
+		)
 	}
 	bq := map[string]any{"should": should, "minimum_should_match": 1}
 	if filter != nil {
