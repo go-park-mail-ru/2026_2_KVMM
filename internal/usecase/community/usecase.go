@@ -22,6 +22,7 @@ var (
 	ErrProfileNotFound         = repository.ErrProfileNotFound
 	ErrInvalidCommunity        = errors.New("invalid community data")
 	ErrInvalidAvatar           = repository.ErrInvalidAvatar
+	ErrPopularUnavailable      = errors.New("popular communities repository unavailable")
 )
 
 type communityRepository interface {
@@ -43,6 +44,10 @@ type communityRepository interface {
 type profileIDReader interface {
 	GetProfileIDByUID(context.Context, string) (int64, error)
 	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
+}
+
+type popularCommunityRepository interface {
+	ListPopular(context.Context, int, int) (domain.CommunityPage, error)
 }
 
 type CommunityUseCase struct {
@@ -95,6 +100,19 @@ func (u *CommunityUseCase) List(ctx context.Context, offset, limit int) (domain.
 	page, err := u.communities.List(ctx, offset, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list", err)
+	}
+	return page, err
+}
+
+// Popular возвращает сообщества, отсортированные по числу активных участников.
+func (u *CommunityUseCase) Popular(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
+	repository, ok := u.communities.(popularCommunityRepository)
+	if !ok {
+		return domain.CommunityPage{}, ErrPopularUnavailable
+	}
+	page, err := repository.ListPopular(ctx, offset, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "list popular", err)
 	}
 	return page, err
 }

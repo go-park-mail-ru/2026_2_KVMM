@@ -107,6 +107,29 @@ const listProfilesForSearchQuery = `
 	ORDER BY id
 	LIMIT $1 OFFSET $2`
 
+const listPopularProfilesQuery = `
+	SELECT ` + profileColumns + `,
+		(
+			SELECT m.media_path
+			FROM profile_avatar pa
+			JOIN media m ON m.id = pa.media_id
+			WHERE pa.profile_id = p.id
+				AND pa.deleted_at IS NULL
+				AND m.deleted_at IS NULL
+			ORDER BY pa.created_at DESC, pa.media_id DESC
+			LIMIT 1
+		) AS avatar_url
+	FROM profile p
+	LEFT JOIN profile_relationship r ON (
+		r.profile_id_master = p.id OR r.profile_id_slave = p.id
+	) AND r.deleted_at IS NULL
+		AND r.relationships_type = 'friendship'
+		AND r.relationships_status IN ('accepted', 'request')
+	WHERE p.deleted_at IS NULL
+	GROUP BY p.id
+	ORDER BY COUNT(r.profile_id_master) DESC, p.id DESC
+	LIMIT $1 OFFSET $2`
+
 const deleteProfileQuery = `
 	UPDATE profile SET deleted_at = NOW() 
 	WHERE id = $1 AND deleted_at IS NULL`
@@ -245,6 +268,35 @@ func (r *ProfileRepository) ListForSearch(ctx context.Context, offset, limit int
 		return nil, err
 	}
 	return profiles, nil
+}
+
+// ListPopular возвращает профили, отсортированные по числу дружеских связей и заявок.
+func (r *ProfileRepository) ListPopular(ctx context.Context, offset, limit int) ([]domain.Profile, bool, error) {
+	rows, err := r.pool.Query(ctx, listPopularProfilesQuery, limit+1, offset)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	profiles := make([]domain.Profile, 0, limit+1)
+	for rows.Next() {
+		var avatarURL pgtype.Text
+		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)
+		if scanErr != nil {
+			return nil, false, scanErr
+		}
+		if avatarURL.Valid {
+			profile.AvatarURLs = []string{avatarURL.String}
+		}
+		profiles = append(profiles, profile)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(profiles) > limit
+	if hasMore {
+		profiles = profiles[:limit]
+	}
+	return profiles, hasMore, nil
 }
 
 // ReadByLogin возвращает публичный профиль без password_hash и других данных авторизации

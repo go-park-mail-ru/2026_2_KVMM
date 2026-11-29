@@ -15,14 +15,15 @@ import (
 )
 
 var (
-	ErrUnauthorized    = sessionusecase.ErrUnauthorized
-	ErrInvalidCSRF     = sessionusecase.ErrInvalidCSRF
-	ErrProfileNotFound = repository.ErrProfileNotFound
-	ErrConflict        = repository.ErrProfileConflict
-	ErrEmailConfirm    = errors.New("email change requires confirmation")
-	ErrAvatarLimit     = repository.ErrAvatarLimit
-	ErrAvatarNotFound  = repository.ErrAvatarNotFound
-	ErrInvalidAvatar   = repository.ErrInvalidAvatar
+	ErrUnauthorized       = sessionusecase.ErrUnauthorized
+	ErrInvalidCSRF        = sessionusecase.ErrInvalidCSRF
+	ErrProfileNotFound    = repository.ErrProfileNotFound
+	ErrConflict           = repository.ErrProfileConflict
+	ErrEmailConfirm       = errors.New("email change requires confirmation")
+	ErrAvatarLimit        = repository.ErrAvatarLimit
+	ErrAvatarNotFound     = repository.ErrAvatarNotFound
+	ErrInvalidAvatar      = repository.ErrInvalidAvatar
+	ErrPopularUnavailable = errors.New("popular profiles repository unavailable")
 )
 
 type profileRepository interface {
@@ -37,6 +38,10 @@ type avatarRepository interface {
 	List(context.Context, int64) (domain.AvatarsResponse, error)
 	Delete(context.Context, int64, int64) error
 	DeleteByUID(context.Context, int64, string) error
+}
+
+type popularProfilesRepository interface {
+	ListPopular(context.Context, int, int) ([]domain.Profile, bool, error)
 }
 
 // UseCase содержит бизнес-логику изменения профиля
@@ -104,6 +109,32 @@ func (u *UseCase) FindByUUID(
 		return domain.Profile{}, err
 	}
 	return u.attachAvatars(ctx, profile)
+}
+
+// Popular возвращает страницу наиболее популярных пользователей.
+func (u *UseCase) Popular(ctx context.Context, offset, limit int) (domain.PopularProfilesResponse, error) {
+	repository, ok := u.profiles.(popularProfilesRepository)
+	if !ok {
+		return domain.PopularProfilesResponse{}, ErrPopularUnavailable
+	}
+	profiles, hasMore, err := repository.ListPopular(ctx, offset, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "list popular", err)
+		return domain.PopularProfilesResponse{}, err
+	}
+	items := make([]domain.ShortProfile, 0, len(profiles))
+	for _, profile := range profiles {
+		var avatarURL *string
+		if len(profile.AvatarURLs) > 0 && profile.AvatarURLs[0] != "" {
+			avatarURL = &profile.AvatarURLs[0]
+		}
+		items = append(items, domain.ShortProfile{
+			ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname,
+			ProfileName: profile.ProfileName, Surname: profile.Surname,
+			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
+		})
+	}
+	return domain.PopularProfilesResponse{Profiles: items, Offset: offset, Limit: limit, HasMore: hasMore}, nil
 }
 
 // attachAvatars добавляет к публичному профилю его активные аватарки

@@ -136,6 +136,7 @@ func newUserRouter(profileHandler *profile.ProfileHandler, chatHandler *chat.Cha
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/api/profile/update", profileHandler.Update).Methods(http.MethodPatch)
 	router.HandleFunc("/api/profiles/find", profileHandler.Find).Methods(http.MethodGet)
+	router.HandleFunc("/api/profiles/popular", profileHandler.Popular).Methods(http.MethodGet)
 	router.HandleFunc("/api/profiles/search", searchHandler.Profiles).Methods(http.MethodGet)
 	router.HandleFunc("/api/profile/avatar", profileHandler.UploadAvatar).Methods(http.MethodPost)
 	router.HandleFunc("/api/profile/avatars", profileHandler.ListAvatars).Methods(http.MethodGet)

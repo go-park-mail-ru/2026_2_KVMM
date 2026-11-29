@@ -94,6 +94,17 @@ const listCommunitiesQuery = `
 		WHERE c.deleted_at IS NULL
 		ORDER BY c.id DESC OFFSET $1 LIMIT $2`
 
+const listPopularCommunitiesQuery = `
+	SELECT ` + communitySelectColumns + `
+	FROM community c
+	WHERE c.deleted_at IS NULL
+	ORDER BY (
+		SELECT COUNT(*)
+		FROM community_member cm
+		WHERE cm.community_id = c.id AND cm.deleted_at IS NULL
+	) DESC, c.id DESC
+	OFFSET $1 LIMIT $2`
+
 const listCommunitiesForSearchQuery = `
 	SELECT ` + communitySelectColumns + `
 	FROM community c
@@ -368,6 +379,24 @@ func (r *CommunityRepository) List(ctx context.Context, offset, limit int) (doma
 		items = items[:limit]
 	}
 	return domain.CommunityPage{Communities: items, Offset: offset, Limit: limit, HasMore: more}, nil
+}
+
+// ListPopular возвращает сообщества, отсортированные по числу активных подписчиков.
+func (r *CommunityRepository) ListPopular(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
+	rows, err := r.pool.Query(ctx, listPopularCommunitiesQuery, offset, limit+1)
+	if err != nil {
+		return domain.CommunityPage{}, err
+	}
+	defer rows.Close()
+	items, err := scanCommunities(rows)
+	if err != nil {
+		return domain.CommunityPage{}, err
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return domain.CommunityPage{Communities: items, Offset: offset, Limit: limit, HasMore: hasMore}, nil
 }
 
 // ListForSearch возвращает страницу активных сообществ для пересборки поискового индекса

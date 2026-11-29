@@ -44,6 +44,14 @@ type ShortProfile struct {
 	AvatarURL   *string `json:"avatar_urls,omitempty" example:"/api/media/avatar1.png"`
 }
 
+// PopularProfilesResponse содержит страницу пользователей, отсортированных по социальной популярности.
+type PopularProfilesResponse struct {
+	Profiles []ShortProfile `json:"profiles"`
+	Offset   int            `json:"offset"`
+	Limit    int            `json:"limit"`
+	HasMore  bool           `json:"has_more"`
+}
+
 // UpdateProfileRequest — поля, которые можно изменить в профиле
 type UpdateProfileRequest struct {
 	Nickname    *string `json:"nickname,omitempty" example:"ivan67" validate:"omitempty,min=4,max=32"`

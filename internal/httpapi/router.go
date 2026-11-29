@@ -70,6 +70,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	if deps.Communities != nil {
 		router.HandleFunc("/api/communities", deps.Communities.Create).Methods(http.MethodPost)
 		router.HandleFunc("/api/communities", deps.Communities.List).Methods(http.MethodGet)
+		router.HandleFunc("/api/communities/popular", deps.Communities.Popular).Methods(http.MethodGet)
 		router.HandleFunc("/api/communities/subscriptions", deps.Communities.Subscriptions).Methods(http.MethodGet)
 		router.HandleFunc("/api/communities/{uid}/subscribe", deps.Communities.Subscribe).Methods(http.MethodPost)
 		router.HandleFunc("/api/communities/{uid}/subscribe", deps.Communities.Unsubscribe).Methods(http.MethodDelete)

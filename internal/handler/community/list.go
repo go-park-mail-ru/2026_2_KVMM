@@ -28,6 +28,30 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	helpers.WriteJSON(w, http.StatusOK, page)
 }
 
+// Popular возвращает сообщества, отсортированные по количеству активных подписчиков.
+// @Summary Получить популярные сообщества
+// @Tags communities
+// @Produce json
+// @Param offset query int false "Смещение" default(0)
+// @Param limit query int false "Размер страницы" default(10) maximum(50)
+// @Success 200 {object} domain.CommunityPage
+// @Failure 400 {object} domain.ErrorResponse
+// @Failure 500 {object} domain.ErrorResponse
+// @Router /api/communities/popular [get]
+func (h *Handler) Popular(w http.ResponseWriter, r *http.Request) {
+	offset, limit, err := pagination(r)
+	if err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	page, err := h.useCase.Popular(r.Context(), offset, limit)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, page)
+}
+
 // Subscriptions возвращает подписки текущего пользователя
 // @Summary Получить список подписок
 // @Tags communities
