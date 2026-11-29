@@ -1,8 +1,39 @@
-.PHONY: restart swagger test-coverage deploy migrate-up migrate-dowm
+.PHONY: restart restart-local restart-server build-server-images load-server-images swagger test mocks migrate-up migrate-down
 
-# Restart containers with rebuilding of images
-restart:
-	GIT_BRANCH=$$(git branch --show-current) GIT_COMMIT=$$(git rev-parse HEAD) docker compose up -d --build --force-recreate
+LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
+SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
+SERVER_IMAGES := \
+	nexly/backend:latest \
+	nexly/auth:latest \
+	nexly/user:latest \
+	nexly/posts:latest \
+	nexly/community:latest \
+	nexly/onlineconf:latest \
+	nexly/frontend:latest
+
+# Local restart: removes old containers, builds local images and starts HTTP configuration.
+restart: restart-local
+
+restart-local:
+	$(LOCAL_COMPOSE) down
+	$(LOCAL_COMPOSE) up -d --build --force-recreate
+
+# Server restart: removes old containers and starts only preloaded images, without build.
+restart-server:
+	docker compose down
+	docker compose up -d --no-build --force-recreate
+
+# Builds linux/amd64 images for the server and saves only Nexly images into one archive.
+build-server-images:
+	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build backend auth user posts community onlineconf frontend
+	mkdir -p $$(dirname "$(SERVER_IMAGE_ARCHIVE)")
+	docker save $(SERVER_IMAGES) | gzip > "$(SERVER_IMAGE_ARCHIVE)"
+	@echo "Server archive created: $(SERVER_IMAGE_ARCHIVE)"
+
+# Loads an archive produced by build-server-images. Run it on the server after copying the archive.
+load-server-images:
+	test -f "$(SERVER_IMAGE_ARCHIVE)"
+	gzip -dc "$(SERVER_IMAGE_ARCHIVE)" | docker load
 
 # Generate Swagger API documentation
 swagger:

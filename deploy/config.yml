@@ -6,7 +6,7 @@ frontend:
   url: https://nexlysocial.ru
 
 cookie:
-  secure: false
+  secure: true
   same_site: lax
 
 media:
@@ -14,7 +14,7 @@ media:
   public_url: /api/media
 
 logging:
-  mode: debug
+  mode: prod
 
 redis:
   addr: redis:6379
@@ -44,7 +44,7 @@ smtp:
   logo_url: "https://nexlysocial.ru/public/icon.png"
 
 local:
-  is_local: true
+  is_local: false
   frontend_local:
     origin: http://localhost
     url: http://localhost

@@ -12,6 +12,7 @@ scrape_configs:
           - user:8082
           - posts:8083
           - community:8084
+          - onlineconf:8085
 
   - job_name: node
     static_configs:
