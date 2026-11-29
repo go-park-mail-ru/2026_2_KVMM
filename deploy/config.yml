@@ -36,14 +36,18 @@ community:
   http_addr: ":8084"
   grpc_addr: ":9092"
 
+onlineconf:
+  http_addr: ":8085"
+  grpc_addr: ":9093"
+
 smtp:
   logo_url: "https://nexlysocial.ru/public/icon.png"
 
 local:
-  is_local: false
+  is_local: true
   frontend_local:
-    origin: http://localhost:8001
-    url: http://localhost:8001
+    origin: http://localhost
+    url: http://localhost
   smtp:
     logo_url: "http://localhost/public/icon.png"
 

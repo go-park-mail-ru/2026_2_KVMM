@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
@@ -15,15 +16,20 @@ import (
 )
 
 var (
-	ErrUnauthorized       = sessionusecase.ErrUnauthorized
-	ErrInvalidCSRF        = sessionusecase.ErrInvalidCSRF
-	ErrProfileNotFound    = repository.ErrProfileNotFound
-	ErrConflict           = repository.ErrProfileConflict
-	ErrEmailConfirm       = errors.New("email change requires confirmation")
-	ErrAvatarLimit        = repository.ErrAvatarLimit
-	ErrAvatarNotFound     = repository.ErrAvatarNotFound
-	ErrInvalidAvatar      = repository.ErrInvalidAvatar
-	ErrPopularUnavailable = errors.New("popular profiles repository unavailable")
+	ErrUnauthorized         = sessionusecase.ErrUnauthorized
+	ErrInvalidCSRF          = sessionusecase.ErrInvalidCSRF
+	ErrProfileNotFound      = repository.ErrProfileNotFound
+	ErrConflict             = repository.ErrProfileConflict
+	ErrEmailConfirm         = errors.New("email change requires confirmation")
+	ErrAvatarLimit          = repository.ErrAvatarLimit
+	ErrAvatarNotFound       = repository.ErrAvatarNotFound
+	ErrInvalidAvatar        = repository.ErrInvalidAvatar
+	ErrPopularUnavailable   = errors.New("popular profiles repository unavailable")
+	ErrInterestsUnavailable = errors.New("profile interests repository unavailable")
+	ErrInvalidInterest      = errors.New("interest must contain 1 to 64 characters")
+	ErrInterestLimit        = repository.ErrInterestLimit
+	ErrInterestNotFound     = repository.ErrInterestNotFound
+	ErrInterestConflict     = repository.ErrInterestConflict
 )
 
 type profileRepository interface {
@@ -44,11 +50,18 @@ type popularProfilesRepository interface {
 	ListPopular(context.Context, int, int) ([]domain.Profile, bool, error)
 }
 
+type interestRepository interface {
+	Create(context.Context, int64, string) (domain.Interest, error)
+	List(context.Context, string) (domain.ProfileInterestsResponse, error)
+	Delete(context.Context, int64, string) error
+}
+
 // UseCase содержит бизнес-логику изменения профиля
 type UseCase struct {
-	profiles profileRepository
-	avatars  avatarRepository
-	sessions *sessionusecase.UseCase
+	profiles  profileRepository
+	avatars   avatarRepository
+	sessions  *sessionusecase.UseCase
+	interests interestRepository
 }
 
 // New создаёт usecase профиля
@@ -56,8 +69,13 @@ func New(
 	profiles profileRepository,
 	avatars avatarRepository,
 	sessions *sessionusecase.UseCase,
+	interestRepositories ...interestRepository,
 ) *UseCase {
-	return &UseCase{profiles: profiles, avatars: avatars, sessions: sessions}
+	var interests interestRepository
+	if len(interestRepositories) > 0 {
+		interests = interestRepositories[0]
+	}
+	return &UseCase{profiles: profiles, avatars: avatars, sessions: sessions, interests: interests}
 }
 
 // Find возвращает публичный профиль пользователя по логину, email или телефону.
@@ -123,6 +141,54 @@ func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.Prof
 		return domain.Profile{}, err
 	}
 	return u.attachAvatars(ctx, profile)
+}
+
+// Interests возвращает публичный список интересов пользователя.
+func (u *UseCase) Interests(ctx context.Context, profileUID string) (domain.ProfileInterestsResponse, error) {
+	if u.interests == nil {
+		return domain.ProfileInterestsResponse{}, ErrInterestsUnavailable
+	}
+	response, err := u.interests.List(ctx, strings.TrimSpace(profileUID))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "list interests", err)
+	}
+	return response, err
+}
+
+// AddInterest добавляет интерес текущему пользователю.
+func (u *UseCase) AddInterest(ctx context.Context, sessionToken, csrfToken, name string) (domain.Interest, error) {
+	if u.interests == nil {
+		return domain.Interest{}, ErrInterestsUnavailable
+	}
+	profileID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return domain.Interest{}, err
+	}
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) == 0 || utf8.RuneCountInString(name) > 64 {
+		return domain.Interest{}, ErrInvalidInterest
+	}
+	interest, err := u.interests.Create(ctx, profileID, name)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "create interest", err)
+	}
+	return interest, err
+}
+
+// DeleteInterest удаляет принадлежащий текущему пользователю интерес.
+func (u *UseCase) DeleteInterest(ctx context.Context, sessionToken, csrfToken, interestUID string) error {
+	if u.interests == nil {
+		return ErrInterestsUnavailable
+	}
+	profileID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return err
+	}
+	err = u.interests.Delete(ctx, profileID, strings.TrimSpace(interestUID))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "delete interest", err)
+	}
+	return err
 }
 
 // Popular возвращает страницу наиболее популярных пользователей.
