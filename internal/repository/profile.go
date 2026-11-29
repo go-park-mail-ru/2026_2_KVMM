@@ -124,7 +124,9 @@ const listProfilesForSearchQuery = `
 	LIMIT $1 OFFSET $2`
 
 const listPopularProfilesQuery = `
-	SELECT ` + profileColumns + `,
+	SELECT p.id, p.nickname, p.email, p.phone_number, p.profile_name,
+		p.surname, p.patronymic, p.gender, p.birthday, p.bio, p.city,
+		p.education, p.workplace, p.created_at, p.updated_at, p.deleted_at, p.uid,
 		(
 			SELECT m.media_path
 			FROM profile_avatar pa
