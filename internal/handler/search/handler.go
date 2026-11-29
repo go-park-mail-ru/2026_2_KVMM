@@ -69,7 +69,7 @@ func (h *Handler) Profiles(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, 400, "validation_error", e.Error())
 		return
 	}
-	docs, next, more, e := h.search(r.Context(), "profiles", q, from, l, nil, []string{"text^2", "translit"})
+	docs, next, more, e := h.search(r.Context(), "profiles", q, from, l, nil, []string{"nickname^10", "nickname_search^9", "profile_name^5", "surname^4", "text^2", "translit"})
 	if e != nil {
 		helpers.WriteInternalError(w, "search.profiles", e)
 		return
@@ -106,7 +106,7 @@ func (h *Handler) Communities(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, 400, "validation_error", e.Error())
 		return
 	}
-	docs, next, more, e := h.search(r.Context(), "communities", q, from, l, nil, []string{"text^2", "translit"})
+	docs, next, more, e := h.search(r.Context(), "communities", q, from, l, nil, []string{"community_name^10", "text^2", "translit"})
 	if e != nil {
 		helpers.WriteInternalError(w, "search.communities", e)
 		return
@@ -125,10 +125,7 @@ func (h *Handler) Communities(w http.ResponseWriter, r *http.Request) {
 	helpers.WriteJSON(w, 200, out)
 }
 func (h *Handler) search(ctx context.Context, index, q string, from, limit int, filter map[string]any, fields []string) ([]json.RawMessage, string, bool, error) {
-	should := []any{map[string]any{"multi_match": map[string]any{"query": q, "fields": fields, "fuzziness": "AUTO"}}}
-	if index == "profiles" || index == "communities" {
-		should = append(should, map[string]any{"match": map[string]any{"translit": unidecode.Unidecode(q)}})
-	}
+	should := searchClauses(index, q, fields)
 	bq := map[string]any{"should": should, "minimum_should_match": 1}
 	if filter != nil {
 		bq["filter"] = []any{map[string]any{"terms": filter}}
@@ -174,17 +171,75 @@ func (h *Handler) search(ctx context.Context, index, q string, from, limit int, 
 	return docs, next, more, nil
 }
 
+// searchClauses строит условия поиска с приоритетом совпадения по началу имени.
+func searchClauses(index, q string, fields []string) []any {
+	should := []any{
+		map[string]any{"multi_match": map[string]any{
+			"query": q, "fields": fields, "operator": "and", "boost": 2,
+		}},
+		map[string]any{"multi_match": map[string]any{
+			"query": q, "fields": fields, "fuzziness": "AUTO", "boost": 0.2,
+		}},
+	}
+	switch index {
+	case "profiles":
+		for _, match := range []struct {
+			field string
+			boost float64
+		}{
+			{field: "nickname", boost: 20},
+			{field: "nickname_search", boost: 16},
+			{field: "profile_name", boost: 8},
+			{field: "surname", boost: 6},
+		} {
+			should = append(should, map[string]any{"match_phrase_prefix": map[string]any{
+				match.field: map[string]any{"query": q, "boost": match.boost},
+			}})
+		}
+	case "communities":
+		should = append(should, map[string]any{"match_phrase_prefix": map[string]any{
+			"community_name": map[string]any{"query": q, "boost": 20},
+		}})
+	}
+	if translit := unidecode.Unidecode(q); translit != q {
+		should = append(should, map[string]any{"match_phrase_prefix": map[string]any{
+			"translit": map[string]any{"query": translit, "boost": 4},
+		}})
+	}
+	return should
+}
+
 // IndexProfile сохраняет в индексе только публичные данные профиля
 func (h *Handler) IndexProfile(ctx context.Context, p domain.Profile) error {
 	short := domain.ShortProfile{UID: p.UID, Nickname: p.Nickname, ProfileName: p.ProfileName, Surname: p.Surname, Patronymic: p.Patronymic}
+	if len(p.AvatarURLs) > 0 && p.AvatarURLs[0] != "" {
+		avatarURL := p.AvatarURLs[0]
+		short.AvatarURL = &avatarURL
+	}
 	text := strings.TrimSpace(short.Nickname + " " + str(short.ProfileName) + " " + str(short.Surname))
-	return h.indexDocument(ctx, "profiles", p.UID, map[string]any{"uid": p.UID, "profile": short, "text": text, "translit": unidecode.Unidecode(text)})
+	nicknameSearch := strings.NewReplacer("_", " ", ".", " ", "-", " ").Replace(short.Nickname)
+	return h.indexDocument(ctx, "profiles", p.UID, map[string]any{
+		"uid":             p.UID,
+		"profile":         short,
+		"nickname":        short.Nickname,
+		"nickname_search": nicknameSearch,
+		"profile_name":    str(short.ProfileName),
+		"surname":         str(short.Surname),
+		"text":            text,
+		"translit":        unidecode.Unidecode(text),
+	})
 }
 
 // IndexCommunity сохраняет сообщество в индексе Elasticsearch
 func (h *Handler) IndexCommunity(ctx context.Context, p domain.Community) error {
 	text := strings.TrimSpace(p.Name)
-	return h.indexDocument(ctx, "communities", p.UID, map[string]any{"uid": p.UID, "community": p, "text": text, "translit": unidecode.Unidecode(text)})
+	return h.indexDocument(ctx, "communities", p.UID, map[string]any{
+		"uid":            p.UID,
+		"community":      p,
+		"community_name": p.Name,
+		"text":           text,
+		"translit":       unidecode.Unidecode(text),
+	})
 }
 
 // ResetIndex очищает индекс перед постраничной пересборкой

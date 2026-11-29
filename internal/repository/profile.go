@@ -101,9 +101,19 @@ const readProfilesByIDsQuery = `
 		AND p.deleted_at IS NULL`
 
 const listProfilesForSearchQuery = `
-	SELECT ` + profileColumns + `
-	FROM profile
-	WHERE deleted_at IS NULL
+	SELECT ` + profileColumns + `,
+		(
+			SELECT m.media_path
+			FROM profile_avatar pa
+			JOIN media m ON m.id = pa.media_id
+			WHERE pa.profile_id = p.id
+				AND pa.deleted_at IS NULL
+				AND m.deleted_at IS NULL
+			ORDER BY pa.created_at DESC, pa.media_id DESC
+			LIMIT 1
+		) AS avatar_url
+	FROM profile p
+	WHERE p.deleted_at IS NULL
 	ORDER BY id
 	LIMIT $1 OFFSET $2`
 
@@ -258,9 +268,13 @@ func (r *ProfileRepository) ListForSearch(ctx context.Context, offset, limit int
 
 	profiles := make([]domain.Profile, 0)
 	for rows.Next() {
-		profile, _, err := scanProfile(rows, false)
+		var avatarURL pgtype.Text
+		profile, _, err := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)
 		if err != nil {
 			return nil, err
+		}
+		if avatarURL.Valid {
+			profile.AvatarURLs = []string{avatarURL.String}
 		}
 		profiles = append(profiles, profile)
 	}

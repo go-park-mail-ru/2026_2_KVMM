@@ -111,6 +111,20 @@ func (u *UseCase) FindByUUID(
 	return u.attachAvatars(ctx, profile)
 }
 
+// Current возвращает текущий профиль с актуальным списком аватарок.
+func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.Profile, error) {
+	userID, _, err := u.sessions.Read(sessionToken)
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	profile, err := u.profiles.ReadByID(ctx, userID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "read current profile", err)
+		return domain.Profile{}, err
+	}
+	return u.attachAvatars(ctx, profile)
+}
+
 // Popular возвращает страницу наиболее популярных пользователей.
 func (u *UseCase) Popular(ctx context.Context, offset, limit int) (domain.PopularProfilesResponse, error) {
 	repository, ok := u.profiles.(popularProfilesRepository)

@@ -53,7 +53,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.search != nil {
-		if err := h.search.IndexProfile(r.Context(), updatedProfile); err != nil {
+		if err := h.indexCurrentProfile(r.Context(), session); err != nil {
 			helpers.WriteInternalError(w, "profile.update.search_index", err)
 			return
 		}

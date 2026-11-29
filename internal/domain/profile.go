@@ -41,7 +41,7 @@ type ShortProfile struct {
 	ProfileName *string `json:"profile_name,omitempty" example:"Иван"`
 	Surname     *string `json:"surname,omitempty" example:"Иванов"`
 	Patronymic  *string `json:"patronymic,omitempty" example:"Иванович"`
-	AvatarURL   *string `json:"avatar_urls,omitempty" example:"/api/media/avatar1.png"`
+	AvatarURL   *string `json:"avatar_url,omitempty" example:"/api/media/avatar1.png"`
 }
 
 // PopularProfilesResponse содержит страницу пользователей, отсортированных по социальной популярности.

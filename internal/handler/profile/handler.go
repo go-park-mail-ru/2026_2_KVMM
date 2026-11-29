@@ -18,4 +18,18 @@ func NewProfileHandler(useCase *profileusecase.UseCase) *ProfileHandler {
 }
 func (h *ProfileHandler) SetSearchClient(s interface {
 	IndexProfile(context.Context, domain.Profile) error
-}) { h.search = s }
+}) {
+	h.search = s
+}
+
+// indexCurrentProfile обновляет публичный документ текущего пользователя в поисковом индексе.
+func (h *ProfileHandler) indexCurrentProfile(ctx context.Context, session string) error {
+	if h.search == nil {
+		return nil
+	}
+	profile, err := h.useCase.Current(ctx, session)
+	if err != nil {
+		return err
+	}
+	return h.search.IndexProfile(ctx, profile)
+}
