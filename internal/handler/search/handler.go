@@ -180,15 +180,23 @@ func (h *Handler) search(ctx context.Context, index, q string, from, limit int, 
 
 // IndexProfile сохраняет в индексе только публичные данные профиля
 func (h *Handler) IndexProfile(ctx context.Context, p domain.Profile) error {
+	return h.indexProfile(ctx, p, "wait_for")
+}
+
+func (h *Handler) indexProfile(ctx context.Context, p domain.Profile, refresh string) error {
 	short := domain.ShortProfile{UID: p.UID, Nickname: p.Nickname, ProfileName: p.ProfileName, Surname: p.Surname, Patronymic: p.Patronymic}
 	text := strings.TrimSpace(short.Nickname + " " + str(short.ProfileName) + " " + str(short.Surname))
-	return h.indexDocument(ctx, "profiles", p.UID, map[string]any{"uid": p.UID, "profile": short, "text": text, "translit": unidecode.Unidecode(text)})
+	return h.indexDocument(ctx, "profiles", p.UID, map[string]any{"uid": p.UID, "profile": short, "text": text, "translit": unidecode.Unidecode(text)}, refresh)
 }
 
 // IndexCommunity сохраняет сообщество в индексе Elasticsearch
 func (h *Handler) IndexCommunity(ctx context.Context, p domain.Community) error {
+	return h.indexCommunity(ctx, p, "wait_for")
+}
+
+func (h *Handler) indexCommunity(ctx context.Context, p domain.Community, refresh string) error {
 	text := strings.TrimSpace(p.Name)
-	return h.indexDocument(ctx, "communities", p.UID, map[string]any{"uid": p.UID, "community": p, "text": text, "translit": unidecode.Unidecode(text)})
+	return h.indexDocument(ctx, "communities", p.UID, map[string]any{"uid": p.UID, "community": p, "text": text, "translit": unidecode.Unidecode(text)}, refresh)
 }
 
 // ResetIndex очищает индекс перед постраничной пересборкой
@@ -199,19 +207,35 @@ func (h *Handler) ResetIndex(ctx context.Context, index string) error {
 // IndexProfiles индексирует страницу профилей
 func (h *Handler) IndexProfiles(ctx context.Context, profiles []domain.Profile) error {
 	for _, profile := range profiles {
-		if err := h.IndexProfile(ctx, profile); err != nil {
+		if err := h.indexProfile(ctx, profile, "false"); err != nil {
 			return fmt.Errorf("index profile %s: %w", profile.UID, err)
 		}
 	}
-	return nil
+	return h.refreshIndex(ctx, "profiles", len(profiles))
 }
 
 // IndexCommunities индексирует страницу сообществ
 func (h *Handler) IndexCommunities(ctx context.Context, communities []domain.Community) error {
 	for _, community := range communities {
-		if err := h.IndexCommunity(ctx, community); err != nil {
+		if err := h.indexCommunity(ctx, community, "false"); err != nil {
 			return fmt.Errorf("index community %s: %w", community.UID, err)
 		}
+	}
+	return h.refreshIndex(ctx, "communities", len(communities))
+}
+
+func (h *Handler) refreshIndex(ctx context.Context, index string, count int) error {
+	if count == 0 {
+		return nil
+	}
+	res, err := h.client.Indices.Refresh(h.client.Indices.Refresh.WithContext(ctx), h.client.Indices.Refresh.WithIndex(index))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.IsError() {
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return fmt.Errorf("elasticsearch refresh %s: %s", index, strings.TrimSpace(string(body)))
 	}
 	return nil
 }
@@ -248,12 +272,12 @@ func (h *Handler) DeleteDocument(ctx context.Context, index, uid string) error {
 	}
 	return nil
 }
-func (h *Handler) indexDocument(ctx context.Context, index, uid string, doc any) error {
+func (h *Handler) indexDocument(ctx context.Context, index, uid string, doc any, refresh string) error {
 	body, err := json.Marshal(doc)
 	if err != nil {
 		return err
 	}
-	res, err := h.client.Index(index, bytes.NewReader(body), h.client.Index.WithContext(ctx), h.client.Index.WithDocumentID(uid), h.client.Index.WithRefresh("wait_for"))
+	res, err := h.client.Index(index, bytes.NewReader(body), h.client.Index.WithContext(ctx), h.client.Index.WithDocumentID(uid), h.client.Index.WithRefresh(refresh))
 	if err != nil {
 		return err
 	}

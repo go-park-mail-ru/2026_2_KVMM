@@ -196,12 +196,14 @@ services:
       - ./pkg/public:/usr/share/nginx/html/public:ro
       - ./certs:/etc/nginx/certs:ro
       - ./internal/docs:/usr/share/nginx/html/docs:ro
+      - /home/ubuntu/pitch:/usr/share/nginx/html/pitch:ro
     depends_on:
       - backend
       - auth
       - user
       - posts
       - community
+      - onlineconf
       - frontend
     restart: unless-stopped
     networks:
