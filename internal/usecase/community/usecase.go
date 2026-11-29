@@ -27,7 +27,7 @@ var (
 type communityRepository interface {
 	Create(context.Context, int64, domain.CreateCommunityRequest) (domain.Community, error)
 	Read(context.Context, string) (domain.Community, error)
-	IsSubscribed(context.Context, string, int64) (bool, error)
+	MembershipRole(context.Context, string, int64) (string, error)
 	List(context.Context, int, int) (domain.CommunityPage, error)
 	ListSubscriptions(context.Context, int64, int, int) (domain.CommunityPage, error)
 	Update(context.Context, int64, string, domain.UpdateCommunityRequest) (domain.Community, error)
@@ -69,23 +69,27 @@ func (u *CommunityUseCase) Create(ctx context.Context, session, csrf string, req
 	return community, err
 }
 
-func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domain.Community, error) {
+func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domain.CommunityDetails, error) {
 	community, err := u.communities.Read(ctx, uid)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read", err)
-		return community, err
+		return domain.CommunityDetails{}, err
 	}
+	details := domain.CommunityDetails{Community: community}
 	if session != "" {
 		profileID, _, readErr := u.sessions.Read(session)
 		if readErr != nil {
-			return domain.Community{}, readErr
+			return domain.CommunityDetails{}, readErr
 		}
-		community.IsSubscribed, err = u.communities.IsSubscribed(ctx, uid, profileID)
+		role, err := u.communities.MembershipRole(ctx, uid, profileID)
 		if err != nil {
-			return domain.Community{}, err
+			return domain.CommunityDetails{}, err
 		}
+		details.IsSubscribed = role != ""
+		details.CanEdit = role == "owner" || role == "admin"
+		details.CanDelete = role == "owner"
 	}
-	return community, err
+	return details, nil
 }
 
 func (u *CommunityUseCase) List(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
