@@ -17,6 +17,7 @@ import (
 	"kvmm/internal/handler/relationship"
 	searchhandler "kvmm/internal/handler/search"
 	"kvmm/internal/logging"
+	"kvmm/internal/metrics"
 
 	"github.com/gorilla/mux"
 	"go.uber.org/zap"
@@ -25,6 +26,7 @@ import (
 // обработчики приложения
 type Dependencies struct {
 	Config       config.Config
+	ServiceName  string
 	Feed         *feed.FeedHandler
 	Posts        *posts.PostHandler
 	Search       *searchhandler.Handler
@@ -90,7 +92,12 @@ func NewRouter(deps Dependencies) http.Handler {
 		}
 	}).Methods(http.MethodGet)
 
-	return requestLogger(cors(router, appConfig.Frontend.Origin))
+	serviceName := deps.ServiceName
+	if serviceName == "" {
+		serviceName = "backend"
+	}
+	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
+	return metrics.HTTPMiddleware(serviceName, requestLogger(cors(router, appConfig.Frontend.Origin)))
 }
 
 type responseLogger struct {

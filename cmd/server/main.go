@@ -77,6 +77,7 @@ func main() {
 		Addr: appConfig.HTTP.Addr,
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
 			Config:       appConfig,
+			ServiceName:  "backend",
 			Relationship: relationship.NewRelationshipHandler(relationshipUseCase),
 		}),
 		ReadTimeout:  10 * time.Second,

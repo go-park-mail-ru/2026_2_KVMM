@@ -25,6 +25,7 @@ import (
 	"kvmm/internal/handler/profile"
 	searchhandler "kvmm/internal/handler/search"
 	"kvmm/internal/logging"
+	"kvmm/internal/metrics"
 	"kvmm/internal/repository"
 	chatusecase "kvmm/internal/usecase/chat"
 	profileusecase "kvmm/internal/usecase/profile"
@@ -132,6 +133,7 @@ func main() {
 
 func newUserRouter(profileHandler *profile.ProfileHandler, chatHandler *chat.ChatHandler, searchHandler *searchhandler.Handler, cfg config.Config) http.Handler {
 	router := mux.NewRouter()
+	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/api/profile/update", profileHandler.Update).Methods(http.MethodPatch)
 	router.HandleFunc("/api/profiles/find", profileHandler.Find).Methods(http.MethodGet)
 	router.HandleFunc("/api/profiles/search", searchHandler.Profiles).Methods(http.MethodGet)
@@ -144,5 +146,5 @@ func newUserRouter(profileHandler *profile.ProfileHandler, chatHandler *chat.Cha
 	router.HandleFunc("/api/chats/send", chatHandler.Send).Methods(http.MethodPost)
 	router.HandleFunc("/api/chats/create", chatHandler.Create).Methods(http.MethodPost)
 	router.HandleFunc("/api/chats/ws", chatHandler.WebSocket).Methods(http.MethodGet)
-	return router
+	return metrics.HTTPMiddleware("user", router)
 }

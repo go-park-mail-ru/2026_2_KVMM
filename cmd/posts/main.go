@@ -94,9 +94,10 @@ func main() {
 	server := &http.Server{
 		Addr: cfg.Posts.HTTPAddr,
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
-			Config: cfg,
-			Feed:   feed.NewFeedHandler(feedUseCase),
-			Posts:  posts.NewPostHandler(postUseCase),
+			Config:      cfg,
+			ServiceName: "posts",
+			Feed:        feed.NewFeedHandler(feedUseCase),
+			Posts:       posts.NewPostHandler(postUseCase),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

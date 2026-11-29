@@ -111,7 +111,7 @@ func main() {
 	}()
 	communityHTTPHandler := communityhandler.NewHandler(uc)
 	communityHTTPHandler.SetSearchClient(searchHandler)
-	server := &http.Server{Addr: cfg.Community.HTTPAddr, Handler: httpapi.NewRouter(httpapi.Dependencies{Config: cfg, Communities: communityHTTPHandler, Search: searchHandler}), ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Addr: cfg.Community.HTTPAddr, Handler: httpapi.NewRouter(httpapi.Dependencies{Config: cfg, ServiceName: "community", Communities: communityHTTPHandler, Search: searchHandler}), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("community HTTP service failed", zap.Error(err))

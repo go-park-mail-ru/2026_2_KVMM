@@ -207,6 +207,54 @@ services:
     networks:
       - kvmm
 
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: kvmm-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+    networks:
+      - kvmm
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: kvmm-grafana
+    env_file:
+      - ./deploy/grafana/.env
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - kvmm
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: kvmm-node-exporter
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+    volumes:
+      - /:/host:ro,rslave
+    expose:
+      - "9100"
+    restart: unless-stopped
+    networks:
+      - kvmm
+
   postgres:
     image: postgres:16-alpine
     container_name: kvmm-postgres
@@ -249,8 +297,10 @@ services:
 
 volumes:
   elasticsearch_data:
+  grafana_data:
   postgres_data:
   media_data:
+  prometheus_data:
   redis_data:
 
 networks:
