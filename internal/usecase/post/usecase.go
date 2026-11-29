@@ -44,6 +44,10 @@ type communityPostRepository interface {
 	UpdateCommunityPostByUUID(context.Context, string, int64, repository.UpdatePostParams) (domain.Post, error)
 	DeleteCommunityPostByUUID(context.Context, string, int64) error
 	ReadCommunityPostsByUID(context.Context, string, string, int) ([]domain.Post, string, bool, error)
+	CreateSuggestedCommunityPost(context.Context, repository.CreateSuggestedCommunityPostParams) (domain.Post, error)
+	ReadSuggestedCommunityPosts(context.Context, int64, string, int) ([]domain.Post, string, bool, error)
+	ApproveSuggestedCommunityPost(context.Context, string, int64) (domain.Post, error)
+	RejectSuggestedCommunityPost(context.Context, string, int64) error
 }
 
 type communityPostAuthorizer interface {
@@ -310,6 +314,37 @@ func (u *UseCase) CreateCommunityPost(ctx context.Context, session, csrf string,
 	return post, nil
 }
 
+// SuggestCommunityPost создаёт пост, который станет виден в сообществе после одобрения администрации.
+func (u *UseCase) SuggestCommunityPost(ctx context.Context, session, csrf string, req domain.SuggestCommunityPostRequest) (domain.Post, error) {
+	profileID, err := u.authorize(session, csrf)
+	if err != nil {
+		return domain.Post{}, err
+	}
+	if u.communities == nil || u.communityPosts == nil {
+		return domain.Post{}, ErrCommunityServiceUnavailable
+	}
+	text := ""
+	if req.PostText != nil {
+		text = strings.TrimSpace(*req.PostText)
+	}
+	if text == "" || len([]rune(text)) > u.runtimeValues(profileID).MaxTextLength {
+		return domain.Post{}, ErrInvalidPost
+	}
+	communityID, err := u.communities.CommunityIDByUID(ctx, req.CommunityUID)
+	if err != nil {
+		return domain.Post{}, err
+	}
+	post, err := u.communityPosts.CreateSuggestedCommunityPost(ctx, repository.CreateSuggestedCommunityPostParams{
+		PostText:             &text,
+		AuthorProfileID:      profileID,
+		SuggestedCommunityID: communityID,
+	})
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "suggest community post", err)
+	}
+	return post, err
+}
+
 // UpdateCommunityPost изменяет публикацию сообщества для владельца, администратора или модератора.
 func (u *UseCase) UpdateCommunityPost(ctx context.Context, session, csrf string, req domain.UpdateCommunityPostRequest) (domain.Post, error) {
 	profileID, err := u.authorize(session, csrf)
@@ -375,6 +410,74 @@ func (u *UseCase) CommunityPosts(ctx context.Context, communityUID, cursorUID st
 		return domain.CommunityPostsResponse{}, err
 	}
 	return domain.CommunityPostsResponse{Posts: posts, CommunityUID: communityUID, Cursor: cursorUID, Limit: limit, HasMore: hasMore, NextCursor: nextUID}, nil
+}
+
+// SuggestedCommunityPosts возвращает ожидающие решения посты сообщества его администрации.
+func (u *UseCase) SuggestedCommunityPosts(ctx context.Context, sessionToken, communityUID, cursorUID string, limit int) (domain.CommunityPostSuggestionsResponse, error) {
+	profileID, _, err := u.sessions.Read(sessionToken)
+	if err != nil {
+		return domain.CommunityPostSuggestionsResponse{}, err
+	}
+	if u.communities == nil || u.communityPosts == nil {
+		return domain.CommunityPostSuggestionsResponse{}, ErrCommunityServiceUnavailable
+	}
+	communityID, _, err := u.communities.AuthorizePostWrite(ctx, profileID, communityUID)
+	if err != nil {
+		return domain.CommunityPostSuggestionsResponse{}, err
+	}
+	posts, nextCursor, hasMore, err := u.communityPosts.ReadSuggestedCommunityPosts(ctx, communityID, cursorUID, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "list suggested community posts", err)
+		return domain.CommunityPostSuggestionsResponse{}, err
+	}
+	if err := u.attachLikeStats(ctx, posts, profileID); err != nil {
+		return domain.CommunityPostSuggestionsResponse{}, err
+	}
+	return domain.CommunityPostSuggestionsResponse{
+		Posts: posts, CommunityUID: communityUID, Cursor: cursorUID,
+		Limit: limit, HasMore: hasMore, NextCursor: nextCursor,
+	}, nil
+}
+
+// ApproveSuggestedCommunityPost одобряет предложенный пост от имени администрации сообщества.
+func (u *UseCase) ApproveSuggestedCommunityPost(ctx context.Context, session, csrf, communityUID, postUID string) (domain.Post, error) {
+	profileID, err := u.authorize(session, csrf)
+	if err != nil {
+		return domain.Post{}, err
+	}
+	if u.communities == nil || u.communityPosts == nil {
+		return domain.Post{}, ErrCommunityServiceUnavailable
+	}
+	communityID, _, err := u.communities.AuthorizePostWrite(ctx, profileID, communityUID)
+	if err != nil {
+		return domain.Post{}, err
+	}
+	post, err := u.communityPosts.ApproveSuggestedCommunityPost(ctx, postUID, communityID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "approve suggested community post", err)
+		return domain.Post{}, err
+	}
+	return post, nil
+}
+
+// RejectSuggestedCommunityPost отклоняет и скрывает предложенный пост.
+func (u *UseCase) RejectSuggestedCommunityPost(ctx context.Context, session, csrf, communityUID, postUID string) error {
+	profileID, err := u.authorize(session, csrf)
+	if err != nil {
+		return err
+	}
+	if u.communities == nil || u.communityPosts == nil {
+		return ErrCommunityServiceUnavailable
+	}
+	communityID, _, err := u.communities.AuthorizePostWrite(ctx, profileID, communityUID)
+	if err != nil {
+		return err
+	}
+	if err := u.communityPosts.RejectSuggestedCommunityPost(ctx, postUID, communityID); err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "reject suggested community post", err)
+		return err
+	}
+	return nil
 }
 
 // Like ставит лайк публикации от имени текущего пользователя.

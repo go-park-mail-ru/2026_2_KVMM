@@ -225,8 +225,6 @@ services:
   grafana:
     image: grafana/grafana:11.5.2
     container_name: kvmm-grafana
-    env_file:
-      - ./deploy/grafana/.env
     environment:
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
@@ -248,7 +246,7 @@ services:
       - --path.procfs=/host/proc
       - --path.sysfs=/host/sys
     volumes:
-      - /:/host:ro,rslave
+      - /:/host:ro
     expose:
       - "9100"
     restart: unless-stopped

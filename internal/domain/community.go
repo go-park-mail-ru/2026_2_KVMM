@@ -35,6 +35,15 @@ type CommunityPage struct {
 	HasMore     bool        `json:"has_more"`
 }
 
+// CommunitySubscribersResponse содержит страницу активных участников сообщества.
+type CommunitySubscribersResponse struct {
+	Profiles     []ShortProfile `json:"profiles"`
+	Offset       int            `json:"offset"`
+	Limit        int            `json:"limit"`
+	HasMore      bool           `json:"has_more"`
+	CommunityUID string         `json:"community_uid"`
+}
+
 // AssignCommunityAdminRequest указывает UUID участника, которому назначают администратора
 type AssignCommunityAdminRequest struct {
 	ProfileUID string `json:"profile_uid" validate:"required"`
@@ -54,6 +63,22 @@ type CommunityPostsResponse struct {
 type CommunityPostRequest struct {
 	CommunityUID string  `json:"community_uid" validate:"required"`
 	PostText     *string `json:"post_text,omitempty"`
+}
+
+// SuggestCommunityPostRequest содержит публикацию, предложенную пользователем сообществу.
+type SuggestCommunityPostRequest struct {
+	CommunityUID string  `json:"community_uid" validate:"required"`
+	PostText     *string `json:"post_text,omitempty"`
+}
+
+// CommunityPostSuggestionsResponse содержит ожидающие решения публикации сообщества.
+type CommunityPostSuggestionsResponse struct {
+	Posts        []Post `json:"posts"`
+	CommunityUID string `json:"community_uid"`
+	Cursor       string `json:"cursor,omitempty"`
+	Limit        int    `json:"limit"`
+	HasMore      bool   `json:"has_more"`
+	NextCursor   string `json:"next_cursor,omitempty"`
 }
 
 // UpdateCommunityPostRequest содержит UUID публикации и её новый текст

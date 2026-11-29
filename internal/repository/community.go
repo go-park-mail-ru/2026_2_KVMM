@@ -108,6 +108,15 @@ const listCommunitySubscriptionsQuery = `
 		WHERE cm.profile_id = $1 AND cm.deleted_at IS NULL AND c.deleted_at IS NULL
 		ORDER BY cm.created_at DESC, c.id DESC OFFSET $2 LIMIT $3`
 
+const listCommunitySubscriberIDsQuery = `
+	SELECT profile_id
+	FROM community_member
+	WHERE community_id = $1
+		AND deleted_at IS NULL
+	ORDER BY created_at DESC, profile_id DESC
+	OFFSET $2
+	LIMIT $3`
+
 const updateCommunityQuery = `
 		UPDATE community c SET
 			community_name = COALESCE($3, c.community_name),
@@ -390,6 +399,31 @@ func (r *CommunityRepository) ListSubscriptions(ctx context.Context, profileID i
 		items = items[:limit]
 	}
 	return domain.CommunityPage{Communities: items, Offset: offset, Limit: limit, HasMore: more}, nil
+}
+
+// ListSubscriberIDs возвращает внутренние ID активных участников сообщества одной страницей.
+func (r *CommunityRepository) ListSubscriberIDs(ctx context.Context, communityID int64, offset, limit int) ([]int64, bool, error) {
+	rows, err := r.pool.Query(ctx, listCommunitySubscriberIDsQuery, communityID, offset, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	ids := make([]int64, 0, limit+1)
+	for rows.Next() {
+		var profileID int64
+		if err := rows.Scan(&profileID); err != nil {
+			return nil, false, err
+		}
+		ids = append(ids, profileID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(ids) > limit
+	if hasMore {
+		ids = ids[:limit]
+	}
+	return ids, hasMore, nil
 }
 
 // Update изменяет сообщество, если запрос делает его владелец или администратор

@@ -51,3 +51,33 @@ func (h *Handler) Subscriptions(w http.ResponseWriter, r *http.Request) {
 	}
 	helpers.WriteJSON(w, http.StatusOK, page)
 }
+
+// Subscribers возвращает публичный список подписчиков сообщества.
+// @Summary Получить подписчиков сообщества
+// @Tags communities
+// @Produce json
+// @Param uid path string true "UUID сообщества"
+// @Param offset query int false "Смещение" default(0)
+// @Param limit query int false "Размер страницы" default(10) maximum(50)
+// @Success 200 {object} domain.CommunitySubscribersResponse
+// @Failure 400 {object} domain.ErrorResponse
+// @Failure 404 {object} domain.ErrorResponse
+// @Failure 500 {object} domain.ErrorResponse
+// @Router /api/communities/{uid}/subscribers [get]
+func (h *Handler) Subscribers(w http.ResponseWriter, r *http.Request) {
+	uid, ok := communityUID(w, r)
+	if !ok {
+		return
+	}
+	offset, limit, err := pagination(r)
+	if err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	response, err := h.useCase.Subscribers(r.Context(), uid, offset, limit)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, response)
+}

@@ -65,9 +65,44 @@ const deleteCommunityPostByUUIDQuery = `
 
 const readCommunityPostsQuery = `
 	SELECT ` + postColumns + ` FROM post
-	WHERE author_community_id = $1 AND deleted_at IS NULL
+	WHERE (
+		author_community_id = $1
+		OR (suggested_community_id = $1 AND suggestion_status = 'approved')
+	) AND deleted_at IS NULL
 		AND ($2 = '' OR post.id < (SELECT id FROM post WHERE uid = NULLIF($2, '')::uuid))
 	ORDER BY post.id DESC LIMIT $3`
+
+const createSuggestedCommunityPostQuery = `
+	INSERT INTO post (post_text, author_profile_id, suggested_community_id, suggestion_status)
+	VALUES ($1, $2, $3, 'pending')
+	RETURNING ` + postReturningColumns
+
+const readSuggestedCommunityPostsQuery = `
+	SELECT ` + postColumns + `
+	FROM post
+	WHERE suggested_community_id = $1
+		AND suggestion_status = 'pending'
+		AND deleted_at IS NULL
+		AND ($2 = '' OR post.id < (SELECT id FROM post WHERE uid = NULLIF($2, '')::uuid))
+	ORDER BY post.id DESC
+	LIMIT $3`
+
+const approveSuggestedCommunityPostQuery = `
+	UPDATE post
+	SET suggestion_status = 'approved', updated_at = NOW()
+	WHERE uid = $1::uuid
+		AND suggested_community_id = $2
+		AND suggestion_status = 'pending'
+		AND deleted_at IS NULL
+	RETURNING ` + postReturningColumns
+
+const rejectSuggestedCommunityPostQuery = `
+	UPDATE post
+	SET deleted_at = NOW(), updated_at = NOW()
+	WHERE uid = $1::uuid
+		AND suggested_community_id = $2
+		AND suggestion_status = 'pending'
+		AND deleted_at IS NULL`
 
 const readProfilePostsByUUIDQuery = `
 	SELECT ` + postColumns + `
@@ -170,6 +205,13 @@ type UpdatePostParams struct {
 	PostText *string
 }
 
+// CreateSuggestedCommunityPostParams содержит данные предложенной публикации.
+type CreateSuggestedCommunityPostParams struct {
+	PostText             *string
+	AuthorProfileID      int64
+	SuggestedCommunityID int64
+}
+
 // Create создаёт пост и возвращает созданную запись
 func (r *PostRepository) Create(
 	ctx context.Context,
@@ -208,6 +250,25 @@ func (r *PostRepository) Create(
 		return domain.Post{}, err
 	}
 
+	return posts[0], nil
+}
+
+// CreateSuggestedCommunityPost сохраняет публикацию, ожидающую решения администрации сообщества.
+func (r *PostRepository) CreateSuggestedCommunityPost(ctx context.Context, params CreateSuggestedCommunityPostParams) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(
+		ctx,
+		createSuggestedCommunityPostQuery,
+		nullableString(params.PostText),
+		params.AuthorProfileID,
+		params.SuggestedCommunityID,
+	))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	posts := []domain.Post{post}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return domain.Post{}, err
+	}
 	return posts[0], nil
 }
 
@@ -313,6 +374,64 @@ func (r *PostRepository) ReadCommunityPostsByUID(ctx context.Context, communityU
 		return nil, "", false, err
 	}
 	return items, next, more, nil
+}
+
+// ReadSuggestedCommunityPosts возвращает предложенные посты, ожидающие решения администрации.
+func (r *PostRepository) ReadSuggestedCommunityPosts(ctx context.Context, communityID int64, cursorUID string, limit int) ([]domain.Post, string, bool, error) {
+	limit = normalizeLimit(limit, 10)
+	rows, err := r.pool.Query(ctx, readSuggestedCommunityPostsQuery, communityID, cursorUID, limit+1)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer rows.Close()
+	posts := make([]domain.Post, 0, limit+1)
+	for rows.Next() {
+		post, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, "", false, scanErr
+		}
+		posts = append(posts, post)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(posts) > limit
+	if hasMore {
+		posts = posts[:limit]
+	}
+	nextCursor := ""
+	if len(posts) > 0 {
+		nextCursor = posts[len(posts)-1].UID
+	}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return nil, "", false, err
+	}
+	return posts, nextCursor, hasMore, nil
+}
+
+// ApproveSuggestedCommunityPost делает предложенную публикацию видимой в ленте сообщества.
+func (r *PostRepository) ApproveSuggestedCommunityPost(ctx context.Context, postUID string, communityID int64) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(ctx, approveSuggestedCommunityPostQuery, postUID, communityID))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	posts := []domain.Post{post}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return domain.Post{}, err
+	}
+	return posts[0], nil
+}
+
+// RejectSuggestedCommunityPost мягко удаляет предложенную публикацию без возможности просмотра.
+func (r *PostRepository) RejectSuggestedCommunityPost(ctx context.Context, postUID string, communityID int64) error {
+	result, err := r.pool.Exec(ctx, rejectSuggestedCommunityPostQuery, postUID, communityID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrPostNotFound
+	}
+	return nil
 }
 
 // AttachLikeStats загружает счётчики и состояние лайка текущего пользователя для страницы

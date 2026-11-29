@@ -30,6 +30,8 @@ type communityRepository interface {
 	IsSubscribed(context.Context, string, int64) (bool, error)
 	List(context.Context, int, int) (domain.CommunityPage, error)
 	ListSubscriptions(context.Context, int64, int, int) (domain.CommunityPage, error)
+	CommunityIDByUID(context.Context, string) (int64, error)
+	ListSubscriberIDs(context.Context, int64, int, int) ([]int64, bool, error)
 	Update(context.Context, int64, string, domain.UpdateCommunityRequest) (domain.Community, error)
 	Delete(context.Context, int64, string) error
 	Subscribe(context.Context, int64, string) error
@@ -40,6 +42,7 @@ type communityRepository interface {
 
 type profileIDReader interface {
 	GetProfileIDByUID(context.Context, string) (int64, error)
+	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
 }
 
 type CommunityUseCase struct {
@@ -196,4 +199,46 @@ func (u *CommunityUseCase) Subscriptions(ctx context.Context, session string, of
 		logging.LogUseCaseErrorContext(ctx, "community", "list subscriptions", err)
 	}
 	return page, err
+}
+
+// Subscribers возвращает публичные данные участников сообщества с постраничной загрузкой.
+func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID string, offset, limit int) (domain.CommunitySubscribersResponse, error) {
+	communityID, err := u.communities.CommunityIDByUID(ctx, communityUID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "read subscribers community", err)
+		return domain.CommunitySubscribersResponse{}, err
+	}
+	ids, hasMore, err := u.communities.ListSubscriberIDs(ctx, communityID, offset, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "list subscriber ids", err)
+		return domain.CommunitySubscribersResponse{}, err
+	}
+	profiles, err := u.profiles.GetProfilesByIDs(ctx, ids)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "read subscriber profiles", err)
+		return domain.CommunitySubscribersResponse{}, err
+	}
+	byID := make(map[int64]domain.Profile, len(profiles))
+	for _, profile := range profiles {
+		byID[profile.ID] = profile
+	}
+	items := make([]domain.ShortProfile, 0, len(ids))
+	for _, id := range ids {
+		profile, ok := byID[id]
+		if !ok {
+			continue
+		}
+		var avatarURL *string
+		if len(profile.AvatarURLs) > 0 && profile.AvatarURLs[0] != "" {
+			avatarURL = &profile.AvatarURLs[0]
+		}
+		items = append(items, domain.ShortProfile{
+			ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname,
+			ProfileName: profile.ProfileName, Surname: profile.Surname,
+			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
+		})
+	}
+	return domain.CommunitySubscribersResponse{
+		Profiles: items, Offset: offset, Limit: limit, HasMore: hasMore, CommunityUID: communityUID,
+	}, nil
 }

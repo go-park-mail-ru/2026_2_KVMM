@@ -61,6 +61,10 @@ func NewRouter(deps Dependencies) http.Handler {
 		router.HandleFunc("/api/community-posts/update", deps.Posts.UpdateCommunity).Methods(http.MethodPatch)
 		router.HandleFunc("/api/community-posts/delete", deps.Posts.DeleteCommunity).Methods(http.MethodDelete)
 		router.HandleFunc("/api/community-posts/list", deps.Posts.ListCommunity).Methods(http.MethodGet)
+		router.HandleFunc("/api/community-posts/suggestions", deps.Posts.SuggestCommunityPost).Methods(http.MethodPost)
+		router.HandleFunc("/api/community-posts/suggestions", deps.Posts.ListSuggestedCommunityPosts).Methods(http.MethodGet)
+		router.HandleFunc("/api/community-posts/suggestions/approve", deps.Posts.ApproveSuggestedCommunityPost).Methods(http.MethodPatch)
+		router.HandleFunc("/api/community-posts/suggestions/reject", deps.Posts.RejectSuggestedCommunityPost).Methods(http.MethodDelete)
 	}
 	if deps.Communities != nil {
 		router.HandleFunc("/api/communities", deps.Communities.Create).Methods(http.MethodPost)
@@ -70,6 +74,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		router.HandleFunc("/api/communities/{uid}/subscribe", deps.Communities.Unsubscribe).Methods(http.MethodDelete)
 		router.HandleFunc("/api/communities/{uid}/admins", deps.Communities.AssignAdmin).Methods(http.MethodPost)
 		router.HandleFunc("/api/communities/{uid}/avatar", deps.Communities.UploadAvatar).Methods(http.MethodPost)
+		router.HandleFunc("/api/communities/{uid}/subscribers", deps.Communities.Subscribers).Methods(http.MethodGet)
 		router.HandleFunc("/api/communities/{uid}", deps.Communities.Read).Methods(http.MethodGet)
 		router.HandleFunc("/api/communities/{uid}", deps.Communities.Update).Methods(http.MethodPatch)
 		router.HandleFunc("/api/communities/{uid}", deps.Communities.Delete).Methods(http.MethodDelete)
