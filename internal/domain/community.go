@@ -21,6 +21,23 @@ type CreateCommunityRequest struct {
 	Bio  string `json:"bio" validate:"max=256"`
 }
 
+// CommunityDetails содержит карточку и права текущего пользователя.
+type CommunityDetails struct {
+	Community
+	CanEdit   bool `json:"can_edit"`
+	CanDelete bool `json:"can_delete"`
+}
+
+type CommunityMember struct {
+	ShortProfile
+	Role string `json:"role"`
+}
+
+type CommunityMembersPage struct {
+	Members []CommunityMember `json:"members"`
+	HasMore bool              `json:"has_more"`
+}
+
 // UpdateCommunityRequest содержит изменяемые поля сообщества
 type UpdateCommunityRequest struct {
 	Name *string `json:"community_name,omitempty" validate:"omitempty,min=2,max=128"`

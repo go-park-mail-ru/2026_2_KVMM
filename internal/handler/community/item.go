@@ -14,10 +14,11 @@ import (
 // @Tags communities
 // @Produce json
 // @Param uid path string true "UUID сообщества"
-// @Success 200 {object} domain.Community
+// @Success 200 {object} domain.CommunityDetails
 // @Failure 404 {object} domain.ErrorResponse
 // @Router /api/communities/{uid} [get]
 func (h *Handler) Read(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	uid, ok := communityUID(w, r)
 	if !ok {
 		return

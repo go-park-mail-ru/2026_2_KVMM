@@ -18,20 +18,22 @@ type Values struct {
 	LikesEnabled  bool `json:"likes_enabled"`
 }
 
-func likesEnabled(f domain.OnlineConfFlagSnapshot, userID int64) bool {
+func flagEnabled(f domain.OnlineConfFlagSnapshot, userID int64, scope domain.OnlineConfScope, name string) bool {
 	if slices.Contains(f.ExcludeIDs, userID) {
 		return false
 	}
 	if slices.Contains(f.IncludeIDs, userID) {
 		return true
 	}
-	bucket := domain.FeatureFlagBucket(userID, domain.OnlineConfScopePosts, "likes_enabled")
+	bucket := domain.FeatureFlagBucket(userID, scope, name)
 	return bucket < f.Rollout
 }
 
 type snapshot struct {
 	maxTextLength int
 	likes         *domain.OnlineConfFlagSnapshot
+	posts         domain.OnlineConfSnapshot
+	frontend      domain.OnlineConfSnapshot
 }
 
 type Cache struct {
@@ -44,14 +46,37 @@ func New(fetch func(context.Context, domain.OnlineConfScope) (domain.OnlineConfS
 }
 
 func (c *Cache) Values(userID int64) Values {
-	current := c.current.Load()
+	return c.current.Load().values(userID)
+}
+
+func (current *snapshot) values(userID int64) Values {
 	if current == nil {
 		return Values{MaxTextLength: DefaultMaxTextLength, LikesEnabled: true}
 	}
 	return Values{
 		MaxTextLength: current.maxTextLength,
-		LikesEnabled:  current.likes == nil || likesEnabled(*current.likes, userID),
+		LikesEnabled:  current.likes == nil || flagEnabled(*current.likes, userID, domain.OnlineConfScopePosts, "likes_enabled"),
 	}
+}
+
+// Runtime exposes product settings and the current viewer's resolved feature flags.
+func (c *Cache) Runtime(userID int64) map[string]any {
+	current := c.current.Load()
+	values := current.values(userID)
+	result := map[string]any{"max_text_length": values.MaxTextLength, "likes_enabled": values.LikesEnabled}
+	if current == nil {
+		return result
+	}
+	for _, scope := range []domain.OnlineConfSnapshot{current.posts, current.frontend} {
+		prefix := string(scope.Scope) + "."
+		for name, value := range scope.Configs {
+			result[prefix+name] = value
+		}
+		for name, flag := range scope.Flags {
+			result[prefix+name] = flagEnabled(flag, userID, scope.Scope, name)
+		}
+	}
+	return result
 }
 
 func (c *Cache) Refresh(ctx context.Context) error {
@@ -62,7 +87,7 @@ func (c *Cache) Refresh(ctx context.Context) error {
 	if data.Scope != domain.OnlineConfScopePosts {
 		return fmt.Errorf("unexpected snapshot scope %q", data.Scope)
 	}
-	next := &snapshot{maxTextLength: DefaultMaxTextLength}
+	next := &snapshot{maxTextLength: DefaultMaxTextLength, posts: data}
 	if raw, ok := data.Configs["max_text_length"]; ok {
 		var limit int
 		if err := json.Unmarshal(raw, &limit); err != nil || limit < 1 || limit > 2048 {
@@ -76,6 +101,14 @@ func (c *Cache) Refresh(ctx context.Context) error {
 		}
 		next.likes = &likes
 	}
+	frontend, err := c.fetch(ctx, domain.OnlineConfScopeFrontend)
+	if err != nil {
+		return fmt.Errorf("fetch frontend snapshot: %w", err)
+	}
+	if frontend.Scope != domain.OnlineConfScopeFrontend {
+		return fmt.Errorf("unexpected frontend snapshot scope %q", frontend.Scope)
+	}
+	next.frontend = frontend
 	c.current.Store(next)
 	return nil
 }

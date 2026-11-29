@@ -84,7 +84,7 @@ const searchProfileByUUIDQuery = `
 	WHERE uid = $1::uuid
 		AND deleted_at IS NULL`
 
-const readProfilesByIDsQuery = `
+const profilesWithAvatarQuery = `
 	SELECT ` + profileColumns + `,
 		(
 			SELECT m.media_path
@@ -97,9 +97,15 @@ const readProfilesByIDsQuery = `
 			LIMIT 1
 		) AS avatar_url
 	FROM profile p
+`
+
+const readProfilesByIDsQuery = profilesWithAvatarQuery + `
 	WHERE p.id = ANY($1::BIGINT[])
 		AND p.deleted_at IS NULL`
 
+const readProfilesByUIDsQuery = profilesWithAvatarQuery + `
+	WHERE p.uid = ANY($1::uuid[])
+		AND p.deleted_at IS NULL`
 const listProfilesForSearchQuery = `
 	SELECT ` + profileColumns + `,
 		(
@@ -232,12 +238,27 @@ func (r *ProfileRepository) ReadProfilesByIDs(ctx context.Context, ids []int64) 
 	if len(ids) == 0 {
 		return []domain.Profile{}, nil
 	}
-	rows, err := r.pool.Query(ctx, readProfilesByIDsQuery, ids)
+	return r.readProfilesWithAvatars(ctx, readProfilesByIDsQuery, ids, len(ids))
+}
+
+// ReadProfilesByUIDs загружает актуальные аватары найденных профилей.
+func (r *ProfileRepository) ReadProfilesByUIDs(ctx context.Context, uids []string) ([]domain.Profile, error) {
+	ids := make([]pgtype.UUID, len(uids))
+	for i, uid := range uids {
+		if err := ids[i].Scan(uid); err != nil {
+			return nil, err
+		}
+	}
+	return r.readProfilesWithAvatars(ctx, readProfilesByUIDsQuery, ids, len(ids))
+}
+
+func (r *ProfileRepository) readProfilesWithAvatars(ctx context.Context, query string, ids any, count int) ([]domain.Profile, error) {
+	rows, err := r.pool.Query(ctx, query, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	profiles := make([]domain.Profile, 0, len(ids))
+	profiles := make([]domain.Profile, 0, count)
 	for rows.Next() {
 		var avatarURL pgtype.Text
 		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)

@@ -81,12 +81,13 @@ const readCommunityByUIDQuery = `
 		FROM community c
 		WHERE c.uid = $1::uuid AND c.deleted_at IS NULL`
 
-const communitySubscriptionStatusQuery = `
-	SELECT EXISTS (
-		SELECT 1 FROM community_member cm
+const communityMembershipRoleQuery = `
+	SELECT COALESCE((
+		SELECT cm.role::text FROM community_member cm
 		JOIN community c ON c.id = cm.community_id
-		WHERE c.uid = $1::uuid AND cm.profile_id = $2 AND cm.deleted_at IS NULL
-	)`
+		WHERE c.uid = $1::uuid AND c.deleted_at IS NULL
+			AND cm.profile_id = $2 AND cm.deleted_at IS NULL
+	), '')`
 
 const listCommunitiesQuery = `
 		SELECT ` + communitySelectColumns + `
@@ -200,15 +201,31 @@ const unsubscribeCommunityQuery = `
 
 const assignCommunityAdminQuery = `
 		UPDATE community_member target
-		SET role = 'admin', updated_at = NOW()
-		FROM community c
+		SET role = CASE WHEN $4 THEN 'admin'::role_enum ELSE 'member'::role_enum END, updated_at = NOW()
+		FROM community c, profile p
 		WHERE target.community_id = c.id AND c.uid = $1::uuid AND c.deleted_at IS NULL
-			AND target.profile_id = $2 AND target.deleted_at IS NULL AND target.role <> 'owner'
+			AND target.profile_id = p.id AND p.uid = $2::uuid AND p.deleted_at IS NULL
+			AND target.deleted_at IS NULL
+			AND (($4 AND target.role IN ('member', 'admin')) OR (NOT $4 AND target.role = 'admin'))
 			AND EXISTS (
 				SELECT 1 FROM community_member owner
 				WHERE owner.community_id = c.id AND owner.profile_id = $3
 					AND owner.role = 'owner' AND owner.deleted_at IS NULL
 			)`
+
+const listCommunityMembersQuery = `
+	SELECT p.uid::text, p.nickname, p.profile_name, p.surname, p.patronymic, cm.role::text
+	FROM community c
+	JOIN community_member cm ON cm.community_id = c.id AND cm.deleted_at IS NULL
+	JOIN profile p ON p.id = cm.profile_id AND p.deleted_at IS NULL
+	WHERE c.uid = $1::uuid AND c.deleted_at IS NULL
+		AND EXISTS (
+			SELECT 1 FROM community_member viewer
+			WHERE viewer.community_id = c.id AND viewer.profile_id = $2 AND viewer.deleted_at IS NULL
+		)
+		AND strpos(lower(concat_ws(' ', p.profile_name, p.surname, p.nickname)), lower($3)) > 0
+	ORDER BY lower(p.nickname), p.id
+	LIMIT $4 OFFSET $5`
 
 const authorizeCommunityPostWriteQuery = `
 		SELECT c.id, c.community_name
@@ -353,14 +370,11 @@ func (r *CommunityRepository) Read(ctx context.Context, uid string) (domain.Comm
 	return community, normalizeCommunityError(err)
 }
 
-// IsSubscribed проверяет активную подписку профиля на сообщество.
-func (r *CommunityRepository) IsSubscribed(ctx context.Context, uid string, profileID int64) (bool, error) {
-	if profileID == 0 {
-		return false, nil
-	}
-	var subscribed bool
-	err := r.pool.QueryRow(ctx, communitySubscriptionStatusQuery, uid, profileID).Scan(&subscribed)
-	return subscribed, err
+// MembershipRole возвращает активную роль профиля или пустую строку.
+func (r *CommunityRepository) MembershipRole(ctx context.Context, uid string, profileID int64) (string, error) {
+	var role string
+	err := r.pool.QueryRow(ctx, communityMembershipRoleQuery, uid, profileID).Scan(&role)
+	return role, err
 }
 
 // List возвращает страницу активных сообществ
@@ -536,8 +550,8 @@ func (r *CommunityRepository) Unsubscribe(ctx context.Context, profileID int64, 
 }
 
 // AssignAdmin назначает администратором уже подписанного участника (вызвать может только владелец)
-func (r *CommunityRepository) AssignAdmin(ctx context.Context, ownerID, profileID int64, uid string) error {
-	result, err := r.pool.Exec(ctx, assignCommunityAdminQuery, uid, profileID, ownerID)
+func (r *CommunityRepository) AssignAdmin(ctx context.Context, ownerID int64, profileUID, uid string, grant bool) error {
+	result, err := r.pool.Exec(ctx, assignCommunityAdminQuery, uid, profileUID, ownerID, grant)
 	if err != nil {
 		return err
 	}
@@ -545,6 +559,27 @@ func (r *CommunityRepository) AssignAdmin(ctx context.Context, ownerID, profileI
 		return ErrCommunityForbidden
 	}
 	return nil
+}
+
+func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewerID int64, query string, offset, limit int) (domain.CommunityMembersPage, error) {
+	rows, err := r.pool.Query(ctx, listCommunityMembersQuery, uid, viewerID, query, limit+1, offset)
+	if err != nil {
+		return domain.CommunityMembersPage{}, err
+	}
+	defer rows.Close()
+	members := make([]domain.CommunityMember, 0, limit+1)
+	for rows.Next() {
+		var member domain.CommunityMember
+		if err := rows.Scan(&member.UID, &member.Nickname, &member.ProfileName, &member.Surname, &member.Patronymic, &member.Role); err != nil {
+			return domain.CommunityMembersPage{}, err
+		}
+		members = append(members, member)
+	}
+	more := len(members) > limit
+	if more {
+		members = members[:limit]
+	}
+	return domain.CommunityMembersPage{Members: members, HasMore: more}, rows.Err()
 }
 
 // AuthorizePostWrite возвращает сообщество, если пользователь может публиковать от его имени

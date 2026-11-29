@@ -82,6 +82,7 @@ func main() {
 		logger.Fatal("elasticsearch client failed", zap.Error(err))
 	}
 	searchHandler := searchhandler.NewHandler(elasticClient)
+	searchHandler.ReadProfiles = profiles.ReadProfilesByUIDs
 	searchCtx, searchCancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	if err := searchHandler.ResetIndex(searchCtx, "profiles"); err != nil {
 		searchCancel()

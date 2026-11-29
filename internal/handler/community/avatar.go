@@ -65,7 +65,7 @@ func (h *Handler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 			helpers.WriteInternalError(w, "community.avatar.search_read", readErr)
 			return
 		}
-		if indexErr := h.search.IndexCommunity(r.Context(), community); indexErr != nil {
+		if indexErr := h.search.IndexCommunity(r.Context(), community.Community); indexErr != nil {
 			helpers.WriteInternalError(w, "community.avatar.search_index", indexErr)
 			return
 		}

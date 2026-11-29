@@ -102,15 +102,19 @@ func NewWithRuntime(posts postRepository, sessions *sessionusecase.UseCase, runt
 	return useCase
 }
 
-func (u *UseCase) Runtime(sessionToken string) (postsconfig.Values, error) {
+func (u *UseCase) Runtime(sessionToken string) (map[string]any, error) {
 	if u.sessions == nil {
-		return postsconfig.Values{}, ErrUnauthorized
+		return nil, ErrUnauthorized
 	}
 	userID, _, err := u.sessions.Read(sessionToken)
 	if err != nil {
-		return postsconfig.Values{}, err
+		return nil, err
 	}
-	return u.runtimeValues(userID), nil
+	if u.runtime != nil {
+		return u.runtime.Runtime(userID), nil
+	}
+	values := u.runtimeValues(userID)
+	return map[string]any{"max_text_length": values.MaxTextLength, "likes_enabled": values.LikesEnabled}, nil
 }
 
 func (u *UseCase) runtimeValues(userID int64) postsconfig.Values {
@@ -120,7 +124,7 @@ func (u *UseCase) runtimeValues(userID int64) postsconfig.Values {
 	return u.runtime.Values(userID)
 }
 
-func (u *UseCase) validatePersonalText(text string, userID int64) error {
+func (u *UseCase) validatePostText(text string, userID int64) error {
 	if utf8.RuneCountInString(text) <= u.runtimeValues(userID).MaxTextLength {
 		return nil
 	}
@@ -142,7 +146,7 @@ func (u *UseCase) Create(
 		return domain.Post{}, err
 	}
 	text := strings.TrimSpace(req.PostText)
-	if err := u.validatePersonalText(text, userID); err != nil {
+	if err := u.validatePostText(text, userID); err != nil {
 		return domain.Post{}, err
 	}
 	var postText *string
@@ -200,7 +204,7 @@ func (u *UseCase) Update(
 		return domain.Post{}, ErrInvalidPost
 	}
 	text := strings.TrimSpace(*req.PostText)
-	if err := u.validatePersonalText(text, userID); err != nil {
+	if err := u.validatePostText(text, userID); err != nil {
 		return domain.Post{}, err
 	}
 	post, err := u.posts.ReadByID(ctx, req.PostID)
@@ -228,7 +232,7 @@ func (u *UseCase) UpdateByUID(ctx context.Context, sessionToken, csrfToken strin
 		return domain.Post{}, ErrInvalidPost
 	}
 	text := strings.TrimSpace(*req.PostText)
-	if err := u.validatePersonalText(text, userID); err != nil {
+	if err := u.validatePostText(text, userID); err != nil {
 		return domain.Post{}, err
 	}
 	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, repository.UpdatePostParams{PostText: &text})
@@ -334,9 +338,6 @@ func (u *UseCase) CreateCommunityPost(ctx context.Context, session, csrf string,
 	if u.communities == nil || u.communityPosts == nil {
 		return domain.Post{}, ErrCommunityServiceUnavailable
 	}
-	if req.PostText != nil && len([]rune(strings.TrimSpace(*req.PostText))) > 2048 {
-		return domain.Post{}, ErrInvalidPost
-	}
 	communityID, name, err := u.communities.AuthorizePostWrite(ctx, profileID, req.CommunityUID)
 	if err != nil {
 		return domain.Post{}, err
@@ -344,6 +345,9 @@ func (u *UseCase) CreateCommunityPost(ctx context.Context, session, csrf string,
 	var text *string
 	if req.PostText != nil {
 		clean := strings.TrimSpace(*req.PostText)
+		if err := u.validatePostText(clean, profileID); err != nil {
+			return domain.Post{}, err
+		}
 		if clean != "" {
 			text = &clean
 		}
@@ -398,7 +402,7 @@ func (u *UseCase) UpdateCommunityPost(ctx context.Context, session, csrf string,
 	if u.communities == nil || u.communityPosts == nil {
 		return domain.Post{}, ErrCommunityServiceUnavailable
 	}
-	if req.PostText == nil || len([]rune(strings.TrimSpace(*req.PostText))) > 2048 {
+	if req.PostText == nil {
 		return domain.Post{}, ErrInvalidPost
 	}
 	communityID, name, err := u.communities.AuthorizePostWrite(ctx, profileID, req.CommunityUID)
@@ -406,6 +410,9 @@ func (u *UseCase) UpdateCommunityPost(ctx context.Context, session, csrf string,
 		return domain.Post{}, err
 	}
 	text := strings.TrimSpace(*req.PostText)
+	if err := u.validatePostText(text, profileID); err != nil {
+		return domain.Post{}, err
+	}
 	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, repository.UpdatePostParams{PostText: &text})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "update community post", err)

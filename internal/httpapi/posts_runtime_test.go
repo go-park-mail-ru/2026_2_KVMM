@@ -53,10 +53,17 @@ func (r *runtimePostRepository) ListPostFriendLikers(context.Context, int64, str
 }
 
 type runtimeSnapshotReader struct {
-	current atomic.Pointer[domain.OnlineConfSnapshot]
+	current  atomic.Pointer[domain.OnlineConfSnapshot]
+	frontend atomic.Pointer[domain.OnlineConfSnapshot]
 }
 
 func (r *runtimeSnapshotReader) Snapshot(_ context.Context, scope domain.OnlineConfScope) (domain.OnlineConfSnapshot, error) {
+	if scope == domain.OnlineConfScopeFrontend {
+		if current := r.frontend.Load(); current != nil {
+			return *current, nil
+		}
+		return domain.OnlineConfSnapshot{Scope: scope}, nil
+	}
 	if scope != domain.OnlineConfScopePosts {
 		return domain.OnlineConfSnapshot{}, errors.New("unexpected snapshot scope")
 	}
@@ -65,6 +72,44 @@ func (r *runtimeSnapshotReader) Snapshot(_ context.Context, scope domain.OnlineC
 		return domain.OnlineConfSnapshot{}, errors.New("snapshot unavailable")
 	}
 	return *current, nil
+}
+
+type runtimeCommunityAuthorizer struct{}
+
+func (runtimeCommunityAuthorizer) CommunityIDByUID(context.Context, string) (int64, error) {
+	return 11, nil
+}
+
+func (runtimeCommunityAuthorizer) AuthorizePostWrite(context.Context, int64, string) (int64, string, error) {
+	return 11, "Test community", nil
+}
+
+func (r *runtimePostRepository) UpdateCommunityPostByUUID(context.Context, string, int64, repository.UpdatePostParams) (domain.Post, error) {
+	return domain.Post{}, nil
+}
+
+func (r *runtimePostRepository) DeleteCommunityPostByUUID(context.Context, string, int64) error {
+	return errors.New("unexpected community post deletion")
+}
+
+func (r *runtimePostRepository) ReadCommunityPostsByUID(context.Context, string, string, int) ([]domain.Post, string, bool, error) {
+	return nil, "", false, errors.New("unexpected community posts read")
+}
+
+func (r *runtimePostRepository) CreateSuggestedCommunityPost(context.Context, repository.CreateSuggestedCommunityPostParams) (domain.Post, error) {
+	return domain.Post{}, errors.New("unexpected suggestion creation")
+}
+
+func (r *runtimePostRepository) ReadSuggestedCommunityPosts(context.Context, int64, string, int) ([]domain.Post, string, bool, error) {
+	return nil, "", false, errors.New("unexpected suggestions read")
+}
+
+func (r *runtimePostRepository) ApproveSuggestedCommunityPost(context.Context, string, int64) (domain.Post, error) {
+	return domain.Post{}, errors.New("unexpected suggestion approval")
+}
+
+func (r *runtimePostRepository) RejectSuggestedCommunityPost(context.Context, string, int64) error {
+	return errors.New("unexpected suggestion rejection")
 }
 
 func TestPostsRuntimeIntegration(t *testing.T) {
@@ -102,7 +147,7 @@ func TestPostsRuntimeIntegration(t *testing.T) {
 	sessions := sessionmock.NewMockSessionReader(ctrl)
 	sessions.EXPECT().Read("test-session").Return(int64(42), "test-csrf", nil).AnyTimes()
 	sessions.EXPECT().ValidateCSRF("test-session", "test-csrf").Return(nil).AnyTimes()
-	useCase := postusecase.NewWithRuntime(repo, sessionusecase.New(sessions), cache, nil)
+	useCase := postusecase.NewWithRuntime(repo, sessionusecase.New(sessions), cache, runtimeCommunityAuthorizer{})
 	router := httpapi.NewRouter(httpapi.Dependencies{Posts: posts.NewPostHandler(useCase)})
 
 	request := func(method, path, body string, status int) *httptest.ResponseRecorder {
@@ -159,6 +204,13 @@ func TestPostsRuntimeIntegration(t *testing.T) {
 	request(http.MethodPost, "/api/posts/create", `{"post_text":"  `+exact+`  "}`, http.StatusCreated)
 	assertCode(request(http.MethodPost, "/api/posts/create", `{"post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")
 	assertCode(request(http.MethodPatch, "/api/posts/update", `{"post_uid":"`+uid+`","post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")
+	communityID := int64(11)
+	repo.EXPECT().Create(gomock.Any(), repository.CreatePostParams{
+		PostText: &exact, AuthorCommunityID: &communityID,
+	}).Return(domain.Post{}, nil)
+	request(http.MethodPost, "/api/community-posts/create", `{"community_uid":"`+uid+`","post_text":"`+exact+`"}`, http.StatusCreated)
+	assertCode(request(http.MethodPost, "/api/community-posts/create", `{"community_uid":"`+uid+`","post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")
+	assertCode(request(http.MethodPatch, "/api/community-posts/update", `{"community_uid":"`+uid+`","post_uid":"`+uid+`","post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")
 	request(http.MethodPut, likePath, "", http.StatusNoContent)
 
 	upstream.current.Store(&domain.OnlineConfSnapshot{
@@ -166,6 +218,13 @@ func TestPostsRuntimeIntegration(t *testing.T) {
 		Configs: map[string]json.RawMessage{"max_text_length": json.RawMessage("60")},
 		Flags: map[string]domain.OnlineConfFlagSnapshot{
 			"likes_enabled": {Rollout: 100, ExcludeIDs: []int64{42}},
+		},
+	})
+	upstream.frontend.Store(&domain.OnlineConfSnapshot{
+		Scope:   domain.OnlineConfScopeFrontend,
+		Configs: map[string]json.RawMessage{"empty_config": json.RawMessage("null")},
+		Flags: map[string]domain.OnlineConfFlagSnapshot{
+			"demo_banner": {Rollout: 0, IncludeIDs: []int64{42}},
 		},
 	})
 	pollCtx, stopPoll := context.WithCancel(ctx)
@@ -183,6 +242,14 @@ func TestPostsRuntimeIntegration(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	assertRuntime(60, false)
+	var entries map[string]json.RawMessage
+	w := request(http.MethodGet, "/api/posts/runtime", "", http.StatusOK)
+	if err := json.Unmarshal(w.Body.Bytes(), &entries); err != nil ||
+		string(entries["frontend.demo_banner"]) != "true" ||
+		string(entries["frontend.empty_config"]) != "null" ||
+		string(entries["posts.likes_enabled"]) != "false" {
+		t.Fatalf("unexpected scoped runtime: %s", w.Body)
+	}
 	assertCode(request(http.MethodPut, likePath, "", http.StatusForbidden), "feature_disabled")
 	assertCode(request(http.MethodDelete, likePath, "", http.StatusForbidden), "feature_disabled")
 	if repo.likes != 1 {

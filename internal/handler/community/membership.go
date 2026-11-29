@@ -2,11 +2,11 @@ package community
 
 import (
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
-
-	"github.com/gorilla/mux"
 )
 
 // Subscribe оформляет подписку текущего пользователя
@@ -67,9 +67,8 @@ func (h *Handler) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} domain.ErrorResponse
 // @Router /api/communities/{uid}/admins [post]
 func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
-	uid := mux.Vars(r)["uid"]
-	if !helpers.IsUUID(uid) {
-		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "uid must be a valid UUID")
+	uid, ok := communityUID(w, r)
+	if !ok {
 		return
 	}
 	var req domain.AssignCommunityAdminRequest
@@ -81,9 +80,33 @@ func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "profile_uid must be a valid UUID")
 		return
 	}
-	if err := h.useCase.AssignAdmin(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), uid, req.ProfileUID); err != nil {
+	if err := h.useCase.AssignAdmin(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), uid, req.ProfileUID, r.Method == http.MethodPost); err != nil {
 		h.writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	uid, ok := communityUID(w, r)
+	if !ok {
+		return
+	}
+	offset, limit, err := pagination(r)
+	if err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if utf8.RuneCountInString(query) > 128 {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "q must have at most 128 characters")
+		return
+	}
+	page, err := h.useCase.ListMembers(r.Context(), helpers.SessionCookie(r), uid, query, offset, limit)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, page)
 }

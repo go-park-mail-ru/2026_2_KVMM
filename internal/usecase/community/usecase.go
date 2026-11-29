@@ -28,7 +28,7 @@ var (
 type communityRepository interface {
 	Create(context.Context, int64, domain.CreateCommunityRequest) (domain.Community, error)
 	Read(context.Context, string) (domain.Community, error)
-	IsSubscribed(context.Context, string, int64) (bool, error)
+	MembershipRole(context.Context, string, int64) (string, error)
 	List(context.Context, int, int) (domain.CommunityPage, error)
 	ListSubscriptions(context.Context, int64, int, int) (domain.CommunityPage, error)
 	CommunityIDByUID(context.Context, string) (int64, error)
@@ -37,12 +37,12 @@ type communityRepository interface {
 	Delete(context.Context, int64, string) error
 	Subscribe(context.Context, int64, string) error
 	Unsubscribe(context.Context, int64, string) error
-	AssignAdmin(context.Context, int64, int64, string) error
+	AssignAdmin(context.Context, int64, string, string, bool) error
+	ListMembers(context.Context, string, int64, string, int, int) (domain.CommunityMembersPage, error)
 	CreateAvatar(context.Context, int64, string, domain.UploadAvatarRequest) (domain.Avatar, error)
 }
 
-type profileIDReader interface {
-	GetProfileIDByUID(context.Context, string) (int64, error)
+type subscriberProfileReader interface {
 	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
 }
 
@@ -53,10 +53,10 @@ type popularCommunityRepository interface {
 type CommunityUseCase struct {
 	communities communityRepository
 	sessions    *sessionusecase.UseCase
-	profiles    profileIDReader
+	profiles    subscriberProfileReader
 }
 
-func NewCommunityUseCase(communities communityRepository, sessions *sessionusecase.UseCase, profiles profileIDReader) *CommunityUseCase {
+func NewCommunityUseCase(communities communityRepository, sessions *sessionusecase.UseCase, profiles subscriberProfileReader) *CommunityUseCase {
 	return &CommunityUseCase{communities: communities, sessions: sessions, profiles: profiles}
 }
 
@@ -77,23 +77,27 @@ func (u *CommunityUseCase) Create(ctx context.Context, session, csrf string, req
 	return community, err
 }
 
-func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domain.Community, error) {
+func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domain.CommunityDetails, error) {
 	community, err := u.communities.Read(ctx, uid)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read", err)
-		return community, err
+		return domain.CommunityDetails{}, err
 	}
+	details := domain.CommunityDetails{Community: community}
 	if session != "" {
 		profileID, _, readErr := u.sessions.Read(session)
 		if readErr != nil {
-			return domain.Community{}, readErr
+			return domain.CommunityDetails{}, readErr
 		}
-		community.IsSubscribed, err = u.communities.IsSubscribed(ctx, uid, profileID)
+		role, err := u.communities.MembershipRole(ctx, uid, profileID)
 		if err != nil {
-			return domain.Community{}, err
+			return domain.CommunityDetails{}, err
 		}
+		details.IsSubscribed = role != ""
+		details.CanEdit = role == "owner" || role == "admin"
+		details.CanDelete = role == "owner"
 	}
-	return community, err
+	return details, nil
 }
 
 func (u *CommunityUseCase) List(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
@@ -179,17 +183,28 @@ func (u *CommunityUseCase) Unsubscribe(ctx context.Context, session, csrf, uid s
 	return err
 }
 
-func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, communityUID, profileUID string) error {
+func (u *CommunityUseCase) ListMembers(ctx context.Context, session, uid, query string, offset, limit int) (domain.CommunityMembersPage, error) {
+	profileID, _, err := u.sessions.Read(session)
+	if err != nil {
+		return domain.CommunityMembersPage{}, err
+	}
+	role, err := u.communities.MembershipRole(ctx, uid, profileID)
+	if err != nil {
+		return domain.CommunityMembersPage{}, err
+	}
+	if role == "" {
+		return domain.CommunityMembersPage{}, ErrCommunityForbidden
+	}
+	return u.communities.ListMembers(ctx, uid, profileID, query, offset, limit)
+}
+
+func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, communityUID, profileUID string, grant bool) error {
 	ownerID, err := u.sessions.Authorize(session, csrf)
 	if err != nil {
 		return err
 	}
-	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
-	if err != nil {
-		return err
-	}
-	if err = u.communities.AssignAdmin(ctx, ownerID, profileID, communityUID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "assign admin", err)
+	if err = u.communities.AssignAdmin(ctx, ownerID, profileUID, communityUID, grant); err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "change admin role", err)
 	}
 	return err
 }
