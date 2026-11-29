@@ -26,6 +26,7 @@ var (
 	ErrCommunityForbidden          = repository.ErrCommunityForbidden
 	ErrCommunityServiceUnavailable = repository.ErrCommunityServiceUnavailable
 	ErrPostLikeUnavailable         = errors.New("post like repository unavailable")
+	ErrPostRepostUnavailable       = errors.New("post repost repository unavailable")
 )
 
 type postRepository interface {
@@ -60,6 +61,14 @@ type postLikesRepository interface {
 	LikeByUUID(context.Context, int64, string) error
 	UnlikeByUUID(context.Context, int64, string) error
 	ListPostFriendLikers(context.Context, int64, string, string, int) (domain.PostLikersResponse, error)
+}
+
+type postRepostRepository interface {
+	CreateRepostByUUID(context.Context, int64, string) (domain.Post, error)
+}
+
+type postParentsReader interface {
+	ReadPostParents(context.Context, []domain.Post) ([]domain.Post, error)
 }
 
 // UseCase содержит бизнес-логику публикаций
@@ -148,6 +157,32 @@ func (u *UseCase) Create(
 		logging.LogUseCaseErrorContext(ctx, "post", "create post", err)
 	}
 	return post, err
+}
+
+// Repost создаёт у текущего пользователя пустую публикацию со ссылкой на исходный пост.
+func (u *UseCase) Repost(ctx context.Context, sessionToken, csrfToken string, req domain.RepostPostRequest) (domain.RepostPostResponse, error) {
+	userID, err := u.authorize(sessionToken, csrfToken)
+	if err != nil {
+		return domain.RepostPostResponse{}, err
+	}
+	repository, ok := u.posts.(postRepostRepository)
+	if !ok {
+		return domain.RepostPostResponse{}, ErrPostRepostUnavailable
+	}
+	post, err := repository.CreateRepostByUUID(ctx, userID, req.RepostFromUID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "repost", err)
+		return domain.RepostPostResponse{}, err
+	}
+	posts := []domain.Post{post}
+	parents, err := u.readPostParents(ctx, posts, userID)
+	if err != nil {
+		return domain.RepostPostResponse{}, err
+	}
+	if err := u.attachLikeStats(ctx, posts, userID); err != nil {
+		return domain.RepostPostResponse{}, err
+	}
+	return domain.RepostPostResponse{Post: posts[0], Parents: parents}, nil
 }
 
 // Update изменяет текст собственной публикации
@@ -258,8 +293,13 @@ func (u *UseCase) UserPosts(
 		logging.LogUseCaseErrorContext(ctx, "post", "read profile posts", err)
 		return domain.UserPostsResponse{}, err
 	}
+	parents, err := u.readPostParents(ctx, posts, 0)
+	if err != nil {
+		return domain.UserPostsResponse{}, err
+	}
 	return domain.UserPostsResponse{
 		Posts:      posts,
+		Parents:    parents,
 		ProfileID:  profileID,
 		Cursor:     cursor,
 		Limit:      limit,
@@ -278,7 +318,11 @@ func (u *UseCase) UserPostsByUID(ctx context.Context, profileUID, cursorUID stri
 	if err := u.attachLikeStats(ctx, posts, viewerID); err != nil {
 		return domain.UserPostsResponse{}, err
 	}
-	return domain.UserPostsResponse{Posts: posts, ProfileUID: profileUID, CursorUID: cursorUID, Limit: limit, HasMore: hasMore, NextCursorUID: nextUID}, nil
+	parents, err := u.readPostParents(ctx, posts, viewerID)
+	if err != nil {
+		return domain.UserPostsResponse{}, err
+	}
+	return domain.UserPostsResponse{Posts: posts, Parents: parents, ProfileUID: profileUID, CursorUID: cursorUID, Limit: limit, HasMore: hasMore, NextCursorUID: nextUID}, nil
 }
 
 // CreateCommunityPost публикует запись от имени сообщества после проверки роли участника.
@@ -409,7 +453,11 @@ func (u *UseCase) CommunityPosts(ctx context.Context, communityUID, cursorUID st
 	if err := u.attachLikeStats(ctx, posts, u.optionalViewerID(sessionToken)); err != nil {
 		return domain.CommunityPostsResponse{}, err
 	}
-	return domain.CommunityPostsResponse{Posts: posts, CommunityUID: communityUID, Cursor: cursorUID, Limit: limit, HasMore: hasMore, NextCursor: nextUID}, nil
+	parents, err := u.readPostParents(ctx, posts, u.optionalViewerID(sessionToken))
+	if err != nil {
+		return domain.CommunityPostsResponse{}, err
+	}
+	return domain.CommunityPostsResponse{Posts: posts, Parents: parents, CommunityUID: communityUID, Cursor: cursorUID, Limit: limit, HasMore: hasMore, NextCursor: nextUID}, nil
 }
 
 // SuggestedCommunityPosts возвращает ожидающие решения посты сообщества его администрации.
@@ -557,6 +605,23 @@ func (u *UseCase) attachLikeStats(ctx context.Context, posts []domain.Post, view
 		return err
 	}
 	return nil
+}
+
+// readPostParents загружает исходные публикации репостов одной пакетной операцией.
+func (u *UseCase) readPostParents(ctx context.Context, posts []domain.Post, viewerID int64) ([]domain.Post, error) {
+	reader, ok := u.posts.(postParentsReader)
+	if !ok {
+		return []domain.Post{}, nil
+	}
+	parents, err := reader.ReadPostParents(ctx, posts)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "read repost parents", err)
+		return nil, err
+	}
+	if err := u.attachLikeStats(ctx, parents, viewerID); err != nil {
+		return nil, err
+	}
+	return parents, nil
 }
 
 func (u *UseCase) authorize(sessionToken, csrfToken string) (int64, error) {

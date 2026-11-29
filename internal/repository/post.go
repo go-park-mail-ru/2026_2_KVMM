@@ -25,6 +25,7 @@ const postColumns = `
 	post.post_text,
 	post.author_profile_id,
 	post.author_community_id,
+	post.repost_from,
 	post.created_at,
 	post.updated_at,
 	post.deleted_at`
@@ -35,6 +36,7 @@ const postReturningColumns = `
 	post_text,
 	author_profile_id,
 	author_community_id,
+	repost_from,
 	created_at,
 	updated_at,
 	deleted_at`
@@ -52,6 +54,20 @@ const deletePostByUUIDQuery = `
 	SET deleted_at = NOW()
 	WHERE uid = $1::uuid
 		AND author_profile_id = $2
+		AND deleted_at IS NULL`
+
+const createRepostByUUIDQuery = `
+	INSERT INTO post (post_text, author_profile_id, repost_from)
+	SELECT NULL, $1, source.id
+	FROM post source
+	WHERE source.uid = $2::uuid
+		AND source.deleted_at IS NULL
+	RETURNING ` + postReturningColumns
+
+const readPostParentsQuery = `
+	SELECT ` + postColumns + `
+	FROM post
+	WHERE id = ANY($1::BIGINT[])
 		AND deleted_at IS NULL`
 
 const updateCommunityPostByUUIDQuery = `
@@ -253,6 +269,19 @@ func (r *PostRepository) Create(
 	return posts[0], nil
 }
 
+// CreateRepostByUUID создаёт пустую публикацию текущего пользователя со ссылкой на исходный пост.
+func (r *PostRepository) CreateRepostByUUID(ctx context.Context, authorID int64, sourceUID string) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(ctx, createRepostByUUIDQuery, authorID, sourceUID))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	posts := []domain.Post{post}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return domain.Post{}, err
+	}
+	return posts[0], nil
+}
+
 // CreateSuggestedCommunityPost сохраняет публикацию, ожидающую решения администрации сообщества.
 func (r *PostRepository) CreateSuggestedCommunityPost(ctx context.Context, params CreateSuggestedCommunityPostParams) (domain.Post, error) {
 	post, err := scanPost(r.pool.QueryRow(
@@ -374,6 +403,57 @@ func (r *PostRepository) ReadCommunityPostsByUID(ctx context.Context, communityU
 		return nil, "", false, err
 	}
 	return items, next, more, nil
+}
+
+// ReadPostParents возвращает исходные посты для переданной страницы репостов.
+func (r *PostRepository) ReadPostParents(ctx context.Context, posts []domain.Post) ([]domain.Post, error) {
+	ids := make([]int64, 0)
+	seen := make(map[int64]struct{})
+	for _, post := range posts {
+		if post.RepostFrom == nil {
+			continue
+		}
+		if _, exists := seen[*post.RepostFrom]; exists {
+			continue
+		}
+		seen[*post.RepostFrom] = struct{}{}
+		ids = append(ids, *post.RepostFrom)
+	}
+	if len(ids) == 0 {
+		return []domain.Post{}, nil
+	}
+	rows, err := r.pool.Query(ctx, readPostParentsQuery, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	parents := make([]domain.Post, 0, len(ids))
+	for rows.Next() {
+		parent, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		parents = append(parents, parent)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := r.attachPostAuthors(ctx, parents); err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]string, len(parents))
+	for _, parent := range parents {
+		byID[parent.ID] = parent.UID
+	}
+	for index := range posts {
+		if posts[index].RepostFrom == nil {
+			continue
+		}
+		if parentUID, ok := byID[*posts[index].RepostFrom]; ok {
+			posts[index].RepostFromUID = &parentUID
+		}
+	}
+	return parents, nil
 }
 
 // ReadSuggestedCommunityPosts возвращает предложенные посты, ожидающие решения администрации.
@@ -931,6 +1011,7 @@ func scanPost(row rowScanner) (domain.Post, error) {
 		post_text           pgtype.Text
 		author_profile_id   pgtype.Int8
 		author_community_id pgtype.Int8
+		repost_from         pgtype.Int8
 		createdAt           pgtype.Timestamptz
 		updatedAt           pgtype.Timestamptz
 		deletedAt           pgtype.Timestamptz
@@ -942,6 +1023,7 @@ func scanPost(row rowScanner) (domain.Post, error) {
 		&post_text,
 		&author_profile_id,
 		&author_community_id,
+		&repost_from,
 		&createdAt,
 		&updatedAt,
 		&deletedAt,
@@ -957,6 +1039,7 @@ func scanPost(row rowScanner) (domain.Post, error) {
 		PostText:          textPointer(post_text),
 		AuthorProfileID:   int64Pointer(author_profile_id),
 		AuthorCommunityID: int64Pointer(author_community_id),
+		RepostFrom:        int64Pointer(repost_from),
 		CreatedAt:         createdAt.Time,
 		UpdatedAt:         timestampPointer(updatedAt),
 		DeletedAt:         timestampPointer(deletedAt),

@@ -20,6 +20,8 @@ type Post struct {
 	AuthorProfileUID   *string    `json:"author_profile_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
 	AuthorCommunityID  *int64     `json:"-"`
 	AuthorCommunityUID *string    `json:"author_community_uid,omitempty"`
+	RepostFrom         *int64     `json:"-"`
+	RepostFromUID      *string    `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
 	Author             Author     `json:"author"`
 	CreatedAt          time.Time  `json:"created_at" example:"2026-01-01T12:00:00Z"`
 	UpdatedAt          *time.Time `json:"updated_at,omitempty"`
@@ -64,6 +66,17 @@ type CreatePostRequest struct {
 	MediaURLs []string `json:"media_urls,omitempty"`
 }
 
+// RepostPostRequest содержит UUID исходной публикации для репоста.
+type RepostPostRequest struct {
+	RepostFromUID string `json:"repost_from" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
+}
+
+// RepostPostResponse возвращает созданный репост и его исходную публикацию.
+type RepostPostResponse struct {
+	Post    Post   `json:"post"`
+	Parents []Post `json:"parents"`
+}
+
 // UpdatePostRequest новый текст публикации.
 type UpdatePostRequest struct {
 	PostID   int64   `json:"-"`
@@ -74,6 +87,7 @@ type UpdatePostRequest struct {
 // UserPostsResponse страница публикаций конкретного пользователя
 type UserPostsResponse struct {
 	Posts         []Post `json:"posts"`
+	Parents       []Post `json:"parents"`
 	ProfileID     int64  `json:"-"`
 	ProfileUID    string `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
 	Cursor        int64  `json:"-"`

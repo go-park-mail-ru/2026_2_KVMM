@@ -16,8 +16,8 @@ import (
 
 func postRows(ids ...int64) *pgxmock.Rows {
 	rows := pgxmock.NewRows([]string{
-		"id", "uid", "post_text", "author_profile_id", "author_community_id", "created_at",
-		"updated_at", "deleted_at",
+		"id", "uid", "post_text", "author_profile_id", "author_community_id", "repost_from",
+		"created_at", "updated_at", "deleted_at",
 	})
 	for _, id := range ids {
 		rows.AddRow(
@@ -25,6 +25,7 @@ func postRows(ids ...int64) *pgxmock.Rows {
 			pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
 			"post text",
 			id,
+			nil,
 			nil,
 			time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
 			nil,
@@ -160,5 +161,36 @@ func TestPostPagination(t *testing.T) {
 	posts, next, more = paginatePosts([]domain.Post{{ID: 1}, {ID: 2}, {ID: 3}}, 2)
 	if len(posts) != 2 || next != 2 || !more {
 		t.Fatal("post pagination is incorrect")
+	}
+}
+
+func TestPostRepositoryRepostAndParents(t *testing.T) {
+	ctx := context.Background()
+	mock := newMockPool(t)
+	repository := NewPostRepository(mock, postTestProfileService{})
+	sourceUID := "550e8400-e29b-41d4-a716-446655440000"
+
+	repostRows := pgxmock.NewRows([]string{
+		"id", "uid", "post_text", "author_profile_id", "author_community_id", "repost_from",
+		"created_at", "updated_at", "deleted_at",
+	}).AddRow(
+		int64(10), pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, nil, int64(1), nil, int64(5),
+		time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), nil, nil,
+	)
+	mock.ExpectQuery(queryPattern(createRepostByUUIDQuery)).
+		WithArgs(int64(1), sourceUID).
+		WillReturnRows(repostRows)
+	repost, err := repository.CreateRepostByUUID(ctx, 1, sourceUID)
+	if err != nil || repost.PostText != nil || repost.RepostFrom == nil || *repost.RepostFrom != 5 {
+		t.Fatalf("CreateRepostByUUID() = %+v, %v", repost, err)
+	}
+
+	posts := []domain.Post{repost}
+	mock.ExpectQuery(queryPattern(readPostParentsQuery)).
+		WithArgs([]int64{5}).
+		WillReturnRows(postRows(5))
+	parents, err := repository.ReadPostParents(ctx, posts)
+	if err != nil || len(parents) != 1 || posts[0].RepostFromUID == nil {
+		t.Fatalf("ReadPostParents() = %+v, %+v, %v", posts, parents, err)
 	}
 }

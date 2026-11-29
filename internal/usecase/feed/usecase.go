@@ -12,6 +12,10 @@ type likeStatsReader interface {
 	AttachLikeStats(context.Context, []domain.Post, int64) error
 }
 
+type postParentsReader interface {
+	ReadPostParents(context.Context, []domain.Post) ([]domain.Post, error)
+}
+
 type postRepository interface {
 	ReadFeedPosts(context.Context, int64, int) ([]domain.Post, int64, bool, error)
 	ReadFeedPostsByUUID(context.Context, string, int) ([]domain.Post, string, bool, error)
@@ -45,8 +49,12 @@ func (u *UseCase) List(ctx context.Context, cursor int64, limit int) (domain.Fee
 			return domain.FeedResponse{}, err
 		}
 	}
+	parents, err := u.readPostParents(ctx, posts, 0)
+	if err != nil {
+		return domain.FeedResponse{}, err
+	}
 	return domain.FeedResponse{
-		Posts:      posts,
+		Posts: posts, Parents: parents,
 		Cursor:     cursor,
 		Limit:      limit,
 		HasMore:    hasMore,
@@ -60,17 +68,39 @@ func (u *UseCase) ListByUID(ctx context.Context, cursorUID string, limit int, se
 	if err != nil {
 		return domain.FeedResponse{}, err
 	}
-	if reader, ok := u.posts.(likeStatsReader); ok {
-		var viewerID int64
-		if u.sessions != nil && len(sessionToken) > 0 && sessionToken[0] != "" {
-			if id, _, readErr := u.sessions.Read(sessionToken[0]); readErr == nil {
-				viewerID = id
-			}
+	var viewerID int64
+	if u.sessions != nil && len(sessionToken) > 0 && sessionToken[0] != "" {
+		if id, _, readErr := u.sessions.Read(sessionToken[0]); readErr == nil {
+			viewerID = id
 		}
+	}
+	if reader, ok := u.posts.(likeStatsReader); ok {
 		if err := reader.AttachLikeStats(ctx, posts, viewerID); err != nil {
 			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)
 			return domain.FeedResponse{}, err
 		}
 	}
-	return domain.FeedResponse{Posts: posts, CursorUID: cursorUID, Limit: limit, HasMore: hasMore, NextCursorUID: nextUID}, nil
+	parents, err := u.readPostParents(ctx, posts, viewerID)
+	if err != nil {
+		return domain.FeedResponse{}, err
+	}
+	return domain.FeedResponse{Posts: posts, Parents: parents, CursorUID: cursorUID, Limit: limit, HasMore: hasMore, NextCursorUID: nextUID}, nil
+}
+
+// readPostParents загружает родительские посты репостов одной пакетной операцией.
+func (u *UseCase) readPostParents(ctx context.Context, posts []domain.Post, viewerID int64) ([]domain.Post, error) {
+	reader, ok := u.posts.(postParentsReader)
+	if !ok {
+		return []domain.Post{}, nil
+	}
+	parents, err := reader.ReadPostParents(ctx, posts)
+	if err != nil {
+		return nil, err
+	}
+	if likes, ok := u.posts.(likeStatsReader); ok {
+		if err := likes.AttachLikeStats(ctx, parents, viewerID); err != nil {
+			return nil, err
+		}
+	}
+	return parents, nil
 }

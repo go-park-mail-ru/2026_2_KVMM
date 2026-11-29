@@ -52,6 +52,7 @@ type AssignCommunityAdminRequest struct {
 // CommunityPostsResponse содержит страницу публикаций сообщества
 type CommunityPostsResponse struct {
 	Posts        []Post `json:"posts"`
+	Parents      []Post `json:"parents"`
 	CommunityUID string `json:"community_uid"`
 	Cursor       string `json:"cursor,omitempty"`
 	Limit        int    `json:"limit"`
