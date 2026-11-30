@@ -21,10 +21,18 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		helpers.WriteError(w, http.StatusNotFound, "not_found", "community or membership not found")
 	case errors.Is(err, communityusecase.ErrCommunityConflict):
 		helpers.WriteError(w, http.StatusConflict, "conflict", "community name is already in use")
+	case errors.Is(err, communityusecase.ErrCommunityTopicNotFound):
+		helpers.WriteError(w, http.StatusNotFound, "topic_not_found", "community topic not found")
 	case errors.Is(err, communityusecase.ErrProfileNotFound):
 		helpers.WriteError(w, http.StatusNotFound, "profile_not_found", "profile not found")
 	case errors.Is(err, communityusecase.ErrInvalidCommunity):
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+	case errors.Is(err, communityusecase.ErrInvalidCommunityTopic):
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+	case errors.Is(err, communityusecase.ErrCommunityTopicLimit):
+		helpers.WriteError(w, http.StatusConflict, "topic_limit", "maximum 20 active community topics are allowed")
+	case errors.Is(err, communityusecase.ErrCommunityTopicConflict):
+		helpers.WriteError(w, http.StatusConflict, "topic_exists", "community topic already exists")
 	case errors.Is(err, communityusecase.ErrInvalidAvatar):
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_avatar", "avatar must be a valid image no larger than 10 MB")
 	default:

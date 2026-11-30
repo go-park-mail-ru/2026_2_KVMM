@@ -66,6 +66,7 @@ func main() {
 	repo := repository.NewCommunityRepository(db, cfg.Media.Dir, cfg.Media.PublicURL)
 	sessionUC := sessionusecase.New(sessions)
 	uc := communityusecase.NewCommunityUseCase(repo, sessionUC, profiles)
+	uc.SetTopicsRepository(repository.NewCommunityTopicRepository(db))
 	elasticClient, err := elasticsearch.NewClient(elasticsearch.Config{Addresses: []string{cfg.Elasticsearch.URL}})
 	if err != nil {
 		logger.Fatal("elasticsearch client failed", zap.Error(err))

@@ -11,9 +11,6 @@ SERVER_IMAGES := \
 	nexly/onlineconf:latest \
 	nexly/frontend:latest
 
-# Local restart: removes old containers, builds local images and starts HTTP configuration.
-restart: restart-local
-
 restart-local:
 	$(LOCAL_COMPOSE) down
 	$(LOCAL_COMPOSE) up -d --build --force-recreate

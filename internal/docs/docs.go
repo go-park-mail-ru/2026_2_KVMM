@@ -223,6 +223,47 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "domain.CommunityDetails": {
+                "properties": {
+                    "avatar_url": {
+                        "example": "/api/media/community_avatars/avatar.png",
+                        "type": "string"
+                    },
+                    "bio": {
+                        "example": "Сообщество разработчиков Go",
+                        "type": "string"
+                    },
+                    "can_delete": {
+                        "type": "boolean"
+                    },
+                    "can_edit": {
+                        "type": "boolean"
+                    },
+                    "community_name": {
+                        "example": "Go developers",
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "is_subscribed": {
+                        "example": true,
+                        "type": "boolean"
+                    },
+                    "subscribers_count": {
+                        "example": 42,
+                        "type": "integer"
+                    },
+                    "uid": {
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.CommunityPage": {
                 "properties": {
                     "communities": {
@@ -343,6 +384,37 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "domain.CommunityTopic": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "example": "Программирование",
+                        "type": "string"
+                    },
+                    "uid": {
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.CommunityTopicsResponse": {
+                "properties": {
+                    "community_uid": {
+                        "type": "string"
+                    },
+                    "topics": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.CommunityTopic"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
             "domain.ConfirmEmailRequest": {
                 "properties": {
                     "code": {
@@ -388,6 +460,15 @@ const docTemplate = `{
                 "required": [
                     "community_name"
                 ],
+                "type": "object"
+            },
+            "domain.CreateCommunityTopicRequest": {
+                "properties": {
+                    "name": {
+                        "example": "Программирование",
+                        "type": "string"
+                    }
+                },
                 "type": "object"
             },
             "domain.CreateInterestRequest": {
@@ -916,6 +997,10 @@ const docTemplate = `{
                         "example": false,
                         "type": "boolean"
                     },
+                    "is_reposted_by_me": {
+                        "example": false,
+                        "type": "boolean"
+                    },
                     "likes_count": {
                         "example": 0,
                         "type": "integer"
@@ -1287,6 +1372,15 @@ const docTemplate = `{
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "domain.RemoveRepostResponse": {
+                "properties": {
+                    "repost_uid": {
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -3053,6 +3147,76 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/communities/subscriptions/{profile_uid}": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID профиля",
+                        "in": "path",
+                        "name": "profile_uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Смещение",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Размер страницы",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 10,
+                            "maximum": 50,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.CommunityPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Получить подписки пользователя",
+                "tags": [
+                    "communities"
+                ]
+            }
+        },
         "/api/communities/{uid}": {
             "delete": {
                 "parameters": [
@@ -3147,7 +3311,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/domain.Community"
+                                    "$ref": "#/components/schemas/domain.CommunityDetails"
                                 }
                             }
                         },
@@ -3653,6 +3817,240 @@ const docTemplate = `{
                     }
                 },
                 "summary": "Получить подписчиков сообщества",
+                "tags": [
+                    "communities"
+                ]
+            }
+        },
+        "/api/communities/{uid}/topics": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID сообщества",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.CommunityTopicsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Получить тематики сообщества",
+                "tags": [
+                    "communities"
+                ]
+            },
+            "post": {
+                "parameters": [
+                    {
+                        "description": "UUID сообщества",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/domain.CreateCommunityTopicRequest",
+                                "summary": "request",
+                                "description": "Новая тематика"
+                            }
+                        }
+                    },
+                    "description": "Новая тематика",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.CommunityTopic"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Добавить тематику сообщества",
+                "tags": [
+                    "communities"
+                ]
+            }
+        },
+        "/api/communities/{uid}/topics/{topic_uid}": {
+            "delete": {
+                "parameters": [
+                    {
+                        "description": "UUID сообщества",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "UUID тематики",
+                        "in": "path",
+                        "name": "topic_uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Тематика удалена"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Удалить тематику сообщества",
                 "tags": [
                     "communities"
                 ]
@@ -5186,6 +5584,99 @@ const docTemplate = `{
             }
         },
         "/api/posts/repost": {
+            "delete": {
+                "parameters": [
+                    {
+                        "description": "UUID исходной публикации",
+                        "in": "query",
+                        "name": "repost_from",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.RemoveRepostResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Удалить репост",
+                "tags": [
+                    "posts"
+                ]
+            },
             "post": {
                 "parameters": [
                     {
@@ -5261,6 +5752,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "Not Found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
                     },
                     "500": {
                         "content": {

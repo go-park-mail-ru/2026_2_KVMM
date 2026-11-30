@@ -2,6 +2,8 @@ package domain
 
 import "time"
 
+const MaxCommunityTopics = 20
+
 // Community описывает сообщество
 type Community struct {
 	ID               int64      `json:"-"`
@@ -59,6 +61,24 @@ type CommunitySubscribersResponse struct {
 	Limit        int            `json:"limit"`
 	HasMore      bool           `json:"has_more"`
 	CommunityUID string         `json:"community_uid"`
+}
+
+// CommunityTopic описывает одну тематику сообщества.
+type CommunityTopic struct {
+	UID       string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Name      string    `json:"name" example:"Программирование"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// CommunityTopicsResponse содержит публичные тематики сообщества.
+type CommunityTopicsResponse struct {
+	CommunityUID string           `json:"community_uid"`
+	Topics       []CommunityTopic `json:"topics"`
+}
+
+// CreateCommunityTopicRequest содержит новую тематику.
+type CreateCommunityTopicRequest struct {
+	Name string `json:"name" example:"Программирование"`
 }
 
 // AssignCommunityAdminRequest указывает UUID участника, которому назначают администратора

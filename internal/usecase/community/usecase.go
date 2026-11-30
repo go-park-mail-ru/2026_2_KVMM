@@ -23,6 +23,10 @@ var (
 	ErrInvalidCommunity        = errors.New("invalid community data")
 	ErrInvalidAvatar           = repository.ErrInvalidAvatar
 	ErrPopularUnavailable      = errors.New("popular communities repository unavailable")
+	ErrInvalidCommunityTopic   = errors.New("community topic must contain 1 to 64 characters")
+	ErrCommunityTopicLimit     = repository.ErrCommunityTopicLimit
+	ErrCommunityTopicNotFound  = repository.ErrCommunityTopicNotFound
+	ErrCommunityTopicConflict  = repository.ErrCommunityTopicConflict
 )
 
 type communityRepository interface {
@@ -43,7 +47,14 @@ type communityRepository interface {
 }
 
 type subscriberProfileReader interface {
+	GetProfileIDByUID(context.Context, string) (int64, error)
 	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
+}
+
+type communityTopicRepository interface {
+	Create(context.Context, int64, string, string) (domain.CommunityTopic, error)
+	List(context.Context, string) (domain.CommunityTopicsResponse, error)
+	Delete(context.Context, int64, string, string) error
 }
 
 type popularCommunityRepository interface {
@@ -54,11 +65,15 @@ type CommunityUseCase struct {
 	communities communityRepository
 	sessions    *sessionusecase.UseCase
 	profiles    subscriberProfileReader
+	topics      communityTopicRepository
 }
 
 func NewCommunityUseCase(communities communityRepository, sessions *sessionusecase.UseCase, profiles subscriberProfileReader) *CommunityUseCase {
 	return &CommunityUseCase{communities: communities, sessions: sessions, profiles: profiles}
 }
+
+// SetTopicsRepository подключает хранилище тематик после создания основного usecase.
+func (u *CommunityUseCase) SetTopicsRepository(topics communityTopicRepository) { u.topics = topics }
 
 func (u *CommunityUseCase) Create(ctx context.Context, session, csrf string, req domain.CreateCommunityRequest) (domain.Community, error) {
 	userID, err := u.sessions.Authorize(session, csrf)
@@ -234,6 +249,20 @@ func (u *CommunityUseCase) Subscriptions(ctx context.Context, session string, of
 	return page, err
 }
 
+// ProfileSubscriptions возвращает публичный список сообществ, на которые подписан профиль.
+func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID string, offset, limit int) (domain.CommunityPage, error) {
+	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "read subscription profile", err)
+		return domain.CommunityPage{}, err
+	}
+	page, err := u.communities.ListSubscriptions(ctx, profileID, offset, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "list profile subscriptions", err)
+	}
+	return page, err
+}
+
 // Subscribers возвращает публичные данные участников сообщества с постраничной загрузкой.
 func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID string, offset, limit int) (domain.CommunitySubscribersResponse, error) {
 	communityID, err := u.communities.CommunityIDByUID(ctx, communityUID)
@@ -274,4 +303,52 @@ func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID string,
 	return domain.CommunitySubscribersResponse{
 		Profiles: items, Offset: offset, Limit: limit, HasMore: hasMore, CommunityUID: communityUID,
 	}, nil
+}
+
+// Topics возвращает публичный список тематик сообщества.
+func (u *CommunityUseCase) Topics(ctx context.Context, communityUID string) (domain.CommunityTopicsResponse, error) {
+	if u.topics == nil {
+		return domain.CommunityTopicsResponse{}, errors.New("community topics repository unavailable")
+	}
+	response, err := u.topics.List(ctx, strings.TrimSpace(communityUID))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "list topics", err)
+	}
+	return response, err
+}
+
+// AddTopic добавляет тематику сообществу от имени владельца или администратора.
+func (u *CommunityUseCase) AddTopic(ctx context.Context, session, csrf, communityUID, name string) (domain.CommunityTopic, error) {
+	if u.topics == nil {
+		return domain.CommunityTopic{}, errors.New("community topics repository unavailable")
+	}
+	profileID, err := u.sessions.Authorize(session, csrf)
+	if err != nil {
+		return domain.CommunityTopic{}, err
+	}
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) == 0 || utf8.RuneCountInString(name) > 64 {
+		return domain.CommunityTopic{}, ErrInvalidCommunityTopic
+	}
+	topic, err := u.topics.Create(ctx, profileID, communityUID, name)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "create topic", err)
+	}
+	return topic, err
+}
+
+// DeleteTopic удаляет тематику сообщества от имени владельца или администратора.
+func (u *CommunityUseCase) DeleteTopic(ctx context.Context, session, csrf, communityUID, topicUID string) error {
+	if u.topics == nil {
+		return errors.New("community topics repository unavailable")
+	}
+	profileID, err := u.sessions.Authorize(session, csrf)
+	if err != nil {
+		return err
+	}
+	err = u.topics.Delete(ctx, profileID, communityUID, strings.TrimSpace(topicUID))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "delete topic", err)
+	}
+	return err
 }
