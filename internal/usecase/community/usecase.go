@@ -43,6 +43,7 @@ type communityRepository interface {
 	Unsubscribe(context.Context, int64, string) error
 	AssignAdmin(context.Context, int64, string, string, bool) error
 	ListMembers(context.Context, string, int64, string, int, int) (domain.CommunityMembersPage, error)
+	ListAdmins(context.Context, string, int, int) (domain.CommunityAdminsPage, error)
 	CreateAvatar(context.Context, int64, string, domain.UploadAvatarRequest) (domain.Avatar, error)
 }
 
@@ -109,7 +110,8 @@ func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domai
 			return domain.CommunityDetails{}, err
 		}
 		details.IsSubscribed = role != ""
-		details.CanEdit = role == "owner" || role == "admin"
+		details.CanEdit = role == "owner"
+		details.CanModeratePosts = role == "owner" || role == "admin"
 		details.CanDelete = role == "owner"
 	}
 	return details, nil
@@ -222,6 +224,26 @@ func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, commu
 		logging.LogUseCaseErrorContext(ctx, "community", "change admin role", err)
 	}
 	return err
+}
+
+// ListAdmins возвращает владельцу назначенных им администраторов.
+func (u *CommunityUseCase) ListAdmins(ctx context.Context, session, communityUID string, offset, limit int) (domain.CommunityAdminsPage, error) {
+	profileID, _, err := u.sessions.Read(session)
+	if err != nil {
+		return domain.CommunityAdminsPage{}, err
+	}
+	role, err := u.communities.MembershipRole(ctx, communityUID, profileID)
+	if err != nil {
+		return domain.CommunityAdminsPage{}, err
+	}
+	if role != "owner" {
+		return domain.CommunityAdminsPage{}, ErrCommunityForbidden
+	}
+	admins, err := u.communities.ListAdmins(ctx, communityUID, offset, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "community", "list admins", err)
+	}
+	return admins, err
 }
 
 // UploadAvatar загружает изображение сообщества от имени владельца или администратора.

@@ -210,10 +210,33 @@ func searchTerms(index, q string) []any {
 	clauses := make([]any, 0, len(terms))
 	for _, term := range terms {
 		term = normalizeSearchText(term)
-		clauses = append(clauses, map[string]any{"multi_match": map[string]any{
-			"query":  term,
-			"fields": []string{"nickname^20", "nickname_search^16", "profile_name^8", "surname^6", "normalized^5"},
-			"type":   "best_fields",
+		// Одно слово может совпасть полностью либо быть началом nickname, имени
+		// или фамилии. Условие остаётся обязательным для каждого слова запроса,
+		// поэтому «Смирнов Арт» не вернёт только «Смирнов Михаил».
+		should := []any{
+			map[string]any{"multi_match": map[string]any{
+				"query":  term,
+				"fields": []string{"nickname^20", "nickname_search^16", "profile_name^8", "surname^6", "normalized^5"},
+				"type":   "best_fields",
+			}},
+		}
+		for _, match := range []struct {
+			field string
+			boost float64
+		}{
+			{field: "nickname", boost: 20},
+			{field: "nickname_search", boost: 16},
+			{field: "profile_name", boost: 8},
+			{field: "surname", boost: 6},
+			{field: "normalized", boost: 5},
+		} {
+			should = append(should, map[string]any{"match_phrase_prefix": map[string]any{
+				match.field: map[string]any{"query": term, "boost": match.boost},
+			}})
+		}
+		clauses = append(clauses, map[string]any{"bool": map[string]any{
+			"should":               should,
+			"minimum_should_match": 1,
 		}})
 	}
 	return clauses

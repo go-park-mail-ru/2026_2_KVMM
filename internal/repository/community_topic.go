@@ -32,7 +32,7 @@ const authorizeCommunityTopicQuery = `
 			WHERE cm.community_id = c.id
 				AND cm.profile_id = $2
 				AND cm.deleted_at IS NULL
-				AND cm.role IN ('owner', 'admin')
+				AND cm.role = 'owner'
 		)
 	FOR UPDATE OF c`
 
@@ -120,7 +120,7 @@ func (r *CommunityTopicRepository) List(ctx context.Context, communityUID string
 	return response, rows.Err()
 }
 
-// Delete мягко удаляет тематику, если запрос делает владелец или администратор.
+// Delete мягко удаляет тематику, если запрос делает владелец.
 func (r *CommunityTopicRepository) Delete(ctx context.Context, profileID int64, communityUID, topicUID string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

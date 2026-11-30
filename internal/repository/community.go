@@ -52,7 +52,7 @@ const createCommunityAvatarAuthorizationQuery = `
 			AND EXISTS (
 				SELECT 1 FROM community_member cm
 				WHERE cm.community_id = c.id AND cm.profile_id = $2
-					AND cm.deleted_at IS NULL AND cm.role IN ('owner', 'admin')
+					AND cm.deleted_at IS NULL AND cm.role = 'owner'
 			)
 		FOR UPDATE OF c`
 
@@ -138,7 +138,7 @@ const updateCommunityQuery = `
 			AND EXISTS (
 				SELECT 1 FROM community_member cm
 				WHERE cm.community_id = c.id AND cm.profile_id = $2
-					AND cm.deleted_at IS NULL AND cm.role IN ('owner', 'admin')
+					AND cm.deleted_at IS NULL AND cm.role = 'owner'
 			)
 		RETURNING c.id, c.uid, c.community_name, c.bio, c.created_at, c.updated_at,
 			(SELECT COUNT(*) FROM community_member cm WHERE cm.community_id = c.id AND cm.deleted_at IS NULL),
@@ -223,9 +223,19 @@ const listCommunityMembersQuery = `
 			SELECT 1 FROM community_member viewer
 			WHERE viewer.community_id = c.id AND viewer.profile_id = $2 AND viewer.deleted_at IS NULL
 		)
-		AND strpos(lower(concat_ws(' ', p.profile_name, p.surname, p.nickname)), lower($3)) > 0
+		AND strpos(lower(p.nickname), lower($3)) > 0
 	ORDER BY lower(p.nickname), p.id
 	LIMIT $4 OFFSET $5`
+
+const listCommunityAdminsQuery = `
+	SELECT p.uid::text, p.nickname, p.profile_name, p.surname, p.patronymic, cm.role::text
+	FROM community c
+	JOIN community_member cm ON cm.community_id = c.id
+		AND cm.deleted_at IS NULL AND cm.role = 'admin'
+	JOIN profile p ON p.id = cm.profile_id AND p.deleted_at IS NULL
+	WHERE c.uid = $1::uuid AND c.deleted_at IS NULL
+	ORDER BY lower(p.nickname), p.id
+	LIMIT $2 OFFSET $3`
 
 const authorizeCommunityPostWriteQuery = `
 		SELECT c.id, c.community_name
@@ -580,6 +590,28 @@ func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewe
 		members = members[:limit]
 	}
 	return domain.CommunityMembersPage{Members: members, HasMore: more}, rows.Err()
+}
+
+// ListAdmins возвращает страницу назначенных администраторов без владельца.
+func (r *CommunityRepository) ListAdmins(ctx context.Context, uid string, offset, limit int) (domain.CommunityAdminsPage, error) {
+	rows, err := r.pool.Query(ctx, listCommunityAdminsQuery, uid, limit+1, offset)
+	if err != nil {
+		return domain.CommunityAdminsPage{}, err
+	}
+	defer rows.Close()
+	admins := make([]domain.CommunityMember, 0, limit+1)
+	for rows.Next() {
+		var admin domain.CommunityMember
+		if err := rows.Scan(&admin.UID, &admin.Nickname, &admin.ProfileName, &admin.Surname, &admin.Patronymic, &admin.Role); err != nil {
+			return domain.CommunityAdminsPage{}, err
+		}
+		admins = append(admins, admin)
+	}
+	more := len(admins) > limit
+	if more {
+		admins = admins[:limit]
+	}
+	return domain.CommunityAdminsPage{Admins: admins, HasMore: more}, rows.Err()
 }
 
 // AuthorizePostWrite возвращает сообщество, если пользователь может публиковать от его имени

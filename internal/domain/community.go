@@ -26,7 +26,11 @@ type CreateCommunityRequest struct {
 // CommunityDetails содержит карточку и права текущего пользователя.
 type CommunityDetails struct {
 	Community
-	CanEdit   bool `json:"can_edit"`
+	// CanEdit разрешает менять карточку, аватар и тематики сообщества. Это право только владельца.
+	CanEdit bool `json:"can_edit"`
+	// CanModeratePosts разрешает публиковать, редактировать, удалять и модерировать посты сообщества.
+	CanModeratePosts bool `json:"can_moderate_posts"`
+	// CanDelete разрешает удалить сообщество. Это право только владельца.
 	CanDelete bool `json:"can_delete"`
 }
 
@@ -37,6 +41,13 @@ type CommunityMember struct {
 
 type CommunityMembersPage struct {
 	Members []CommunityMember `json:"members"`
+	HasMore bool              `json:"has_more"`
+}
+
+// CommunityAdminsPage содержит назначенных администраторов сообщества.
+// Владелец не включается в этот список: он не является назначенным администратором.
+type CommunityAdminsPage struct {
+	Admins  []CommunityMember `json:"admins"`
 	HasMore bool              `json:"has_more"`
 }
 

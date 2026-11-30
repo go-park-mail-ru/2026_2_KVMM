@@ -223,6 +223,21 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "domain.CommunityAdminsPage": {
+                "properties": {
+                    "admins": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.CommunityMember"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "has_more": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
             "domain.CommunityDetails": {
                 "properties": {
                     "avatar_url": {
@@ -234,9 +249,15 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "can_delete": {
+                        "description": "CanDelete разрешает удалить сообщество. Это право только владельца.",
                         "type": "boolean"
                     },
                     "can_edit": {
+                        "description": "CanEdit разрешает менять карточку, аватар и тематики сообщества. Это право только владельца.",
+                        "type": "boolean"
+                    },
+                    "can_moderate_posts": {
+                        "description": "CanModeratePosts разрешает публиковать, редактировать, удалять и модерировать посты сообщества.",
                         "type": "boolean"
                     },
                     "community_name": {
@@ -259,6 +280,38 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.CommunityMember": {
+                "properties": {
+                    "avatar_url": {
+                        "example": "/api/media/avatar1.png",
+                        "type": "string"
+                    },
+                    "nickname": {
+                        "example": "ivan_petrov",
+                        "type": "string"
+                    },
+                    "patronymic": {
+                        "example": "Иванович",
+                        "type": "string"
+                    },
+                    "profile_name": {
+                        "example": "Иван",
+                        "type": "string"
+                    },
+                    "role": {
+                        "type": "string"
+                    },
+                    "surname": {
+                        "example": "Иванов",
+                        "type": "string"
+                    },
+                    "uid": {
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
                     }
                 },
@@ -3431,7 +3484,7 @@ const docTemplate = `{
             }
         },
         "/api/communities/{uid}/admins": {
-            "post": {
+            "delete": {
                 "parameters": [
                     {
                         "description": "UUID сообщества",
@@ -3467,7 +3520,7 @@ const docTemplate = `{
                 },
                 "responses": {
                     "204": {
-                        "description": "Администратор назначен"
+                        "description": "Роль администратора изменена"
                     },
                     "400": {
                         "content": {
@@ -3505,7 +3558,159 @@ const docTemplate = `{
                         "SessionCookie": []
                     }
                 ],
-                "summary": "Назначить администратора",
+                "summary": "Назначить или снять администратора",
+                "tags": [
+                    "communities"
+                ]
+            },
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID сообщества",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Смещение",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Размер страницы",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 10,
+                            "maximum": 50,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.CommunityAdminsPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Получить администраторов сообщества",
+                "tags": [
+                    "communities"
+                ]
+            },
+            "post": {
+                "parameters": [
+                    {
+                        "description": "UUID сообщества",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/domain.AssignCommunityAdminRequest",
+                                "summary": "request",
+                                "description": "UUID участника"
+                            }
+                        }
+                    },
+                    "description": "UUID участника",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Роль администратора изменена"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Назначить или снять администратора",
                 "tags": [
                     "communities"
                 ]

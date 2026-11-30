@@ -53,19 +53,21 @@ func (h *Handler) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// AssignAdmin назначает администратора сообщества
-// @Summary Назначить администратора
+// AssignAdmin назначает администратора сообщества либо снимает эту роль.
+// Выполнить операцию может только владелец сообщества.
+// @Summary Назначить или снять администратора
 // @Tags communities
 // @Security SessionCookie
 // @Accept json
 // @Param uid path string true "UUID сообщества"
 // @Param X-CSRF-Token header string true "CSRF-токен"
 // @Param request body domain.AssignCommunityAdminRequest true "UUID участника"
-// @Success 204 "Администратор назначен"
+// @Success 204 "Роль администратора изменена"
 // @Failure 400 {object} domain.ErrorResponse
 // @Failure 401 {object} domain.ErrorResponse
 // @Failure 403 {object} domain.ErrorResponse
 // @Router /api/communities/{uid}/admins [post]
+// @Router /api/communities/{uid}/admins [delete]
 func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	uid, ok := communityUID(w, r)
 	if !ok {
@@ -85,6 +87,37 @@ func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListAdmins возвращает назначенных администраторов. Доступно только владельцу.
+// @Summary Получить администраторов сообщества
+// @Tags communities
+// @Security SessionCookie
+// @Produce json
+// @Param uid path string true "UUID сообщества"
+// @Param offset query int false "Смещение" default(0)
+// @Param limit query int false "Размер страницы" default(10) maximum(50)
+// @Success 200 {object} domain.CommunityAdminsPage
+// @Failure 401 {object} domain.ErrorResponse
+// @Failure 403 {object} domain.ErrorResponse
+// @Router /api/communities/{uid}/admins [get]
+func (h *Handler) ListAdmins(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	uid, ok := communityUID(w, r)
+	if !ok {
+		return
+	}
+	offset, limit, err := pagination(r)
+	if err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	page, err := h.useCase.ListAdmins(r.Context(), helpers.SessionCookie(r), uid, offset, limit)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, page)
 }
 
 func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {

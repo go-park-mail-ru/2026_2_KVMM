@@ -77,6 +77,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		router.HandleFunc("/api/communities/{uid}/subscribe", deps.Communities.Subscribe).Methods(http.MethodPost)
 		router.HandleFunc("/api/communities/{uid}/subscribe", deps.Communities.Unsubscribe).Methods(http.MethodDelete)
 		router.HandleFunc("/api/communities/{uid}/admins", deps.Communities.AssignAdmin).Methods(http.MethodPost, http.MethodDelete)
+		router.HandleFunc("/api/communities/{uid}/admins", deps.Communities.ListAdmins).Methods(http.MethodGet)
 		router.HandleFunc("/api/communities/{uid}/members", deps.Communities.ListMembers).Methods(http.MethodGet)
 		router.HandleFunc("/api/communities/{uid}/avatar", deps.Communities.UploadAvatar).Methods(http.MethodPost)
 		router.HandleFunc("/api/communities/{uid}/subscribers", deps.Communities.Subscribers).Methods(http.MethodGet)
