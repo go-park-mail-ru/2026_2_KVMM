@@ -151,7 +151,14 @@ func (h *Handler) Communities(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) search(ctx context.Context, index, q string, from, limit int) ([]json.RawMessage, string, bool, error) {
 	should := searchClauses(index, q)
-	bq := map[string]any{"should": should, "minimum_should_match": 1}
+	bq := map[string]any{"should": should}
+	if terms := searchTerms(index, q); len(terms) > 0 {
+		// Каждое слово должно встретиться хотя бы в одном поисковом поле. Поэтому
+		// запросы «Смирнов Артём» и «Артём Смирнов» дают одинаковую выдачу.
+		bq["must"] = terms
+	} else {
+		bq["minimum_should_match"] = 1
+	}
 	body, e := json.Marshal(map[string]any{"from": from, "size": limit + 1, "query": map[string]any{"bool": bq}, "sort": []any{map[string]any{"_score": "desc"}, map[string]any{"uid.keyword": "asc"}}})
 	if e != nil {
 		return nil, "", false, e
@@ -191,6 +198,25 @@ func (h *Handler) search(ctx context.Context, index, q string, from, limit int) 
 		next = base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(from + limit)))
 	}
 	return docs, next, more, nil
+}
+
+// searchTerms собирает обязательные условия для каждого слова запроса.
+// Поля проверяются совместно: фамилия и имя могут находиться в разных полях документа.
+func searchTerms(index, q string) []any {
+	if index != "profiles" {
+		return nil
+	}
+	terms := strings.Fields(q)
+	clauses := make([]any, 0, len(terms))
+	for _, term := range terms {
+		term = normalizeSearchText(term)
+		clauses = append(clauses, map[string]any{"multi_match": map[string]any{
+			"query":  term,
+			"fields": []string{"nickname^20", "nickname_search^16", "profile_name^8", "surname^6", "normalized^5"},
+			"type":   "best_fields",
+		}})
+	}
+	return clauses
 }
 
 // searchClauses учитывает части слов и повышает вес совпадений по началу имени.
@@ -252,8 +278,14 @@ func (h *Handler) indexProfile(ctx context.Context, p domain.Profile, refresh st
 		"profile_name":    str(short.ProfileName),
 		"surname":         str(short.Surname),
 		"text":            text,
+		"normalized":      normalizeSearchText(text),
 		"translit":        unidecode.Unidecode(text),
 	}, refresh)
+}
+
+// normalizeSearchText сводит варианты «е» и «ё» к одной форме для поиска.
+func normalizeSearchText(value string) string {
+	return strings.NewReplacer("Ё", "Е", "ё", "е").Replace(value)
 }
 
 // IndexCommunity сохраняет сообщество в индексе Elasticsearch
