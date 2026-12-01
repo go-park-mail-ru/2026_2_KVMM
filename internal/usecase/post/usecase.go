@@ -27,6 +27,8 @@ var (
 	ErrCommunityServiceUnavailable = repository.ErrCommunityServiceUnavailable
 	ErrPostLikeUnavailable         = errors.New("post like repository unavailable")
 	ErrPostRepostUnavailable       = errors.New("post repost repository unavailable")
+	ErrPostAlreadyReposted         = repository.ErrPostAlreadyReposted
+	ErrRepostNotFound              = repository.ErrRepostNotFound
 )
 
 type postRepository interface {
@@ -65,6 +67,11 @@ type postLikesRepository interface {
 
 type postRepostRepository interface {
 	CreateRepostByUUID(context.Context, int64, string) (domain.Post, error)
+	RemoveRepostByUUID(context.Context, int64, string) (string, error)
+}
+
+type repostStatsReader interface {
+	AttachRepostStats(context.Context, []domain.Post, int64) error
 }
 
 type postParentsReader interface {
@@ -187,6 +194,24 @@ func (u *UseCase) Repost(ctx context.Context, sessionToken, csrfToken string, re
 		return domain.RepostPostResponse{}, err
 	}
 	return domain.RepostPostResponse{Post: posts[0], Parents: parents}, nil
+}
+
+// RemoveRepost снимает активный репост текущего пользователя для указанной публикации.
+func (u *UseCase) RemoveRepost(ctx context.Context, sessionToken, csrfToken, sourceUID string) (domain.RemoveRepostResponse, error) {
+	userID, err := u.authorize(sessionToken, csrfToken)
+	if err != nil {
+		return domain.RemoveRepostResponse{}, err
+	}
+	repository, ok := u.posts.(postRepostRepository)
+	if !ok {
+		return domain.RemoveRepostResponse{}, ErrPostRepostUnavailable
+	}
+	repostUID, err := repository.RemoveRepostByUUID(ctx, userID, sourceUID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "post", "remove repost", err)
+		return domain.RemoveRepostResponse{}, err
+	}
+	return domain.RemoveRepostResponse{RepostUID: repostUID}, nil
 }
 
 // Update изменяет текст собственной публикации
@@ -604,12 +629,17 @@ func (u *UseCase) optionalViewerID(sessionToken []string) int64 {
 }
 
 func (u *UseCase) attachLikeStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
-	if u.likes == nil {
-		return nil
+	if u.likes != nil {
+		if err := u.likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
+			logging.LogUseCaseErrorContext(ctx, "post", "attach like stats", err)
+			return err
+		}
 	}
-	if err := u.likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "attach like stats", err)
-		return err
+	if reposts, ok := u.posts.(repostStatsReader); ok {
+		if err := reposts.AttachRepostStats(ctx, posts, viewerID); err != nil {
+			logging.LogUseCaseErrorContext(ctx, "post", "attach repost stats", err)
+			return err
+		}
 	}
 	return nil
 }

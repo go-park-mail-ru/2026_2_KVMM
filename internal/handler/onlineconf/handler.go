@@ -9,6 +9,7 @@ import (
 
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
+	"kvmm/internal/metrics"
 	onlineconfusecase "kvmm/internal/usecase/onlineconf"
 	sessionusecase "kvmm/internal/usecase/session"
 
@@ -40,6 +41,7 @@ func NewHandler(useCase adminUseCase) *Handler {
 // NewRouter создаёт маршруты HTTP API OnlineConf.
 func NewRouter(handler *Handler) http.Handler {
 	router := mux.NewRouter()
+	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/health", Health).Methods(http.MethodGet)
 	router.HandleFunc("/internal/onlineconf/admin/access", handler.Access).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.ListEntries).Methods(http.MethodGet)
@@ -49,7 +51,7 @@ func NewRouter(handler *Handler) http.Handler {
 	router.HandleFunc("/api/onlineconf/admin/admins", handler.ListAdmins).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/admins/{profile_uid}", handler.RevokeAdmin).Methods(http.MethodDelete)
 	router.HandleFunc("/api/onlineconf/admin/flags/{scope}/{name}/check", handler.EvaluateFlag).Methods(http.MethodGet)
-	return router
+	return metrics.HTTPMiddleware("onlineconf", router)
 }
 
 // Health возвращает состояние работоспособности сервиса.

@@ -55,6 +55,83 @@ func (mr *MocklikeStatsReaderMockRecorder) AttachLikeStats(arg0, arg1, arg2 any)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AttachLikeStats", reflect.TypeOf((*MocklikeStatsReader)(nil).AttachLikeStats), arg0, arg1, arg2)
 }
 
+// MockrepostStatsReader is a mock of repostStatsReader interface.
+type MockrepostStatsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockrepostStatsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockrepostStatsReaderMockRecorder is the mock recorder for MockrepostStatsReader.
+type MockrepostStatsReaderMockRecorder struct {
+	mock *MockrepostStatsReader
+}
+
+// NewMockrepostStatsReader creates a new mock instance.
+func NewMockrepostStatsReader(ctrl *gomock.Controller) *MockrepostStatsReader {
+	mock := &MockrepostStatsReader{ctrl: ctrl}
+	mock.recorder = &MockrepostStatsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockrepostStatsReader) EXPECT() *MockrepostStatsReaderMockRecorder {
+	return m.recorder
+}
+
+// AttachRepostStats mocks base method.
+func (m *MockrepostStatsReader) AttachRepostStats(arg0 context.Context, arg1 []domain.Post, arg2 int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AttachRepostStats", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// AttachRepostStats indicates an expected call of AttachRepostStats.
+func (mr *MockrepostStatsReaderMockRecorder) AttachRepostStats(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AttachRepostStats", reflect.TypeOf((*MockrepostStatsReader)(nil).AttachRepostStats), arg0, arg1, arg2)
+}
+
+// MockpostParentsReader is a mock of postParentsReader interface.
+type MockpostParentsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockpostParentsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockpostParentsReaderMockRecorder is the mock recorder for MockpostParentsReader.
+type MockpostParentsReaderMockRecorder struct {
+	mock *MockpostParentsReader
+}
+
+// NewMockpostParentsReader creates a new mock instance.
+func NewMockpostParentsReader(ctrl *gomock.Controller) *MockpostParentsReader {
+	mock := &MockpostParentsReader{ctrl: ctrl}
+	mock.recorder = &MockpostParentsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockpostParentsReader) EXPECT() *MockpostParentsReaderMockRecorder {
+	return m.recorder
+}
+
+// ReadPostParents mocks base method.
+func (m *MockpostParentsReader) ReadPostParents(arg0 context.Context, arg1 []domain.Post) ([]domain.Post, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadPostParents", arg0, arg1)
+	ret0, _ := ret[0].([]domain.Post)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReadPostParents indicates an expected call of ReadPostParents.
+func (mr *MockpostParentsReaderMockRecorder) ReadPostParents(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadPostParents", reflect.TypeOf((*MockpostParentsReader)(nil).ReadPostParents), arg0, arg1)
+}
+
 // MockpostRepository is a mock of postRepository interface.
 type MockpostRepository struct {
 	ctrl     *gomock.Controller

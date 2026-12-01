@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"kvmm/internal/domain"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -52,6 +54,18 @@ func profileRows(id int64, nickname string, passwordHash ...string) *pgxmock.Row
 		}).AddRow(append(values, passwordHash[0])...)
 	}
 	return row.AddRow(values...)
+}
+
+func profileRowsWithAvatar(id int64, nickname, avatarURL string) *pgxmock.Rows {
+	createdAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	return pgxmock.NewRows([]string{
+		"id", "nickname", "email", "phone_number", "profile_name", "surname",
+		"patronymic", "gender", "birthday", "bio", "city", "education", "workplace",
+		"created_at", "updated_at", "deleted_at", "uid", "avatar_url",
+	}).AddRow(
+		id, nickname, "user@example.com", nil, "User", "Example", nil, "male", nil,
+		"bio", nil, nil, nil, createdAt, nil, nil, pgtype.UUID{Bytes: [16]byte{byte(id)}, Valid: true}, avatarURL,
+	)
 }
 
 func TestProfileRepositoryCRUD(t *testing.T) {
@@ -158,6 +172,53 @@ func TestProfileRepositoryErrors(t *testing.T) {
 		WillReturnError(uniqueError)
 	if _, err := repository.Create(ctx, CreateProfileParams{Nickname: "alice", PasswordHash: "hash"}); !errors.Is(err, ErrProfileConflict) {
 		t.Fatalf("Create(conflict) error = %v", err)
+	}
+}
+
+func TestProfileRepositoryListsAndCompleteUpdate(t *testing.T) {
+	ctx := context.Background()
+	mock := newMockPool(t)
+	repository := NewProfileRepository(mock)
+
+	if profiles, err := repository.ReadProfilesByIDs(ctx, nil); err != nil || len(profiles) != 0 {
+		t.Fatalf("ReadProfilesByIDs(empty) = %v, %v", profiles, err)
+	}
+	mock.ExpectQuery(queryPattern(readProfilesByIDsQuery)).WithArgs([]int64{1, 2}).WillReturnRows(profileRowsWithAvatar(1, "alice", "/api/media/alice.png"))
+	profiles, err := repository.ReadProfilesByIDs(ctx, []int64{1, 2})
+	if err != nil || len(profiles) != 1 || len(profiles[0].AvatarURLs) != 1 {
+		t.Fatalf("ReadProfilesByIDs() = %+v, %v", profiles, err)
+	}
+	mock.ExpectQuery(queryPattern(readProfilesByUIDsQuery)).WithArgs(pgxmock.AnyArg()).WillReturnRows(profileRowsWithAvatar(1, "alice", "/api/media/alice.png"))
+	profiles, err = repository.ReadProfilesByUIDs(ctx, []string{"550e8400-e29b-41d4-a716-446655440000"})
+	if err != nil || len(profiles) != 1 || profiles[0].Nickname != "alice" {
+		t.Fatalf("ReadProfilesByUIDs() = %+v, %v", profiles, err)
+	}
+	if _, err := repository.ReadProfilesByUIDs(ctx, []string{"bad-uuid"}); err == nil {
+		t.Fatal("ReadProfilesByUIDs(invalid) error = nil")
+	}
+
+	mock.ExpectQuery(queryPattern(listProfilesForSearchQuery)).WithArgs(2, 0).WillReturnRows(profileRowsWithAvatar(1, "alice", "/api/media/alice.png"))
+	profiles, err = repository.ListForSearch(ctx, 0, 2)
+	if err != nil || len(profiles) != 1 || profiles[0].Nickname != "alice" {
+		t.Fatalf("ListForSearch() = %+v, %v", profiles, err)
+	}
+	mock.ExpectQuery(queryPattern(listPopularProfilesQuery)).WithArgs("", 2).WillReturnRows(profileRowsWithAvatar(1, "alice", "/api/media/alice.png"))
+	profiles, nextCursor, hasMore, err := repository.ListPopular(ctx, "", 1)
+	if err != nil || nextCursor != "" || hasMore || len(profiles) != 1 || profiles[0].Nickname != "alice" {
+		t.Fatalf("ListPopular() = %+v, %q, %t, %v", profiles, nextCursor, hasMore, err)
+	}
+	if _, err := repository.ListForSearch(ctx, -1, 1); err == nil {
+		t.Fatal("ListForSearch(invalid) error = nil")
+	}
+
+	nickname, phone, city, education, workplace := " alice ", " +7999 ", " Moscow ", " University ", " Company "
+	gender := domain.Gender("female")
+	birthday := time.Date(2000, 2, 3, 0, 0, 0, 0, time.UTC)
+	updateQuery := fmt.Sprintf(updateProfileQuery, "nickname = $1, phone_number = $2, gender = $3, birthday = $4, city = $5, education = $6, workplace = $7, updated_at = NOW()", 8)
+	mock.ExpectQuery(queryPattern(updateQuery)).WithArgs("alice", "+7999", "female", birthday, "Moscow", "University", "Company", int64(1)).WillReturnRows(profileRows(1, "alice"))
+	updated, err := repository.Update(ctx, 1, UpdateProfileParams{Nickname: &nickname, PhoneNumber: &phone, Gender: &gender, Birthday: &birthday, City: &city, Education: &education, Workplace: &workplace})
+	if err != nil || updated.Nickname != "alice" {
+		t.Fatalf("Update(full) = %+v, %v", updated, err)
 	}
 }
 

@@ -1,18 +1,56 @@
-.PHONY: restart swagger test-coverage deploy migrate-up migrate-dowm
+.PHONY: restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
 
-# Restart containers with rebuilding of images
-restart:
-	GIT_BRANCH=$$(git branch --show-current) GIT_COMMIT=$$(git rev-parse HEAD) docker compose up -d --build --force-recreate
+LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
+SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
+SERVER_IMAGES := \
+	nexly/backend:latest \
+	nexly/auth:latest \
+	nexly/user:latest \
+	nexly/posts:latest \
+	nexly/community:latest \
+	nexly/onlineconf:latest \
+	nexly/frontend:latest
+
+restart-local:
+	$(LOCAL_COMPOSE) down
+	$(LOCAL_COMPOSE) up -d --build --force-recreate
+
+# Server restart: removes old containers and starts only preloaded images, without build.
+restart-server:
+	docker compose down
+	docker compose up -d --no-build --force-recreate
+
+# Builds linux/amd64 images for the server and saves only Nexly images into one archive.
+build-server-images:
+	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build backend auth user posts community onlineconf frontend
+	mkdir -p $$(dirname "$(SERVER_IMAGE_ARCHIVE)")
+	docker save $(SERVER_IMAGES) | gzip > "$(SERVER_IMAGE_ARCHIVE)"
+	@echo "Server archive created: $(SERVER_IMAGE_ARCHIVE)"
+
+# Loads an archive produced by build-server-images. Run it on the server after copying the archive.
+load-server-images:
+	test -f "$(SERVER_IMAGE_ARCHIVE)"
+	gzip -dc "$(SERVER_IMAGE_ARCHIVE)" | docker load
 
 # Generate Swagger API documentation
 swagger:
 	swag init -g doc.go -d internal/handler,internal/domain -o internal/docs --parseInternal --parseDependency --v3.1
 
+# Generate Go protobuf messages and gRPC clients/servers from API contracts.
+proto:
+	protoc -I . \
+		--go_out=. --go_opt=module=kvmm \
+		--go-grpc_out=. --go-grpc_opt=module=kvmm \
+		api/proto/auth/v1/session.proto \
+		api/proto/user/v1/user.proto \
+		api/proto/community/v1/community.proto \
+		api/proto/onlineconf/v1/onlineconf.proto
+
 # Run tests and generate coverage report
 test:
 	go test -coverpkg=./internal/... -coverprofile=coverage.out ./internal/...
-	grep -v '/internal/mocks/' coverage.out > coverage-no-mocks.out
-	go tool cover -func=coverage-no-mocks.out | tail -1
+	grep -v -E '/internal/(mocks|docs)/|/doc\\.go:' coverage.out > coverage-app.out
+	go tool cover -func=coverage-app.out | tail -1
 
 # Generate mocks
 MOCKGEN := go run go.uber.org/mock/mockgen
@@ -44,6 +82,18 @@ mocks:
 	$(MOCKGEN) -source=internal/usecase/session/usecase.go \
 		-destination=internal/mocks/session/mock.go \
 		-package=sessionmock
+
+	$(MOCKGEN) -source=internal/usecase/community/usecase.go \
+		-destination=internal/mocks/community/mock.go \
+		-package=communitymock
+
+	$(MOCKGEN) -source=internal/usecase/onlineconf/entries.go \
+		-destination=internal/mocks/onlineconf/mock.go \
+		-package=onlineconfmock
+
+	$(MOCKGEN) -source=internal/usecase/onlineconf/bootstrap.go \
+		-destination=internal/mocks/onlineconf/bootstrap_mock.go \
+		-package=onlineconfmock
 
 	gofmt -w internal/mocks
 

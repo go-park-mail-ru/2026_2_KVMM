@@ -183,3 +183,112 @@ func (mr *MockavatarRepositoryMockRecorder) List(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockavatarRepository)(nil).List), arg0, arg1)
 }
+
+// MockpopularProfilesRepository is a mock of popularProfilesRepository interface.
+type MockpopularProfilesRepository struct {
+	ctrl     *gomock.Controller
+	recorder *MockpopularProfilesRepositoryMockRecorder
+	isgomock struct{}
+}
+
+// MockpopularProfilesRepositoryMockRecorder is the mock recorder for MockpopularProfilesRepository.
+type MockpopularProfilesRepositoryMockRecorder struct {
+	mock *MockpopularProfilesRepository
+}
+
+// NewMockpopularProfilesRepository creates a new mock instance.
+func NewMockpopularProfilesRepository(ctrl *gomock.Controller) *MockpopularProfilesRepository {
+	mock := &MockpopularProfilesRepository{ctrl: ctrl}
+	mock.recorder = &MockpopularProfilesRepositoryMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockpopularProfilesRepository) EXPECT() *MockpopularProfilesRepositoryMockRecorder {
+	return m.recorder
+}
+
+// ListPopular mocks base method.
+func (m *MockpopularProfilesRepository) ListPopular(arg0 context.Context, arg1 string, arg2 int) ([]domain.Profile, string, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListPopular", arg0, arg1, arg2)
+	ret0, _ := ret[0].([]domain.Profile)
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
+}
+
+// ListPopular indicates an expected call of ListPopular.
+func (mr *MockpopularProfilesRepositoryMockRecorder) ListPopular(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPopular", reflect.TypeOf((*MockpopularProfilesRepository)(nil).ListPopular), arg0, arg1, arg2)
+}
+
+// MockinterestRepository is a mock of interestRepository interface.
+type MockinterestRepository struct {
+	ctrl     *gomock.Controller
+	recorder *MockinterestRepositoryMockRecorder
+	isgomock struct{}
+}
+
+// MockinterestRepositoryMockRecorder is the mock recorder for MockinterestRepository.
+type MockinterestRepositoryMockRecorder struct {
+	mock *MockinterestRepository
+}
+
+// NewMockinterestRepository creates a new mock instance.
+func NewMockinterestRepository(ctrl *gomock.Controller) *MockinterestRepository {
+	mock := &MockinterestRepository{ctrl: ctrl}
+	mock.recorder = &MockinterestRepositoryMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockinterestRepository) EXPECT() *MockinterestRepositoryMockRecorder {
+	return m.recorder
+}
+
+// Create mocks base method.
+func (m *MockinterestRepository) Create(arg0 context.Context, arg1 int64, arg2 string) (domain.Interest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Create", arg0, arg1, arg2)
+	ret0, _ := ret[0].(domain.Interest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Create indicates an expected call of Create.
+func (mr *MockinterestRepositoryMockRecorder) Create(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockinterestRepository)(nil).Create), arg0, arg1, arg2)
+}
+
+// Delete mocks base method.
+func (m *MockinterestRepository) Delete(arg0 context.Context, arg1 int64, arg2 string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Delete", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Delete indicates an expected call of Delete.
+func (mr *MockinterestRepositoryMockRecorder) Delete(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockinterestRepository)(nil).Delete), arg0, arg1, arg2)
+}
+
+// List mocks base method.
+func (m *MockinterestRepository) List(arg0 context.Context, arg1 string) (domain.ProfileInterestsResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "List", arg0, arg1)
+	ret0, _ := ret[0].(domain.ProfileInterestsResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// List indicates an expected call of List.
+func (mr *MockinterestRepositoryMockRecorder) List(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockinterestRepository)(nil).List), arg0, arg1)
+}

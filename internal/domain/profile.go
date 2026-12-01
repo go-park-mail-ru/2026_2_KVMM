@@ -4,6 +4,8 @@ import "time"
 
 const MaxAvatarSize = 10 << 20
 
+const MaxProfileInterests = 20
+
 type Gender string
 
 const (
@@ -46,10 +48,11 @@ type ShortProfile struct {
 
 // PopularProfilesResponse содержит страницу пользователей, отсортированных по социальной популярности.
 type PopularProfilesResponse struct {
-	Profiles []ShortProfile `json:"profiles"`
-	Offset   int            `json:"offset"`
-	Limit    int            `json:"limit"`
-	HasMore  bool           `json:"has_more"`
+	Profiles   []ShortProfile `json:"profiles"`
+	Cursor     string         `json:"cursor,omitempty"`
+	Limit      int            `json:"limit"`
+	HasMore    bool           `json:"has_more"`
+	NextCursor string         `json:"next_cursor,omitempty"`
 }
 
 // UpdateProfileRequest — поля, которые можно изменить в профиле
@@ -90,4 +93,22 @@ type Avatar struct {
 // AvatarsResponse содержит активные аватарки пользователя
 type AvatarsResponse struct {
 	Avatars []Avatar `json:"avatars"`
+}
+
+// Interest описывает один интерес пользователя.
+type Interest struct {
+	UID       string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Name      string    `json:"name" example:"Программирование"`
+	CreatedAt time.Time `json:"created_at" example:"2026-01-01T12:00:00Z"`
+}
+
+// ProfileInterestsResponse содержит интересы конкретного пользователя.
+type ProfileInterestsResponse struct {
+	ProfileUID string     `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Interests  []Interest `json:"interests"`
+}
+
+// CreateInterestRequest содержит новый интерес текущего пользователя.
+type CreateInterestRequest struct {
+	Name string `json:"name" example:"Программирование"`
 }

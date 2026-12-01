@@ -21,6 +21,7 @@ services:
       start_period: 30s
 
   backend:
+    image: nexly/backend:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -42,6 +43,7 @@ services:
         condition: service_started
 
   onlineconf:
+    image: nexly/onlineconf:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -67,6 +69,7 @@ services:
         condition: service_started
 
   user:
+    image: nexly/user:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -94,6 +97,7 @@ services:
         condition: service_healthy
 
   posts:
+    image: nexly/posts:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -120,6 +124,7 @@ services:
         condition: service_started
 
   community:
+    image: nexly/community:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -149,6 +154,7 @@ services:
         condition: service_started
 
   auth:
+    image: nexly/auth:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -174,6 +180,7 @@ services:
         condition: service_healthy
 
   frontend:
+    image: nexly/frontend:latest
     build:
       context: ../FRONT_2026_2_KVMM
       dockerfile: Dockerfile
@@ -196,7 +203,7 @@ services:
       - ./pkg/public:/usr/share/nginx/html/public:ro
       - ./certs:/etc/nginx/certs:ro
       - ./internal/docs:/usr/share/nginx/html/docs:ro
-      - /home/ubuntu/pitch:/usr/share/nginx/html/pitch:ro
+      # - /home/ubuntu/pitch:/usr/share/nginx/html/pitch:ro
     depends_on:
       - backend
       - auth
@@ -229,6 +236,8 @@ services:
     container_name: kvmm-grafana
     environment:
       GF_USERS_ALLOW_SIGN_UP: "false"
+    env_file:
+      - ./deploy/.env
     volumes:
       - grafana_data:/var/lib/grafana
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro

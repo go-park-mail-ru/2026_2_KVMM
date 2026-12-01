@@ -28,6 +28,7 @@ type Post struct {
 	DeletedAt          *time.Time `json:"deleted_at,omitempty"`
 	CommentsCount      int64      `json:"comments_count" example:"0"`
 	RepostsCount       int64      `json:"reposts_count" example:"0"`
+	IsRepostedByMe     bool       `json:"is_reposted_by_me" example:"false"`
 	LikesCount         int64      `json:"likes_count" example:"0"`
 	IsLikedByMe        bool       `json:"is_liked_by_me" example:"false"`
 	MediaCount         int64      `json:"media_count" example:"1"`
@@ -75,6 +76,11 @@ type RepostPostRequest struct {
 type RepostPostResponse struct {
 	Post    Post   `json:"post"`
 	Parents []Post `json:"parents"`
+}
+
+// RemoveRepostResponse сообщает UUID удалённой публикации-репоста.
+type RemoveRepostResponse struct {
+	RepostUID string `json:"repost_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
 }
 
 // UpdatePostRequest новый текст публикации.

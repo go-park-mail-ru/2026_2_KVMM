@@ -53,19 +53,21 @@ func (h *Handler) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// AssignAdmin назначает администратора сообщества
-// @Summary Назначить администратора
+// AssignAdmin назначает администратора сообщества либо снимает эту роль.
+// Выполнить операцию может только владелец сообщества.
+// @Summary Назначить или снять администратора
 // @Tags communities
 // @Security SessionCookie
 // @Accept json
 // @Param uid path string true "UUID сообщества"
 // @Param X-CSRF-Token header string true "CSRF-токен"
 // @Param request body domain.AssignCommunityAdminRequest true "UUID участника"
-// @Success 204 "Администратор назначен"
+// @Success 204 "Роль администратора изменена"
 // @Failure 400 {object} domain.ErrorResponse
 // @Failure 401 {object} domain.ErrorResponse
 // @Failure 403 {object} domain.ErrorResponse
 // @Router /api/communities/{uid}/admins [post]
+// @Router /api/communities/{uid}/admins [delete]
 func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	uid, ok := communityUID(w, r)
 	if !ok {
@@ -87,13 +89,44 @@ func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ListAdmins возвращает назначенных администраторов. Доступно только владельцу.
+// @Summary Получить администраторов сообщества
+// @Tags communities
+// @Security SessionCookie
+// @Produce json
+// @Param uid path string true "UUID сообщества"
+// @Param cursor query string false "UUID последнего администратора предыдущей страницы"
+// @Param limit query int false "Размер страницы" default(10) maximum(50)
+// @Success 200 {object} domain.CommunityAdminsPage
+// @Failure 401 {object} domain.ErrorResponse
+// @Failure 403 {object} domain.ErrorResponse
+// @Router /api/communities/{uid}/admins [get]
+func (h *Handler) ListAdmins(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	uid, ok := communityUID(w, r)
+	if !ok {
+		return
+	}
+	cursor, limit, err := communityPagination(r)
+	if err != nil {
+		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+	page, err := h.useCase.ListAdmins(r.Context(), helpers.SessionCookie(r), uid, cursor, limit)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	helpers.WriteJSON(w, http.StatusOK, page)
+}
+
 func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	uid, ok := communityUID(w, r)
 	if !ok {
 		return
 	}
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
@@ -103,7 +136,7 @@ func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "q must have at most 128 characters")
 		return
 	}
-	page, err := h.useCase.ListMembers(r.Context(), helpers.SessionCookie(r), uid, query, offset, limit)
+	page, err := h.useCase.ListMembers(r.Context(), helpers.SessionCookie(r), uid, query, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return

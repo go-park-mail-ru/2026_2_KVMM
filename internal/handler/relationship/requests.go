@@ -14,7 +14,7 @@ import (
 // @Security SessionCookie
 // @Produce json
 // @Param relationships_type query string false "Фильтр по виду связи" Enums(friendship,family) example(friendship)
-// @Param cursor query int false "Указатель на начальный элемент для записей" default(0)
+// @Param cursor query string false "UUID последнего профиля предыдущей страницы"
 // @Param limit query int false "Размер страницы (максимум 10)" default(10) maximum(10)
 // @Success 200 {object} domain.RelationshipsResponse
 // @Failure 400 {object} domain.ErrorResponse
@@ -23,7 +23,7 @@ import (
 // @Router /api/relationships/requests [get]
 func (h *FriendsHandler) Requests(w http.ResponseWriter, r *http.Request) {
 
-	cursor, limit, err := helpers.Pagination(r, 10)
+	cursor, limit, err := helpers.UUIDPagination(r, 10)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return
@@ -32,7 +32,7 @@ func (h *FriendsHandler) Requests(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		helpers.SessionCookie(r),
 		r.URL.Query().Get("relationships_type"),
-		int64(cursor),
+		cursor,
 		limit,
 	)
 	if err != nil {

@@ -124,6 +124,17 @@ const listProfilesForSearchQuery = `
 	LIMIT $1 OFFSET $2`
 
 const listPopularProfilesQuery = `
+	WITH cursor AS (
+		SELECT p.id, COUNT(r.profile_id_master) AS popularity
+		FROM profile p
+		LEFT JOIN profile_relationship r ON (
+			r.profile_id_master = p.id OR r.profile_id_slave = p.id
+		) AND r.deleted_at IS NULL
+			AND r.relationships_type = 'friendship'
+			AND r.relationships_status IN ('accepted', 'request')
+		WHERE p.uid = NULLIF($1, '')::uuid
+		GROUP BY p.id
+	)
 	SELECT p.id, p.nickname, p.email, p.phone_number, p.profile_name,
 		p.surname, p.patronymic, p.gender, p.birthday, p.bio, p.city,
 		p.education, p.workplace, p.created_at, p.updated_at, p.deleted_at, p.uid,
@@ -145,8 +156,12 @@ const listPopularProfilesQuery = `
 		AND r.relationships_status IN ('accepted', 'request')
 	WHERE p.deleted_at IS NULL
 	GROUP BY p.id
+	HAVING (COUNT(r.profile_id_master), p.id) < (
+		COALESCE((SELECT popularity FROM cursor), 9223372036854775807),
+		COALESCE((SELECT id FROM cursor), 9223372036854775807)
+	)
 	ORDER BY COUNT(r.profile_id_master) DESC, p.id DESC
-	LIMIT $1 OFFSET $2`
+	LIMIT $2`
 
 const deleteProfileQuery = `
 	UPDATE profile SET deleted_at = NOW() 
@@ -308,10 +323,10 @@ func (r *ProfileRepository) ListForSearch(ctx context.Context, offset, limit int
 }
 
 // ListPopular возвращает профили, отсортированные по числу дружеских связей и заявок.
-func (r *ProfileRepository) ListPopular(ctx context.Context, offset, limit int) ([]domain.Profile, bool, error) {
-	rows, err := r.pool.Query(ctx, listPopularProfilesQuery, limit+1, offset)
+func (r *ProfileRepository) ListPopular(ctx context.Context, cursor string, limit int) ([]domain.Profile, string, bool, error) {
+	rows, err := r.pool.Query(ctx, listPopularProfilesQuery, cursor, limit+1)
 	if err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	defer rows.Close()
 	profiles := make([]domain.Profile, 0, limit+1)
@@ -319,7 +334,7 @@ func (r *ProfileRepository) ListPopular(ctx context.Context, offset, limit int) 
 		var avatarURL pgtype.Text
 		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)
 		if scanErr != nil {
-			return nil, false, scanErr
+			return nil, "", false, scanErr
 		}
 		if avatarURL.Valid {
 			profile.AvatarURLs = []string{avatarURL.String}
@@ -327,13 +342,17 @@ func (r *ProfileRepository) ListPopular(ctx context.Context, offset, limit int) 
 		profiles = append(profiles, profile)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	hasMore := len(profiles) > limit
 	if hasMore {
 		profiles = profiles[:limit]
 	}
-	return profiles, hasMore, nil
+	nextCursor := ""
+	if hasMore && len(profiles) > 0 {
+		nextCursor = profiles[len(profiles)-1].UID
+	}
+	return profiles, nextCursor, hasMore, nil
 }
 
 // ReadByLogin возвращает публичный профиль без password_hash и других данных авторизации

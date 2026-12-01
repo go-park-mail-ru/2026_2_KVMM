@@ -153,6 +153,81 @@ components:
         updated_at:
           type: string
       type: object
+    domain.CommunityAdminsPage:
+      properties:
+        admins:
+          items:
+            $ref: '#/components/schemas/domain.CommunityMember'
+          type: array
+          uniqueItems: false
+        cursor:
+          type: string
+        has_more:
+          type: boolean
+        limit:
+          type: integer
+        next_cursor:
+          type: string
+      type: object
+    domain.CommunityDetails:
+      properties:
+        avatar_url:
+          example: /api/media/community_avatars/avatar.png
+          type: string
+        bio:
+          example: Сообщество разработчиков Go
+          type: string
+        can_delete:
+          description: CanDelete разрешает удалить сообщество. Это право только владельца.
+          type: boolean
+        can_edit:
+          description: CanEdit разрешает менять карточку, аватар и тематики сообщества.
+            Это право только владельца.
+          type: boolean
+        can_moderate_posts:
+          description: CanModeratePosts разрешает публиковать, редактировать, удалять
+            и модерировать посты сообщества.
+          type: boolean
+        community_name:
+          example: Go developers
+          type: string
+        created_at:
+          type: string
+        is_subscribed:
+          example: true
+          type: boolean
+        subscribers_count:
+          example: 42
+          type: integer
+        uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+        updated_at:
+          type: string
+      type: object
+    domain.CommunityMember:
+      properties:
+        avatar_url:
+          example: /api/media/avatar1.png
+          type: string
+        nickname:
+          example: ivan_petrov
+          type: string
+        patronymic:
+          example: Иванович
+          type: string
+        profile_name:
+          example: Иван
+          type: string
+        role:
+          type: string
+        surname:
+          example: Иванов
+          type: string
+        uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+      type: object
     domain.CommunityPage:
       properties:
         communities:
@@ -160,12 +235,14 @@ components:
             $ref: '#/components/schemas/domain.Community'
           type: array
           uniqueItems: false
+        cursor:
+          type: string
         has_more:
           type: boolean
         limit:
           type: integer
-        offset:
-          type: integer
+        next_cursor:
+          type: string
       type: object
     domain.CommunityPostRequest:
       properties:
@@ -221,15 +298,38 @@ components:
       properties:
         community_uid:
           type: string
+        cursor:
+          type: string
         has_more:
           type: boolean
         limit:
           type: integer
-        offset:
-          type: integer
+        next_cursor:
+          type: string
         profiles:
           items:
             $ref: '#/components/schemas/domain.ShortProfile'
+          type: array
+          uniqueItems: false
+      type: object
+    domain.CommunityTopic:
+      properties:
+        created_at:
+          type: string
+        name:
+          example: Программирование
+          type: string
+        uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+      type: object
+    domain.CommunityTopicsResponse:
+      properties:
+        community_uid:
+          type: string
+        topics:
+          items:
+            $ref: '#/components/schemas/domain.CommunityTopic'
           type: array
           uniqueItems: false
       type: object
@@ -265,6 +365,18 @@ components:
           type: string
       required:
       - community_name
+      type: object
+    domain.CreateCommunityTopicRequest:
+      properties:
+        name:
+          example: Программирование
+          type: string
+      type: object
+    domain.CreateInterestRequest:
+      properties:
+        name:
+          example: Программирование
+          type: string
       type: object
     domain.CreateOnlineConfEntryRequest:
       properties:
@@ -409,6 +521,18 @@ components:
     domain.GrantOnlineConfAdminRequest:
       properties:
         profile_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+      type: object
+    domain.Interest:
+      properties:
+        created_at:
+          example: "2026-01-01T12:00:00Z"
+          type: string
+        name:
+          example: Программирование
+          type: string
+        uid:
           example: 550e8400-e29b-41d4-a716-446655440000
           type: string
       type: object
@@ -594,12 +718,14 @@ components:
       - OnlineConfScopeBackend
     domain.PopularProfilesResponse:
       properties:
+        cursor:
+          type: string
         has_more:
           type: boolean
         limit:
           type: integer
-        offset:
-          type: integer
+        next_cursor:
+          type: string
         profiles:
           items:
             $ref: '#/components/schemas/domain.ShortProfile'
@@ -624,6 +750,9 @@ components:
         deleted_at:
           type: string
         is_liked_by_me:
+          example: false
+          type: boolean
+        is_reposted_by_me:
           example: false
           type: boolean
         likes_count:
@@ -735,6 +864,17 @@ components:
           example: ООО Пример
           type: string
       type: object
+    domain.ProfileInterestsResponse:
+      properties:
+        interests:
+          items:
+            $ref: '#/components/schemas/domain.Interest'
+          type: array
+          uniqueItems: false
+        profile_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
+      type: object
     domain.ProfileRelationship:
       properties:
         created_at:
@@ -834,8 +974,8 @@ components:
     domain.RelationshipSuggestionsResponse:
       properties:
         cursor:
-          example: 0
-          type: integer
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
         has_more:
           example: true
           type: boolean
@@ -843,8 +983,8 @@ components:
           example: 10
           type: integer
         next_cursor:
-          example: 10
-          type: integer
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
         profiles:
           items:
             $ref: '#/components/schemas/domain.RelationshipSuggestion'
@@ -867,8 +1007,8 @@ components:
     domain.RelationshipsResponse:
       properties:
         cursor:
-          example: 0
-          type: integer
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
         has_more:
           example: true
           type: boolean
@@ -876,13 +1016,19 @@ components:
           example: 10
           type: integer
         next_cursor:
-          example: 10
-          type: integer
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
         relationships:
           items:
             $ref: '#/components/schemas/domain.ProfileRelationship'
           type: array
           uniqueItems: false
+      type: object
+    domain.RemoveRepostResponse:
+      properties:
+        repost_uid:
+          example: 550e8400-e29b-41d4-a716-446655440000
+          type: string
       type: object
     domain.RepostPostRequest:
       properties:
@@ -1814,12 +1960,11 @@ paths:
   /api/communities:
     get:
       parameters:
-      - description: Смещение
+      - description: UUID последнего элемента предыдущей страницы
         in: query
-        name: offset
+        name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы
         in: query
         name: limit
@@ -1950,7 +2095,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/domain.Community'
+                $ref: '#/components/schemas/domain.CommunityDetails'
           description: OK
         "404":
           content:
@@ -2021,6 +2166,99 @@ paths:
       tags:
       - communities
   /api/communities/{uid}/admins:
+    delete:
+      parameters:
+      - description: UUID сообщества
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/domain.AssignCommunityAdminRequest'
+              description: UUID участника
+              summary: request
+        description: UUID участника
+        required: true
+      responses:
+        "204":
+          description: Роль администратора изменена
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+      security:
+      - SessionCookie: []
+      summary: Назначить или снять администратора
+      tags:
+      - communities
+    get:
+      parameters:
+      - description: UUID сообщества
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      - description: UUID последнего администратора предыдущей страницы
+        in: query
+        name: cursor
+        schema:
+          type: string
+      - description: Размер страницы
+        in: query
+        name: limit
+        schema:
+          default: 10
+          maximum: 50
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.CommunityAdminsPage'
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+      security:
+      - SessionCookie: []
+      summary: Получить администраторов сообщества
+      tags:
+      - communities
     post:
       parameters:
       - description: UUID сообщества
@@ -2046,7 +2284,7 @@ paths:
         required: true
       responses:
         "204":
-          description: Администратор назначен
+          description: Роль администратора изменена
         "400":
           content:
             application/json:
@@ -2067,7 +2305,7 @@ paths:
           description: Forbidden
       security:
       - SessionCookie: []
-      summary: Назначить администратора
+      summary: Назначить или снять администратора
       tags:
       - communities
   /api/communities/{uid}/avatar:
@@ -2221,12 +2459,11 @@ paths:
         required: true
         schema:
           type: string
-      - description: Смещение
+      - description: UUID последнего элемента предыдущей страницы
         in: query
-        name: offset
+        name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы
         in: query
         name: limit
@@ -2262,15 +2499,157 @@ paths:
       summary: Получить подписчиков сообщества
       tags:
       - communities
+  /api/communities/{uid}/topics:
+    get:
+      parameters:
+      - description: UUID сообщества
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.CommunityTopicsResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+      summary: Получить тематики сообщества
+      tags:
+      - communities
+    post:
+      parameters:
+      - description: UUID сообщества
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/domain.CreateCommunityTopicRequest'
+              description: Новая тематика
+              summary: request
+        description: Новая тематика
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.CommunityTopic'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Conflict
+      security:
+      - SessionCookie: []
+      summary: Добавить тематику сообщества
+      tags:
+      - communities
+  /api/communities/{uid}/topics/{topic_uid}:
+    delete:
+      parameters:
+      - description: UUID сообщества
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      - description: UUID тематики
+        in: path
+        name: topic_uid
+        required: true
+        schema:
+          type: string
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Тематика удалена
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+      security:
+      - SessionCookie: []
+      summary: Удалить тематику сообщества
+      tags:
+      - communities
   /api/communities/popular:
     get:
       parameters:
-      - description: Смещение
+      - description: UUID последнего элемента предыдущей страницы
         in: query
-        name: offset
+        name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы
         in: query
         name: limit
@@ -2350,12 +2729,11 @@ paths:
   /api/communities/subscriptions:
     get:
       parameters:
-      - description: offset
+      - description: UUID последнего элемента предыдущей страницы
         in: query
-        name: offset
+        name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: limit
         in: query
         name: limit
@@ -2379,6 +2757,49 @@ paths:
       security:
       - SessionCookie: []
       summary: Получить список подписок
+      tags:
+      - communities
+  /api/communities/subscriptions/{profile_uid}:
+    get:
+      parameters:
+      - description: UUID профиля
+        in: path
+        name: profile_uid
+        required: true
+        schema:
+          type: string
+      - description: UUID последнего элемента предыдущей страницы
+        in: query
+        name: cursor
+        schema:
+          type: string
+      - description: Размер страницы
+        in: query
+        name: limit
+        schema:
+          default: 10
+          maximum: 50
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.CommunityPage'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+      summary: Получить подписки пользователя
       tags:
       - communities
   /api/community-posts/create:
@@ -3442,6 +3863,62 @@ paths:
       tags:
       - posts
   /api/posts/repost:
+    delete:
+      parameters:
+      - description: UUID исходной публикации
+        in: query
+        name: repost_from
+        required: true
+        schema:
+          type: string
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.RemoveRepostResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Удалить репост
+      tags:
+      - posts
     post:
       parameters:
       - description: CSRF-токен
@@ -3490,6 +3967,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/domain.ErrorResponse'
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Conflict
         "500":
           content:
             application/json:
@@ -3760,6 +4243,119 @@ paths:
       summary: Удалить аватарку
       tags:
       - profile
+  /api/profile/interests:
+    post:
+      parameters:
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/domain.CreateInterestRequest'
+              description: Новый интерес
+              summary: request
+        description: Новый интерес
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.Interest'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Добавить интерес
+      tags:
+      - profile
+  /api/profile/interests/{uid}:
+    delete:
+      parameters:
+      - description: UUID интереса
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      - description: CSRF-токен
+        in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Интерес удалён
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      security:
+      - SessionCookie: []
+      summary: Удалить интерес
+      tags:
+      - profile
   /api/profile/update:
     patch:
       description: Изменяет профиль существующего пользователя
@@ -3812,6 +4408,43 @@ paths:
       security:
       - SessionCookie: []
       summary: Изменяет профиль пользователя
+      tags:
+      - profile
+  /api/profiles/{uid}/interests:
+    get:
+      parameters:
+      - description: UUID пользователя
+        in: path
+        name: uid
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ProfileInterestsResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/domain.ErrorResponse'
+          description: Internal Server Error
+      summary: Получить интересы пользователя
       tags:
       - profile
   /api/profiles/find:
@@ -3869,12 +4502,11 @@ paths:
       description: Связи типа friendship со статусом accepted или request учитываются
         у обоих участников.
       parameters:
-      - description: Смещение
+      - description: UUID последнего профиля предыдущей страницы
         in: query
-        name: offset
+        name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы
         in: query
         name: limit
@@ -4175,12 +4807,11 @@ paths:
           - friendship
           - family
           type: string
-      - description: Указатель на начальный элемент для записей
+      - description: UUID последнего профиля предыдущей страницы
         in: query
         name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы (максимум 10)
         in: query
         name: limit
@@ -4236,12 +4867,11 @@ paths:
           - friendship
           - family
           type: string
-      - description: Указатель на начальный элемент для записей
+      - description: UUID последнего профиля предыдущей страницы
         in: query
         name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы (максимум 10)
         in: query
         name: limit
@@ -4284,12 +4914,11 @@ paths:
       description: Возвращает список профилей, которым текущий пользователь может
         имень связь.
       parameters:
-      - description: Указатель на начальный элемент для записей
+      - description: UUID последнего профиля предыдущей страницы
         in: query
         name: cursor
         schema:
-          default: 0
-          type: integer
+          type: string
       - description: Размер страницы (максимум 10)
         in: query
         name: limit

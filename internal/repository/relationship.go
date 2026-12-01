@@ -163,8 +163,11 @@ const listRelationshipsQuery = `
 		AND (profile_id_master = $1 OR profile_id_slave = $1)
 		AND ($2 = '' OR relationships_status::TEXT = $2)
 		AND ($3 = '' OR relationships_type = $3)
-	ORDER BY created_at DESC, profile_id_master DESC, profile_id_slave DESC
-	OFFSET $4
+	AND (
+		$4 = '' OR CASE WHEN profile_id_master = $1 THEN profile_id_slave ELSE profile_id_master END <
+			COALESCE((SELECT id FROM profile WHERE uid = $4::uuid), 9223372036854775807)
+	)
+	ORDER BY CASE WHEN profile_id_master = $1 THEN profile_id_slave ELSE profile_id_master END DESC
 	LIMIT $5`
 
 const listIncomingRequestsQuery = `
@@ -174,8 +177,8 @@ const listIncomingRequestsQuery = `
 		AND relationships_status = 'request'
 		AND profile_id_slave = $1
 		AND ($2 = '' OR relationships_type = $2)
-	ORDER BY created_at DESC, profile_id_master DESC
-	OFFSET $3
+	AND ($3 = '' OR profile_id_master < COALESCE((SELECT id FROM profile WHERE uid = $3::uuid), 9223372036854775807))
+	ORDER BY profile_id_master DESC
 	LIMIT $4`
 
 const listTypesQuery = `
@@ -477,7 +480,7 @@ func (r *RelationshipRepository) Requests(
 	ctx context.Context,
 	profileID int64,
 	typeName string,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipsResponse, error) {
 	return r.list(ctx, listIncomingRequestsQuery, profileID, "", strings.TrimSpace(typeName), cursor, limit)
@@ -512,13 +515,12 @@ func (r *RelationshipRepository) Types(ctx context.Context, profileID int64) (do
 func (r *RelationshipRepository) Suggestions(
 	ctx context.Context,
 	profileID int64,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipSuggestionsResponse, error) {
 	if profileID <= 0 {
 		return domain.RelationshipSuggestionsResponse{}, ErrProfileNotFound
 	}
-	cursor = normalizeCursor(cursor)
 	limit = normalizeLimit(limit, 10)
 
 	response := domain.RelationshipSuggestionsResponse{
@@ -573,7 +575,7 @@ func (r *RelationshipRepository) Suggestions(
 	}
 
 	page := suggestionPage(filtered, cursor, limit)
-	response.Profiles, response.NextCursor, response.HasMore = paginateSuggestions(page, limit, cursor)
+	response.Profiles, response.NextCursor, response.HasMore = paginateSuggestions(page, limit)
 	return response, nil
 }
 
@@ -686,11 +688,17 @@ func (r *RelationshipRepository) findDirectRelationshipProfiles(ctx context.Cont
 }
 
 // suggestionPage оставляет текущую страницу и один дополнительный элемент для проверки HasMore
-func suggestionPage(items []domain.RelationshipSuggestion, cursor int64, limit int) []domain.RelationshipSuggestion {
-	if cursor >= int64(len(items)) {
-		return items[:0]
+func suggestionPage(items []domain.RelationshipSuggestion, cursor string, limit int) []domain.RelationshipSuggestion {
+	start := 0
+	if cursor != "" {
+		start = len(items)
+		for index, item := range items {
+			if item.Profile.UID == cursor {
+				start = index + 1
+				break
+			}
+		}
 	}
-	start := int(cursor)
 	end := start + limit + 1
 	if end > len(items) {
 		end = len(items)
@@ -754,13 +762,12 @@ func (r *RelationshipRepository) list(
 	profileID int64,
 	firstFilter string,
 	secondFilter string,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipsResponse, error) {
 	if profileID <= 0 {
 		return domain.RelationshipsResponse{}, ErrProfileNotFound
 	}
-	cursor = normalizeCursor(cursor)
 	limit = normalizeLimit(limit, 10)
 	response := domain.RelationshipsResponse{
 		Relationships: make([]domain.ProfileRelationship, 0),
@@ -790,14 +797,10 @@ func (r *RelationshipRepository) list(
 	if err := rows.Err(); err != nil {
 		return response, err
 	}
-	response.Relationships, response.NextCursor, response.HasMore = paginateRelationships(
-		response.Relationships,
-		limit,
-		cursor,
-	)
 	if err := r.attachRelationshipsProfiles(ctx, response.Relationships, profileID); err != nil {
 		return response, err
 	}
+	response.Relationships, response.NextCursor, response.HasMore = paginateRelationships(response.Relationships, limit)
 	return response, nil
 }
 
@@ -891,31 +894,29 @@ func scanRelationship(row rowScanner) (domain.ProfileRelationship, error) {
 func paginateRelationships(
 	items []domain.ProfileRelationship,
 	limit int,
-	cursor int64,
-) ([]domain.ProfileRelationship, int64, bool) {
+) ([]domain.ProfileRelationship, string, bool) {
 	hasMore := len(items) > limit
 	if hasMore {
 		items = items[:limit]
 	}
 	if !hasMore {
-		return items, 0, false
+		return items, "", false
 	}
-	return items, cursor + int64(len(items)), true
+	return items, items[len(items)-1].Profile.UID, true
 }
 
 func paginateSuggestions(
 	items []domain.RelationshipSuggestion,
 	limit int,
-	cursor int64,
-) ([]domain.RelationshipSuggestion, int64, bool) {
+) ([]domain.RelationshipSuggestion, string, bool) {
 	hasMore := len(items) > limit
 	if hasMore {
 		items = items[:limit]
 	}
 	if !hasMore {
-		return items, 0, false
+		return items, "", false
 	}
-	return items, cursor + int64(len(items)), true
+	return items, items[len(items)-1].Profile.UID, true
 }
 
 func normalizeRelationshipError(err error) error {

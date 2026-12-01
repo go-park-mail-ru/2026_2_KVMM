@@ -52,7 +52,7 @@ const createCommunityAvatarAuthorizationQuery = `
 			AND EXISTS (
 				SELECT 1 FROM community_member cm
 				WHERE cm.community_id = c.id AND cm.profile_id = $2
-					AND cm.deleted_at IS NULL AND cm.role IN ('owner', 'admin')
+					AND cm.deleted_at IS NULL AND cm.role = 'owner'
 			)
 		FOR UPDATE OF c`
 
@@ -93,18 +93,35 @@ const listCommunitiesQuery = `
 		SELECT ` + communitySelectColumns + `
 		FROM community c
 		WHERE c.deleted_at IS NULL
-		ORDER BY c.id DESC OFFSET $1 LIMIT $2`
+			AND c.id < COALESCE((
+				SELECT id FROM community WHERE uid = NULLIF($1, '')::uuid
+			), 9223372036854775807)
+		ORDER BY c.id DESC LIMIT $2`
 
 const listPopularCommunitiesQuery = `
+	WITH cursor AS (
+		SELECT c.id, (
+			SELECT COUNT(*) FROM community_member cm
+			WHERE cm.community_id = c.id AND cm.deleted_at IS NULL
+		) AS subscribers_count
+		FROM community c
+		WHERE c.uid = NULLIF($1, '')::uuid
+	)
 	SELECT ` + communitySelectColumns + `
 	FROM community c
 	WHERE c.deleted_at IS NULL
+		AND ((
+			SELECT COUNT(*) FROM community_member cm
+			WHERE cm.community_id = c.id AND cm.deleted_at IS NULL
+		), c.id) < (
+			COALESCE((SELECT subscribers_count FROM cursor), 9223372036854775807),
+			COALESCE((SELECT id FROM cursor), 9223372036854775807)
+		)
 	ORDER BY (
-		SELECT COUNT(*)
-		FROM community_member cm
+		SELECT COUNT(*) FROM community_member cm
 		WHERE cm.community_id = c.id AND cm.deleted_at IS NULL
 	) DESC, c.id DESC
-	OFFSET $1 LIMIT $2`
+	LIMIT $2`
 
 const listCommunitiesForSearchQuery = `
 	SELECT ` + communitySelectColumns + `
@@ -118,15 +135,21 @@ const listCommunitySubscriptionsQuery = `
 		FROM community_member cm
 		JOIN community c ON c.id = cm.community_id
 		WHERE cm.profile_id = $1 AND cm.deleted_at IS NULL AND c.deleted_at IS NULL
-		ORDER BY cm.created_at DESC, c.id DESC OFFSET $2 LIMIT $3`
+			AND c.id < COALESCE((
+				SELECT id FROM community WHERE uid = NULLIF($2, '')::uuid
+			), 9223372036854775807)
+		ORDER BY c.id DESC LIMIT $3`
 
 const listCommunitySubscriberIDsQuery = `
-	SELECT profile_id
-	FROM community_member
-	WHERE community_id = $1
-		AND deleted_at IS NULL
-	ORDER BY created_at DESC, profile_id DESC
-	OFFSET $2
+	SELECT cm.profile_id, p.uid::text
+	FROM community_member cm
+	JOIN profile p ON p.id = cm.profile_id AND p.deleted_at IS NULL
+	WHERE cm.community_id = $1
+		AND cm.deleted_at IS NULL
+		AND cm.profile_id < COALESCE((
+			SELECT id FROM profile WHERE uid = NULLIF($2, '')::uuid
+		), 9223372036854775807)
+	ORDER BY cm.profile_id DESC
 	LIMIT $3`
 
 const updateCommunityQuery = `
@@ -138,7 +161,7 @@ const updateCommunityQuery = `
 			AND EXISTS (
 				SELECT 1 FROM community_member cm
 				WHERE cm.community_id = c.id AND cm.profile_id = $2
-					AND cm.deleted_at IS NULL AND cm.role IN ('owner', 'admin')
+					AND cm.deleted_at IS NULL AND cm.role = 'owner'
 			)
 		RETURNING c.id, c.uid, c.community_name, c.bio, c.created_at, c.updated_at,
 			(SELECT COUNT(*) FROM community_member cm WHERE cm.community_id = c.id AND cm.deleted_at IS NULL),
@@ -223,9 +246,25 @@ const listCommunityMembersQuery = `
 			SELECT 1 FROM community_member viewer
 			WHERE viewer.community_id = c.id AND viewer.profile_id = $2 AND viewer.deleted_at IS NULL
 		)
-		AND strpos(lower(concat_ws(' ', p.profile_name, p.surname, p.nickname)), lower($3)) > 0
-	ORDER BY lower(p.nickname), p.id
-	LIMIT $4 OFFSET $5`
+		AND strpos(lower(p.nickname), lower($3)) > 0
+		AND p.id < COALESCE((
+			SELECT id FROM profile WHERE uid = NULLIF($4, '')::uuid
+		), 9223372036854775807)
+	ORDER BY p.id DESC
+	LIMIT $5`
+
+const listCommunityAdminsQuery = `
+	SELECT p.uid::text, p.nickname, p.profile_name, p.surname, p.patronymic, cm.role::text
+	FROM community c
+	JOIN community_member cm ON cm.community_id = c.id
+		AND cm.deleted_at IS NULL AND cm.role = 'admin'
+	JOIN profile p ON p.id = cm.profile_id AND p.deleted_at IS NULL
+	WHERE c.uid = $1::uuid AND c.deleted_at IS NULL
+		AND p.id < COALESCE((
+			SELECT id FROM profile WHERE uid = NULLIF($2, '')::uuid
+		), 9223372036854775807)
+	ORDER BY p.id DESC
+	LIMIT $3`
 
 const authorizeCommunityPostWriteQuery = `
 		SELECT c.id, c.community_name
@@ -378,8 +417,8 @@ func (r *CommunityRepository) MembershipRole(ctx context.Context, uid string, pr
 }
 
 // List возвращает страницу активных сообществ
-func (r *CommunityRepository) List(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
-	rows, err := r.pool.Query(ctx, listCommunitiesQuery, offset, limit+1)
+func (r *CommunityRepository) List(ctx context.Context, cursor string, limit int) (domain.CommunityPage, error) {
+	rows, err := r.pool.Query(ctx, listCommunitiesQuery, cursor, limit+1)
 	if err != nil {
 		return domain.CommunityPage{}, err
 	}
@@ -392,12 +431,16 @@ func (r *CommunityRepository) List(ctx context.Context, offset, limit int) (doma
 	if more {
 		items = items[:limit]
 	}
-	return domain.CommunityPage{Communities: items, Offset: offset, Limit: limit, HasMore: more}, nil
+	nextCursor := ""
+	if more && len(items) > 0 {
+		nextCursor = items[len(items)-1].UID
+	}
+	return domain.CommunityPage{Communities: items, Cursor: cursor, Limit: limit, HasMore: more, NextCursor: nextCursor}, nil
 }
 
 // ListPopular возвращает сообщества, отсортированные по числу активных подписчиков.
-func (r *CommunityRepository) ListPopular(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
-	rows, err := r.pool.Query(ctx, listPopularCommunitiesQuery, offset, limit+1)
+func (r *CommunityRepository) ListPopular(ctx context.Context, cursor string, limit int) (domain.CommunityPage, error) {
+	rows, err := r.pool.Query(ctx, listPopularCommunitiesQuery, cursor, limit+1)
 	if err != nil {
 		return domain.CommunityPage{}, err
 	}
@@ -410,7 +453,11 @@ func (r *CommunityRepository) ListPopular(ctx context.Context, offset, limit int
 	if hasMore {
 		items = items[:limit]
 	}
-	return domain.CommunityPage{Communities: items, Offset: offset, Limit: limit, HasMore: hasMore}, nil
+	nextCursor := ""
+	if hasMore && len(items) > 0 {
+		nextCursor = items[len(items)-1].UID
+	}
+	return domain.CommunityPage{Communities: items, Cursor: cursor, Limit: limit, HasMore: hasMore, NextCursor: nextCursor}, nil
 }
 
 // ListForSearch возвращает страницу активных сообществ для пересборки поискового индекса
@@ -427,8 +474,8 @@ func (r *CommunityRepository) ListForSearch(ctx context.Context, offset, limit i
 }
 
 // ListSubscriptions возвращает сообщества, на которые подписан профиль
-func (r *CommunityRepository) ListSubscriptions(ctx context.Context, profileID int64, offset, limit int) (domain.CommunityPage, error) {
-	rows, err := r.pool.Query(ctx, listCommunitySubscriptionsQuery, profileID, offset, limit+1)
+func (r *CommunityRepository) ListSubscriptions(ctx context.Context, profileID int64, cursor string, limit int) (domain.CommunityPage, error) {
+	rows, err := r.pool.Query(ctx, listCommunitySubscriptionsQuery, profileID, cursor, limit+1)
 	if err != nil {
 		return domain.CommunityPage{}, err
 	}
@@ -441,32 +488,44 @@ func (r *CommunityRepository) ListSubscriptions(ctx context.Context, profileID i
 	if more {
 		items = items[:limit]
 	}
-	return domain.CommunityPage{Communities: items, Offset: offset, Limit: limit, HasMore: more}, nil
+	nextCursor := ""
+	if more && len(items) > 0 {
+		nextCursor = items[len(items)-1].UID
+	}
+	return domain.CommunityPage{Communities: items, Cursor: cursor, Limit: limit, HasMore: more, NextCursor: nextCursor}, nil
 }
 
 // ListSubscriberIDs возвращает внутренние ID активных участников сообщества одной страницей.
-func (r *CommunityRepository) ListSubscriberIDs(ctx context.Context, communityID int64, offset, limit int) ([]int64, bool, error) {
-	rows, err := r.pool.Query(ctx, listCommunitySubscriberIDsQuery, communityID, offset, limit+1)
+func (r *CommunityRepository) ListSubscriberIDs(ctx context.Context, communityID int64, cursor string, limit int) ([]int64, string, bool, error) {
+	rows, err := r.pool.Query(ctx, listCommunitySubscriberIDsQuery, communityID, cursor, limit+1)
 	if err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	defer rows.Close()
 	ids := make([]int64, 0, limit+1)
+	uids := make([]string, 0, limit+1)
 	for rows.Next() {
 		var profileID int64
-		if err := rows.Scan(&profileID); err != nil {
-			return nil, false, err
+		var profileUID string
+		if err := rows.Scan(&profileID, &profileUID); err != nil {
+			return nil, "", false, err
 		}
 		ids = append(ids, profileID)
+		uids = append(uids, profileUID)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	hasMore := len(ids) > limit
 	if hasMore {
 		ids = ids[:limit]
+		uids = uids[:limit]
 	}
-	return ids, hasMore, nil
+	nextCursor := ""
+	if hasMore && len(uids) > 0 {
+		nextCursor = uids[len(uids)-1]
+	}
+	return ids, nextCursor, hasMore, nil
 }
 
 // Update изменяет сообщество, если запрос делает его владелец или администратор
@@ -561,8 +620,8 @@ func (r *CommunityRepository) AssignAdmin(ctx context.Context, ownerID int64, pr
 	return nil
 }
 
-func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewerID int64, query string, offset, limit int) (domain.CommunityMembersPage, error) {
-	rows, err := r.pool.Query(ctx, listCommunityMembersQuery, uid, viewerID, query, limit+1, offset)
+func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewerID int64, query, cursor string, limit int) (domain.CommunityMembersPage, error) {
+	rows, err := r.pool.Query(ctx, listCommunityMembersQuery, uid, viewerID, query, cursor, limit+1)
 	if err != nil {
 		return domain.CommunityMembersPage{}, err
 	}
@@ -579,7 +638,37 @@ func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewe
 	if more {
 		members = members[:limit]
 	}
-	return domain.CommunityMembersPage{Members: members, HasMore: more}, rows.Err()
+	nextCursor := ""
+	if more && len(members) > 0 {
+		nextCursor = members[len(members)-1].UID
+	}
+	return domain.CommunityMembersPage{Members: members, Cursor: cursor, Limit: limit, HasMore: more, NextCursor: nextCursor}, rows.Err()
+}
+
+// ListAdmins возвращает страницу назначенных администраторов без владельца.
+func (r *CommunityRepository) ListAdmins(ctx context.Context, uid, cursor string, limit int) (domain.CommunityAdminsPage, error) {
+	rows, err := r.pool.Query(ctx, listCommunityAdminsQuery, uid, cursor, limit+1)
+	if err != nil {
+		return domain.CommunityAdminsPage{}, err
+	}
+	defer rows.Close()
+	admins := make([]domain.CommunityMember, 0, limit+1)
+	for rows.Next() {
+		var admin domain.CommunityMember
+		if err := rows.Scan(&admin.UID, &admin.Nickname, &admin.ProfileName, &admin.Surname, &admin.Patronymic, &admin.Role); err != nil {
+			return domain.CommunityAdminsPage{}, err
+		}
+		admins = append(admins, admin)
+	}
+	more := len(admins) > limit
+	if more {
+		admins = admins[:limit]
+	}
+	nextCursor := ""
+	if more && len(admins) > 0 {
+		nextCursor = admins[len(admins)-1].UID
+	}
+	return domain.CommunityAdminsPage{Admins: admins, Cursor: cursor, Limit: limit, HasMore: more, NextCursor: nextCursor}, rows.Err()
 }
 
 // AuthorizePostWrite возвращает сообщество, если пользователь может публиковать от его имени

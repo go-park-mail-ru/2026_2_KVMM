@@ -2,6 +2,8 @@ package domain
 
 import "time"
 
+const MaxCommunityTopics = 20
+
 // Community описывает сообщество
 type Community struct {
 	ID               int64      `json:"-"`
@@ -24,7 +26,11 @@ type CreateCommunityRequest struct {
 // CommunityDetails содержит карточку и права текущего пользователя.
 type CommunityDetails struct {
 	Community
-	CanEdit   bool `json:"can_edit"`
+	// CanEdit разрешает менять карточку, аватар и тематики сообщества. Это право только владельца.
+	CanEdit bool `json:"can_edit"`
+	// CanModeratePosts разрешает публиковать, редактировать, удалять и модерировать посты сообщества.
+	CanModeratePosts bool `json:"can_moderate_posts"`
+	// CanDelete разрешает удалить сообщество. Это право только владельца.
 	CanDelete bool `json:"can_delete"`
 }
 
@@ -34,8 +40,21 @@ type CommunityMember struct {
 }
 
 type CommunityMembersPage struct {
-	Members []CommunityMember `json:"members"`
-	HasMore bool              `json:"has_more"`
+	Members    []CommunityMember `json:"members"`
+	Cursor     string            `json:"cursor,omitempty"`
+	Limit      int               `json:"limit"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor string            `json:"next_cursor,omitempty"`
+}
+
+// CommunityAdminsPage содержит назначенных администраторов сообщества.
+// Владелец не включается в этот список: он не является назначенным администратором.
+type CommunityAdminsPage struct {
+	Admins     []CommunityMember `json:"admins"`
+	Cursor     string            `json:"cursor,omitempty"`
+	Limit      int               `json:"limit"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor string            `json:"next_cursor,omitempty"`
 }
 
 // UpdateCommunityRequest содержит изменяемые поля сообщества
@@ -47,18 +66,38 @@ type UpdateCommunityRequest struct {
 // CommunityPage содержит страницу сообществ
 type CommunityPage struct {
 	Communities []Community `json:"communities"`
-	Offset      int         `json:"offset"`
+	Cursor      string      `json:"cursor,omitempty"`
 	Limit       int         `json:"limit"`
 	HasMore     bool        `json:"has_more"`
+	NextCursor  string      `json:"next_cursor,omitempty"`
 }
 
 // CommunitySubscribersResponse содержит страницу активных участников сообщества.
 type CommunitySubscribersResponse struct {
 	Profiles     []ShortProfile `json:"profiles"`
-	Offset       int            `json:"offset"`
+	Cursor       string         `json:"cursor,omitempty"`
 	Limit        int            `json:"limit"`
 	HasMore      bool           `json:"has_more"`
+	NextCursor   string         `json:"next_cursor,omitempty"`
 	CommunityUID string         `json:"community_uid"`
+}
+
+// CommunityTopic описывает одну тематику сообщества.
+type CommunityTopic struct {
+	UID       string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Name      string    `json:"name" example:"Программирование"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// CommunityTopicsResponse содержит публичные тематики сообщества.
+type CommunityTopicsResponse struct {
+	CommunityUID string           `json:"community_uid"`
+	Topics       []CommunityTopic `json:"topics"`
+}
+
+// CreateCommunityTopicRequest содержит новую тематику.
+type CreateCommunityTopicRequest struct {
+	Name string `json:"name" example:"Программирование"`
 }
 
 // AssignCommunityAdminRequest указывает UUID участника, которому назначают администратора

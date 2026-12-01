@@ -73,9 +73,10 @@ func main() {
 		}
 	}()
 	avatars := repository.NewAvatarRepository(db, cfg.Media.Dir, cfg.Media.PublicURL)
+	interests := repository.NewInterestRepository(db)
 	chats := repository.NewChatRepository(db)
 	messages := repository.NewMessageRepository(db)
-	profileUC := profileusecase.New(profiles, avatars, sessionReader)
+	profileUC := profileusecase.New(profiles, avatars, sessionReader, interests)
 	chatUC := chatusecase.New(chats, messages, sessionReader)
 	elasticClient, err := elasticsearch.NewClient(elasticsearch.Config{Addresses: []string{cfg.Elasticsearch.URL}})
 	if err != nil {
@@ -139,7 +140,10 @@ func newUserRouter(profileHandler *profile.ProfileHandler, chatHandler *chat.Cha
 	router.HandleFunc("/api/profiles/find", profileHandler.Find).Methods(http.MethodGet)
 	router.HandleFunc("/api/profiles/popular", profileHandler.Popular).Methods(http.MethodGet)
 	router.HandleFunc("/api/profiles/search", searchHandler.Profiles).Methods(http.MethodGet)
+	router.HandleFunc("/api/profiles/{uid}/interests", profileHandler.Interests).Methods(http.MethodGet)
 	router.HandleFunc("/api/profile/avatar", profileHandler.UploadAvatar).Methods(http.MethodPost)
+	router.HandleFunc("/api/profile/interests", profileHandler.AddInterest).Methods(http.MethodPost)
+	router.HandleFunc("/api/profile/interests/{uid}", profileHandler.DeleteInterest).Methods(http.MethodDelete)
 	router.HandleFunc("/api/profile/avatars", profileHandler.ListAvatars).Methods(http.MethodGet)
 	router.HandleFunc("/api/profile/avatars/{uid}", profileHandler.DeleteAvatar).Methods(http.MethodDelete)
 	router.PathPrefix("/api/media/").Handler(http.StripPrefix("/api/media/", http.FileServer(http.Dir(cfg.Media.Dir))))

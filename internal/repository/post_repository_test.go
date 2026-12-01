@@ -194,3 +194,71 @@ func TestPostRepositoryRepostAndParents(t *testing.T) {
 		t.Fatalf("ReadPostParents() = %+v, %+v, %v", posts, parents, err)
 	}
 }
+
+func TestPostRepositoryUUIDCommunityAndLikeOperations(t *testing.T) {
+	ctx := context.Background()
+	mock := newMockPool(t)
+	repository := NewPostRepository(mock, postTestProfileService{})
+	const postUID = "550e8400-e29b-41d4-a716-446655440000"
+	text := "updated"
+
+	mock.ExpectQuery(queryPattern(removeRepostByUUIDQuery)).WithArgs(int64(1), postUID).WillReturnRows(
+		pgxmock.NewRows([]string{"uid"}).AddRow(pgtype.UUID{Bytes: [16]byte{9}, Valid: true}),
+	)
+	if uid, err := repository.RemoveRepostByUUID(ctx, 1, postUID); err != nil || uid == "" {
+		t.Fatalf("RemoveRepostByUUID() = %q, %v", uid, err)
+	}
+	mock.ExpectQuery(queryPattern(removeRepostByUUIDQuery)).WithArgs(int64(1), "missing").WillReturnError(pgx.ErrNoRows)
+	if _, err := repository.RemoveRepostByUUID(ctx, 1, "missing"); !errors.Is(err, ErrRepostNotFound) {
+		t.Fatalf("RemoveRepostByUUID(missing) = %v", err)
+	}
+
+	mock.ExpectQuery(queryPattern(createSuggestedCommunityPostQuery)).WithArgs("suggested", int64(1), int64(2)).WillReturnRows(postRows(10))
+	post, err := repository.CreateSuggestedCommunityPost(ctx, CreateSuggestedCommunityPostParams{PostText: stringPointer("suggested"), AuthorProfileID: 1, SuggestedCommunityID: 2})
+	if err != nil || post.ID != 10 {
+		t.Fatalf("CreateSuggestedCommunityPost() = %+v, %v", post, err)
+	}
+
+	mock.ExpectQuery(queryPattern(updatePostByUUIDQuery)).WithArgs(text, postUID, int64(1)).WillReturnRows(postRows(11))
+	post, err = repository.UpdateByUUID(ctx, postUID, 1, UpdatePostParams{PostText: &text})
+	if err != nil || post.ID != 11 {
+		t.Fatalf("UpdateByUUID() = %+v, %v", post, err)
+	}
+	mock.ExpectExec(queryPattern(deletePostByUUIDQuery)).WithArgs(postUID, int64(1)).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	if err := repository.DeleteByUUID(ctx, postUID, 1); err != nil {
+		t.Fatalf("DeleteByUUID() = %v", err)
+	}
+	mock.ExpectExec(queryPattern(deletePostByUUIDQuery)).WithArgs("missing", int64(1)).WillReturnResult(pgxmock.NewResult("UPDATE", 0))
+	if err := repository.DeleteByUUID(ctx, "missing", 1); !errors.Is(err, ErrPostNotFound) {
+		t.Fatalf("DeleteByUUID(missing) = %v", err)
+	}
+
+	mock.ExpectQuery(queryPattern(updateCommunityPostByUUIDQuery)).WithArgs(text, postUID, int64(2)).WillReturnRows(postRows(12))
+	if post, err = repository.UpdateCommunityPostByUUID(ctx, postUID, 2, UpdatePostParams{PostText: &text}); err != nil || post.ID != 12 {
+		t.Fatalf("UpdateCommunityPostByUUID() = %+v, %v", post, err)
+	}
+	mock.ExpectExec(queryPattern(deleteCommunityPostByUUIDQuery)).WithArgs(postUID, int64(2)).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	if err := repository.DeleteCommunityPostByUUID(ctx, postUID, 2); err != nil {
+		t.Fatalf("DeleteCommunityPostByUUID() = %v", err)
+	}
+
+	mock.ExpectQuery(queryPattern(likePostByUUIDQuery)).WithArgs(int64(1), postUID).WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(1)))
+	if err := repository.LikeByUUID(ctx, 1, postUID); err != nil {
+		t.Fatalf("LikeByUUID() = %v", err)
+	}
+	mock.ExpectExec(queryPattern(removePostLikeByUUIDQuery)).WithArgs(int64(1), postUID).WillReturnResult(pgxmock.NewResult("UPDATE", 0))
+	mock.ExpectQuery(queryPattern(readPostIDByUUIDQuery)).WithArgs(postUID).WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(11)))
+	if err := repository.UnlikeByUUID(ctx, 1, postUID); err != nil {
+		t.Fatalf("UnlikeByUUID() = %v", err)
+	}
+
+	stats := []domain.Post{{ID: 11}}
+	mock.ExpectQuery(queryPattern(postLikeSummaryQuery)).WithArgs([]int64{11}, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"post_id", "count", "liked_by_me"}).AddRow(int64(11), int64(3), true))
+	if err := repository.AttachLikeStats(ctx, stats, 1); err != nil || stats[0].LikesCount != 3 || !stats[0].IsLikedByMe {
+		t.Fatalf("AttachLikeStats() = %+v, %v", stats, err)
+	}
+	mock.ExpectQuery(queryPattern(postRepostSummaryQuery)).WithArgs([]int64{11}, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"post_id", "count", "reposted_by_me"}).AddRow(int64(11), int64(2), true))
+	if err := repository.AttachRepostStats(ctx, stats, 1); err != nil || stats[0].RepostsCount != 2 || !stats[0].IsRepostedByMe {
+		t.Fatalf("AttachRepostStats() = %+v, %v", stats, err)
+	}
+}
