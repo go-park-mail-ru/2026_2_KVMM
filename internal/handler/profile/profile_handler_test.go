@@ -2,6 +2,7 @@ package profile
 
 import (
 	"bytes"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,14 @@ import (
 	"kvmm/internal/repository"
 	profileusecase "kvmm/internal/usecase/profile"
 	sessionusecase "kvmm/internal/usecase/session"
+
+	"github.com/gorilla/mux"
 )
+
+type profileRepositoryWithPopular struct {
+	*profilemock.MockprofileRepository
+	*profilemock.MockpopularProfilesRepository
+}
 
 func profileRequest(method, path string, body *bytes.Buffer) *http.Request {
 	var request *http.Request
@@ -167,5 +175,111 @@ func TestProfileHandlerValidationAndErrors(t *testing.T) {
 		if w.Code != test.status {
 			t.Errorf("writeAvatarError(%v) status = %d", test.err, w.Code)
 		}
+	}
+}
+
+func TestProfileInterestHandlers(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	profiles := profilemock.NewMockprofileRepository(ctrl)
+	avatars := profilemock.NewMockavatarRepository(ctrl)
+	interests := profilemock.NewMockinterestRepository(ctrl)
+	sessions := sessionmock.NewMockSessionReader(ctrl)
+	h := NewProfileHandler(profileusecase.New(profiles, avatars, sessionusecase.New(sessions), interests))
+	uid := "550e8400-e29b-41d4-a716-446655440000"
+
+	interests.EXPECT().List(gomock.Any(), uid).Return(domain.ProfileInterestsResponse{ProfileUID: uid, Interests: []domain.Interest{{Name: "Go"}}}, nil)
+	w := httptest.NewRecorder()
+	req := mux.SetURLVars(profileRequest(http.MethodGet, "/api/profiles/"+uid+"/interests", nil), map[string]string{"uid": uid})
+	h.Interests(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Go"`) {
+		t.Fatalf("Interests() = %d %s", w.Code, w.Body.String())
+	}
+
+	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil)
+	sessions.EXPECT().ValidateCSRF("session", "csrf").Return(nil)
+	interests.EXPECT().Create(gomock.Any(), int64(7), "Go").Return(domain.Interest{UID: uid, Name: "Go"}, nil)
+	w = httptest.NewRecorder()
+	h.AddInterest(w, profileRequest(http.MethodPost, "/api/profile/interests", bytes.NewBufferString(`{"name":" Go "}`)))
+	if w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"name":"Go"`) {
+		t.Fatalf("AddInterest() = %d %s", w.Code, w.Body.String())
+	}
+
+	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil)
+	sessions.EXPECT().ValidateCSRF("session", "csrf").Return(nil)
+	interests.EXPECT().Delete(gomock.Any(), int64(7), uid).Return(nil)
+	w = httptest.NewRecorder()
+	req = mux.SetURLVars(profileRequest(http.MethodDelete, "/api/profile/interests/"+uid, nil), map[string]string{"uid": uid})
+	h.DeleteInterest(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("DeleteInterest() = %d", w.Code)
+	}
+}
+
+func TestProfileInterestHandlerValidationAndErrors(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	h := NewProfileHandler(profileusecase.New(profilemock.NewMockprofileRepository(ctrl), profilemock.NewMockavatarRepository(ctrl), sessionusecase.New(sessionmock.NewMockSessionReader(ctrl)), profilemock.NewMockinterestRepository(ctrl)))
+	w := httptest.NewRecorder()
+	h.AddInterest(w, profileRequest(http.MethodPost, "/api/profile/interests", bytes.NewBufferString("{")))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("AddInterest(invalid JSON) = %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	req := mux.SetURLVars(profileRequest(http.MethodGet, "/api/profiles/x/interests", nil), map[string]string{"uid": "x"})
+	h.Interests(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("Interests(invalid UID) = %d", w.Code)
+	}
+	for _, test := range []struct {
+		err    error
+		status int
+	}{
+		{profileusecase.ErrUnauthorized, http.StatusUnauthorized},
+		{profileusecase.ErrInvalidCSRF, http.StatusForbidden},
+		{profileusecase.ErrInterestNotFound, http.StatusNotFound},
+		{profileusecase.ErrInvalidInterest, http.StatusBadRequest},
+		{profileusecase.ErrInterestLimit, http.StatusConflict},
+		{profileusecase.ErrInterestConflict, http.StatusConflict},
+		{errors.New("database unavailable"), http.StatusInternalServerError},
+	} {
+		w = httptest.NewRecorder()
+		h.writeInterestError(w, test.err)
+		if w.Code != test.status {
+			t.Errorf("writeInterestError(%v) = %d, want %d", test.err, w.Code, test.status)
+		}
+	}
+}
+
+func TestProfilePopularHandler(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	profiles := profilemock.NewMockprofileRepository(ctrl)
+	popular := profilemock.NewMockpopularProfilesRepository(ctrl)
+	h := NewProfileHandler(profileusecase.New(
+		profileRepositoryWithPopular{MockprofileRepository: profiles, MockpopularProfilesRepository: popular},
+		profilemock.NewMockavatarRepository(ctrl),
+		sessionusecase.New(sessionmock.NewMockSessionReader(ctrl)),
+	))
+
+	popular.EXPECT().ListPopular(gomock.Any(), 2, 3).Return([]domain.Profile{{ID: 1, UID: "profile", Nickname: "alice"}}, true, nil)
+	w := httptest.NewRecorder()
+	h.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular?offset=2&limit=3", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"has_more":true`) {
+		t.Fatalf("Popular() = %d %s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	h.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular?offset=-1", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("Popular(invalid pagination) = %d", w.Code)
+	}
+
+	hWithoutPopular := NewProfileHandler(profileusecase.New(
+		profilemock.NewMockprofileRepository(ctrl),
+		profilemock.NewMockavatarRepository(ctrl),
+		sessionusecase.New(sessionmock.NewMockSessionReader(ctrl)),
+	))
+	w = httptest.NewRecorder()
+	hWithoutPopular.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular", nil))
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("Popular(unavailable) = %d", w.Code)
 	}
 }

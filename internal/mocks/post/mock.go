@@ -188,6 +188,21 @@ func (m *MockcommunityPostRepository) EXPECT() *MockcommunityPostRepositoryMockR
 	return m.recorder
 }
 
+// ApproveSuggestedCommunityPost mocks base method.
+func (m *MockcommunityPostRepository) ApproveSuggestedCommunityPost(arg0 context.Context, arg1 string, arg2 int64) (domain.Post, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ApproveSuggestedCommunityPost", arg0, arg1, arg2)
+	ret0, _ := ret[0].(domain.Post)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ApproveSuggestedCommunityPost indicates an expected call of ApproveSuggestedCommunityPost.
+func (mr *MockcommunityPostRepositoryMockRecorder) ApproveSuggestedCommunityPost(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ApproveSuggestedCommunityPost", reflect.TypeOf((*MockcommunityPostRepository)(nil).ApproveSuggestedCommunityPost), arg0, arg1, arg2)
+}
+
 // Create mocks base method.
 func (m *MockcommunityPostRepository) Create(arg0 context.Context, arg1 repository.CreatePostParams) (domain.Post, error) {
 	m.ctrl.T.Helper()
@@ -201,6 +216,21 @@ func (m *MockcommunityPostRepository) Create(arg0 context.Context, arg1 reposito
 func (mr *MockcommunityPostRepositoryMockRecorder) Create(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockcommunityPostRepository)(nil).Create), arg0, arg1)
+}
+
+// CreateSuggestedCommunityPost mocks base method.
+func (m *MockcommunityPostRepository) CreateSuggestedCommunityPost(arg0 context.Context, arg1 repository.CreateSuggestedCommunityPostParams) (domain.Post, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateSuggestedCommunityPost", arg0, arg1)
+	ret0, _ := ret[0].(domain.Post)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateSuggestedCommunityPost indicates an expected call of CreateSuggestedCommunityPost.
+func (mr *MockcommunityPostRepositoryMockRecorder) CreateSuggestedCommunityPost(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateSuggestedCommunityPost", reflect.TypeOf((*MockcommunityPostRepository)(nil).CreateSuggestedCommunityPost), arg0, arg1)
 }
 
 // DeleteCommunityPostByUUID mocks base method.
@@ -232,6 +262,37 @@ func (m *MockcommunityPostRepository) ReadCommunityPostsByUID(arg0 context.Conte
 func (mr *MockcommunityPostRepositoryMockRecorder) ReadCommunityPostsByUID(arg0, arg1, arg2, arg3 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadCommunityPostsByUID", reflect.TypeOf((*MockcommunityPostRepository)(nil).ReadCommunityPostsByUID), arg0, arg1, arg2, arg3)
+}
+
+// ReadSuggestedCommunityPosts mocks base method.
+func (m *MockcommunityPostRepository) ReadSuggestedCommunityPosts(arg0 context.Context, arg1 int64, arg2 string, arg3 int) ([]domain.Post, string, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadSuggestedCommunityPosts", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].([]domain.Post)
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
+}
+
+// ReadSuggestedCommunityPosts indicates an expected call of ReadSuggestedCommunityPosts.
+func (mr *MockcommunityPostRepositoryMockRecorder) ReadSuggestedCommunityPosts(arg0, arg1, arg2, arg3 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadSuggestedCommunityPosts", reflect.TypeOf((*MockcommunityPostRepository)(nil).ReadSuggestedCommunityPosts), arg0, arg1, arg2, arg3)
+}
+
+// RejectSuggestedCommunityPost mocks base method.
+func (m *MockcommunityPostRepository) RejectSuggestedCommunityPost(arg0 context.Context, arg1 string, arg2 int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RejectSuggestedCommunityPost", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RejectSuggestedCommunityPost indicates an expected call of RejectSuggestedCommunityPost.
+func (mr *MockcommunityPostRepositoryMockRecorder) RejectSuggestedCommunityPost(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RejectSuggestedCommunityPost", reflect.TypeOf((*MockcommunityPostRepository)(nil).RejectSuggestedCommunityPost), arg0, arg1, arg2)
 }
 
 // UpdateCommunityPostByUUID mocks base method.
@@ -383,4 +444,135 @@ func (m *MockpostLikesRepository) UnlikeByUUID(arg0 context.Context, arg1 int64,
 func (mr *MockpostLikesRepositoryMockRecorder) UnlikeByUUID(arg0, arg1, arg2 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnlikeByUUID", reflect.TypeOf((*MockpostLikesRepository)(nil).UnlikeByUUID), arg0, arg1, arg2)
+}
+
+// MockpostRepostRepository is a mock of postRepostRepository interface.
+type MockpostRepostRepository struct {
+	ctrl     *gomock.Controller
+	recorder *MockpostRepostRepositoryMockRecorder
+	isgomock struct{}
+}
+
+// MockpostRepostRepositoryMockRecorder is the mock recorder for MockpostRepostRepository.
+type MockpostRepostRepositoryMockRecorder struct {
+	mock *MockpostRepostRepository
+}
+
+// NewMockpostRepostRepository creates a new mock instance.
+func NewMockpostRepostRepository(ctrl *gomock.Controller) *MockpostRepostRepository {
+	mock := &MockpostRepostRepository{ctrl: ctrl}
+	mock.recorder = &MockpostRepostRepositoryMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockpostRepostRepository) EXPECT() *MockpostRepostRepositoryMockRecorder {
+	return m.recorder
+}
+
+// CreateRepostByUUID mocks base method.
+func (m *MockpostRepostRepository) CreateRepostByUUID(arg0 context.Context, arg1 int64, arg2 string) (domain.Post, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateRepostByUUID", arg0, arg1, arg2)
+	ret0, _ := ret[0].(domain.Post)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateRepostByUUID indicates an expected call of CreateRepostByUUID.
+func (mr *MockpostRepostRepositoryMockRecorder) CreateRepostByUUID(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateRepostByUUID", reflect.TypeOf((*MockpostRepostRepository)(nil).CreateRepostByUUID), arg0, arg1, arg2)
+}
+
+// RemoveRepostByUUID mocks base method.
+func (m *MockpostRepostRepository) RemoveRepostByUUID(arg0 context.Context, arg1 int64, arg2 string) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RemoveRepostByUUID", arg0, arg1, arg2)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RemoveRepostByUUID indicates an expected call of RemoveRepostByUUID.
+func (mr *MockpostRepostRepositoryMockRecorder) RemoveRepostByUUID(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveRepostByUUID", reflect.TypeOf((*MockpostRepostRepository)(nil).RemoveRepostByUUID), arg0, arg1, arg2)
+}
+
+// MockrepostStatsReader is a mock of repostStatsReader interface.
+type MockrepostStatsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockrepostStatsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockrepostStatsReaderMockRecorder is the mock recorder for MockrepostStatsReader.
+type MockrepostStatsReaderMockRecorder struct {
+	mock *MockrepostStatsReader
+}
+
+// NewMockrepostStatsReader creates a new mock instance.
+func NewMockrepostStatsReader(ctrl *gomock.Controller) *MockrepostStatsReader {
+	mock := &MockrepostStatsReader{ctrl: ctrl}
+	mock.recorder = &MockrepostStatsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockrepostStatsReader) EXPECT() *MockrepostStatsReaderMockRecorder {
+	return m.recorder
+}
+
+// AttachRepostStats mocks base method.
+func (m *MockrepostStatsReader) AttachRepostStats(arg0 context.Context, arg1 []domain.Post, arg2 int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AttachRepostStats", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// AttachRepostStats indicates an expected call of AttachRepostStats.
+func (mr *MockrepostStatsReaderMockRecorder) AttachRepostStats(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AttachRepostStats", reflect.TypeOf((*MockrepostStatsReader)(nil).AttachRepostStats), arg0, arg1, arg2)
+}
+
+// MockpostParentsReader is a mock of postParentsReader interface.
+type MockpostParentsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockpostParentsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockpostParentsReaderMockRecorder is the mock recorder for MockpostParentsReader.
+type MockpostParentsReaderMockRecorder struct {
+	mock *MockpostParentsReader
+}
+
+// NewMockpostParentsReader creates a new mock instance.
+func NewMockpostParentsReader(ctrl *gomock.Controller) *MockpostParentsReader {
+	mock := &MockpostParentsReader{ctrl: ctrl}
+	mock.recorder = &MockpostParentsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockpostParentsReader) EXPECT() *MockpostParentsReaderMockRecorder {
+	return m.recorder
+}
+
+// ReadPostParents mocks base method.
+func (m *MockpostParentsReader) ReadPostParents(arg0 context.Context, arg1 []domain.Post) ([]domain.Post, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadPostParents", arg0, arg1)
+	ret0, _ := ret[0].([]domain.Post)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReadPostParents indicates an expected call of ReadPostParents.
+func (mr *MockpostParentsReaderMockRecorder) ReadPostParents(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadPostParents", reflect.TypeOf((*MockpostParentsReader)(nil).ReadPostParents), arg0, arg1)
 }

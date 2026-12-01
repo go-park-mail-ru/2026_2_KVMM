@@ -39,8 +39,8 @@ swagger:
 # Run tests and generate coverage report
 test:
 	go test -coverpkg=./internal/... -coverprofile=coverage.out ./internal/...
-	grep -v '/internal/mocks/' coverage.out > coverage-no-mocks.out
-	go tool cover -func=coverage-no-mocks.out | tail -1
+	grep -v -E '/internal/(mocks|docs)/|/doc\\.go:' coverage.out > coverage-app.out
+	go tool cover -func=coverage-app.out | tail -1
 
 # Generate mocks
 MOCKGEN := go run go.uber.org/mock/mockgen
@@ -72,6 +72,18 @@ mocks:
 	$(MOCKGEN) -source=internal/usecase/session/usecase.go \
 		-destination=internal/mocks/session/mock.go \
 		-package=sessionmock
+
+	$(MOCKGEN) -source=internal/usecase/community/usecase.go \
+		-destination=internal/mocks/community/mock.go \
+		-package=communitymock
+
+	$(MOCKGEN) -source=internal/usecase/onlineconf/entries.go \
+		-destination=internal/mocks/onlineconf/mock.go \
+		-package=onlineconfmock
+
+	$(MOCKGEN) -source=internal/usecase/onlineconf/bootstrap.go \
+		-destination=internal/mocks/onlineconf/bootstrap_mock.go \
+		-package=onlineconfmock
 
 	gofmt -w internal/mocks
 

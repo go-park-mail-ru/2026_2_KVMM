@@ -81,3 +81,30 @@ func TestRelationshipUseCaseError(t *testing.T) {
 		t.Fatalf("Types() error = %v", err)
 	}
 }
+
+func TestRelationshipUseCaseUUIDOperations(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	relationships := relationshipmock.NewMockrelationshipRepository(ctrl)
+	session := sessionmock.NewMockSessionReader(ctrl)
+	useCase := New(relationships, sessionusecase.New(session))
+	ctx := context.Background()
+	uid := "550e8400-e29b-41d4-a716-446655440000"
+	relationship := domain.ProfileRelationship{ProfileIDMaster: 7, ProfileIDSlave: 2}
+	session.EXPECT().Read("session").Return(int64(7), "csrf", nil).Times(3)
+	session.EXPECT().ValidateCSRF("session", "csrf").Return(nil).Times(3)
+	relationships.EXPECT().CreateByUUID(ctx, int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
+	relationships.EXPECT().AcceptByUUID(ctx, int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
+	relationships.EXPECT().CancelByUUID(ctx, int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
+	if _, err := useCase.CreateByUID(ctx, "session", "csrf", domain.CreateRelationshipRequest{ProfileUIDSlave: uid, RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {
+		t.Fatalf("CreateByUID() error = %v", err)
+	}
+	if _, err := useCase.AcceptByUID(ctx, "session", "csrf", domain.AcceptRelationshipRequest{ProfileUID: uid, RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {
+		t.Fatalf("AcceptByUID() error = %v", err)
+	}
+	if _, err := useCase.CancelByUID(ctx, "session", "csrf", domain.CancleRelationshipRequest{ProfileUID: uid, RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {
+		t.Fatalf("CancelByUID() error = %v", err)
+	}
+	if err := validateRelationshipType("blocked"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("validateRelationshipType() = %v", err)
+	}
+}
