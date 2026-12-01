@@ -40,15 +40,21 @@ type CommunityMember struct {
 }
 
 type CommunityMembersPage struct {
-	Members []CommunityMember `json:"members"`
-	HasMore bool              `json:"has_more"`
+	Members    []CommunityMember `json:"members"`
+	Cursor     string            `json:"cursor,omitempty"`
+	Limit      int               `json:"limit"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor string            `json:"next_cursor,omitempty"`
 }
 
 // CommunityAdminsPage содержит назначенных администраторов сообщества.
 // Владелец не включается в этот список: он не является назначенным администратором.
 type CommunityAdminsPage struct {
-	Admins  []CommunityMember `json:"admins"`
-	HasMore bool              `json:"has_more"`
+	Admins     []CommunityMember `json:"admins"`
+	Cursor     string            `json:"cursor,omitempty"`
+	Limit      int               `json:"limit"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor string            `json:"next_cursor,omitempty"`
 }
 
 // UpdateCommunityRequest содержит изменяемые поля сообщества
@@ -60,17 +66,19 @@ type UpdateCommunityRequest struct {
 // CommunityPage содержит страницу сообществ
 type CommunityPage struct {
 	Communities []Community `json:"communities"`
-	Offset      int         `json:"offset"`
+	Cursor      string      `json:"cursor,omitempty"`
 	Limit       int         `json:"limit"`
 	HasMore     bool        `json:"has_more"`
+	NextCursor  string      `json:"next_cursor,omitempty"`
 }
 
 // CommunitySubscribersResponse содержит страницу активных участников сообщества.
 type CommunitySubscribersResponse struct {
 	Profiles     []ShortProfile `json:"profiles"`
-	Offset       int            `json:"offset"`
+	Cursor       string         `json:"cursor,omitempty"`
 	Limit        int            `json:"limit"`
 	HasMore      bool           `json:"has_more"`
+	NextCursor   string         `json:"next_cursor,omitempty"`
 	CommunityUID string         `json:"community_uid"`
 }
 

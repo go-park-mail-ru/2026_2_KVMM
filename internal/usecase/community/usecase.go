@@ -33,17 +33,17 @@ type communityRepository interface {
 	Create(context.Context, int64, domain.CreateCommunityRequest) (domain.Community, error)
 	Read(context.Context, string) (domain.Community, error)
 	MembershipRole(context.Context, string, int64) (string, error)
-	List(context.Context, int, int) (domain.CommunityPage, error)
-	ListSubscriptions(context.Context, int64, int, int) (domain.CommunityPage, error)
+	List(context.Context, string, int) (domain.CommunityPage, error)
+	ListSubscriptions(context.Context, int64, string, int) (domain.CommunityPage, error)
 	CommunityIDByUID(context.Context, string) (int64, error)
-	ListSubscriberIDs(context.Context, int64, int, int) ([]int64, bool, error)
+	ListSubscriberIDs(context.Context, int64, string, int) ([]int64, string, bool, error)
 	Update(context.Context, int64, string, domain.UpdateCommunityRequest) (domain.Community, error)
 	Delete(context.Context, int64, string) error
 	Subscribe(context.Context, int64, string) error
 	Unsubscribe(context.Context, int64, string) error
 	AssignAdmin(context.Context, int64, string, string, bool) error
-	ListMembers(context.Context, string, int64, string, int, int) (domain.CommunityMembersPage, error)
-	ListAdmins(context.Context, string, int, int) (domain.CommunityAdminsPage, error)
+	ListMembers(context.Context, string, int64, string, string, int) (domain.CommunityMembersPage, error)
+	ListAdmins(context.Context, string, string, int) (domain.CommunityAdminsPage, error)
 	CreateAvatar(context.Context, int64, string, domain.UploadAvatarRequest) (domain.Avatar, error)
 }
 
@@ -59,7 +59,7 @@ type communityTopicRepository interface {
 }
 
 type popularCommunityRepository interface {
-	ListPopular(context.Context, int, int) (domain.CommunityPage, error)
+	ListPopular(context.Context, string, int) (domain.CommunityPage, error)
 }
 
 type CommunityUseCase struct {
@@ -117,8 +117,8 @@ func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domai
 	return details, nil
 }
 
-func (u *CommunityUseCase) List(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
-	page, err := u.communities.List(ctx, offset, limit)
+func (u *CommunityUseCase) List(ctx context.Context, cursor string, limit int) (domain.CommunityPage, error) {
+	page, err := u.communities.List(ctx, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list", err)
 	}
@@ -126,12 +126,12 @@ func (u *CommunityUseCase) List(ctx context.Context, offset, limit int) (domain.
 }
 
 // Popular возвращает сообщества, отсортированные по числу активных участников.
-func (u *CommunityUseCase) Popular(ctx context.Context, offset, limit int) (domain.CommunityPage, error) {
+func (u *CommunityUseCase) Popular(ctx context.Context, cursor string, limit int) (domain.CommunityPage, error) {
 	repository, ok := u.communities.(popularCommunityRepository)
 	if !ok {
 		return domain.CommunityPage{}, ErrPopularUnavailable
 	}
-	page, err := repository.ListPopular(ctx, offset, limit)
+	page, err := repository.ListPopular(ctx, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list popular", err)
 	}
@@ -200,7 +200,7 @@ func (u *CommunityUseCase) Unsubscribe(ctx context.Context, session, csrf, uid s
 	return err
 }
 
-func (u *CommunityUseCase) ListMembers(ctx context.Context, session, uid, query string, offset, limit int) (domain.CommunityMembersPage, error) {
+func (u *CommunityUseCase) ListMembers(ctx context.Context, session, uid, query, cursor string, limit int) (domain.CommunityMembersPage, error) {
 	profileID, _, err := u.sessions.Read(session)
 	if err != nil {
 		return domain.CommunityMembersPage{}, err
@@ -212,7 +212,7 @@ func (u *CommunityUseCase) ListMembers(ctx context.Context, session, uid, query 
 	if role == "" {
 		return domain.CommunityMembersPage{}, ErrCommunityForbidden
 	}
-	return u.communities.ListMembers(ctx, uid, profileID, query, offset, limit)
+	return u.communities.ListMembers(ctx, uid, profileID, query, cursor, limit)
 }
 
 func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, communityUID, profileUID string, grant bool) error {
@@ -227,7 +227,7 @@ func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, commu
 }
 
 // ListAdmins возвращает владельцу назначенных им администраторов.
-func (u *CommunityUseCase) ListAdmins(ctx context.Context, session, communityUID string, offset, limit int) (domain.CommunityAdminsPage, error) {
+func (u *CommunityUseCase) ListAdmins(ctx context.Context, session, communityUID, cursor string, limit int) (domain.CommunityAdminsPage, error) {
 	profileID, _, err := u.sessions.Read(session)
 	if err != nil {
 		return domain.CommunityAdminsPage{}, err
@@ -239,7 +239,7 @@ func (u *CommunityUseCase) ListAdmins(ctx context.Context, session, communityUID
 	if role != "owner" {
 		return domain.CommunityAdminsPage{}, ErrCommunityForbidden
 	}
-	admins, err := u.communities.ListAdmins(ctx, communityUID, offset, limit)
+	admins, err := u.communities.ListAdmins(ctx, communityUID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list admins", err)
 	}
@@ -259,12 +259,12 @@ func (u *CommunityUseCase) UploadAvatar(ctx context.Context, session, csrf, comm
 	return avatar, err
 }
 
-func (u *CommunityUseCase) Subscriptions(ctx context.Context, session string, offset, limit int) (domain.CommunityPage, error) {
+func (u *CommunityUseCase) Subscriptions(ctx context.Context, session, cursor string, limit int) (domain.CommunityPage, error) {
 	profileID, _, err := u.sessions.Read(session)
 	if err != nil {
 		return domain.CommunityPage{}, err
 	}
-	page, err := u.communities.ListSubscriptions(ctx, profileID, offset, limit)
+	page, err := u.communities.ListSubscriptions(ctx, profileID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list subscriptions", err)
 	}
@@ -272,13 +272,13 @@ func (u *CommunityUseCase) Subscriptions(ctx context.Context, session string, of
 }
 
 // ProfileSubscriptions возвращает публичный список сообществ, на которые подписан профиль.
-func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID string, offset, limit int) (domain.CommunityPage, error) {
+func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID, cursor string, limit int) (domain.CommunityPage, error) {
 	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read subscription profile", err)
 		return domain.CommunityPage{}, err
 	}
-	page, err := u.communities.ListSubscriptions(ctx, profileID, offset, limit)
+	page, err := u.communities.ListSubscriptions(ctx, profileID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list profile subscriptions", err)
 	}
@@ -286,13 +286,13 @@ func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID 
 }
 
 // Subscribers возвращает публичные данные участников сообщества с постраничной загрузкой.
-func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID string, offset, limit int) (domain.CommunitySubscribersResponse, error) {
+func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor string, limit int) (domain.CommunitySubscribersResponse, error) {
 	communityID, err := u.communities.CommunityIDByUID(ctx, communityUID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read subscribers community", err)
 		return domain.CommunitySubscribersResponse{}, err
 	}
-	ids, hasMore, err := u.communities.ListSubscriberIDs(ctx, communityID, offset, limit)
+	ids, nextCursor, hasMore, err := u.communities.ListSubscriberIDs(ctx, communityID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list subscriber ids", err)
 		return domain.CommunitySubscribersResponse{}, err
@@ -323,7 +323,7 @@ func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID string,
 		})
 	}
 	return domain.CommunitySubscribersResponse{
-		Profiles: items, Offset: offset, Limit: limit, HasMore: hasMore, CommunityUID: communityUID,
+		Profiles: items, Cursor: cursor, Limit: limit, HasMore: hasMore, NextCursor: nextCursor, CommunityUID: communityUID,
 	}, nil
 }
 

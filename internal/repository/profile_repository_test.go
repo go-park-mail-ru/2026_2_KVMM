@@ -202,10 +202,10 @@ func TestProfileRepositoryListsAndCompleteUpdate(t *testing.T) {
 	if err != nil || len(profiles) != 1 || profiles[0].Nickname != "alice" {
 		t.Fatalf("ListForSearch() = %+v, %v", profiles, err)
 	}
-	mock.ExpectQuery(queryPattern(listPopularProfilesQuery)).WithArgs(2, 0).WillReturnRows(profileRowsWithAvatar(1, "alice", "/api/media/alice.png"))
-	profiles, hasMore, err := repository.ListPopular(ctx, 0, 1)
-	if err != nil || hasMore || len(profiles) != 1 || profiles[0].Nickname != "alice" {
-		t.Fatalf("ListPopular() = %+v, %t, %v", profiles, hasMore, err)
+	mock.ExpectQuery(queryPattern(listPopularProfilesQuery)).WithArgs("", 2).WillReturnRows(profileRowsWithAvatar(1, "alice", "/api/media/alice.png"))
+	profiles, nextCursor, hasMore, err := repository.ListPopular(ctx, "", 1)
+	if err != nil || nextCursor != "" || hasMore || len(profiles) != 1 || profiles[0].Nickname != "alice" {
+		t.Fatalf("ListPopular() = %+v, %q, %t, %v", profiles, nextCursor, hasMore, err)
 	}
 	if _, err := repository.ListForSearch(ctx, -1, 1); err == nil {
 		t.Fatal("ListForSearch(invalid) error = nil")

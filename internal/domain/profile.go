@@ -48,10 +48,11 @@ type ShortProfile struct {
 
 // PopularProfilesResponse содержит страницу пользователей, отсортированных по социальной популярности.
 type PopularProfilesResponse struct {
-	Profiles []ShortProfile `json:"profiles"`
-	Offset   int            `json:"offset"`
-	Limit    int            `json:"limit"`
-	HasMore  bool           `json:"has_more"`
+	Profiles   []ShortProfile `json:"profiles"`
+	Cursor     string         `json:"cursor,omitempty"`
+	Limit      int            `json:"limit"`
+	HasMore    bool           `json:"has_more"`
+	NextCursor string         `json:"next_cursor,omitempty"`
 }
 
 // UpdateProfileRequest — поля, которые можно изменить в профиле

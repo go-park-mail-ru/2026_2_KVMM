@@ -115,7 +115,7 @@ func (mr *MockcommunityRepositoryMockRecorder) Delete(arg0, arg1, arg2 any) *gom
 }
 
 // List mocks base method.
-func (m *MockcommunityRepository) List(arg0 context.Context, arg1, arg2 int) (domain.CommunityPage, error) {
+func (m *MockcommunityRepository) List(arg0 context.Context, arg1 string, arg2 int) (domain.CommunityPage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "List", arg0, arg1, arg2)
 	ret0, _ := ret[0].(domain.CommunityPage)
@@ -130,7 +130,7 @@ func (mr *MockcommunityRepositoryMockRecorder) List(arg0, arg1, arg2 any) *gomoc
 }
 
 // ListAdmins mocks base method.
-func (m *MockcommunityRepository) ListAdmins(arg0 context.Context, arg1 string, arg2, arg3 int) (domain.CommunityAdminsPage, error) {
+func (m *MockcommunityRepository) ListAdmins(arg0 context.Context, arg1, arg2 string, arg3 int) (domain.CommunityAdminsPage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListAdmins", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(domain.CommunityAdminsPage)
@@ -145,7 +145,7 @@ func (mr *MockcommunityRepositoryMockRecorder) ListAdmins(arg0, arg1, arg2, arg3
 }
 
 // ListMembers mocks base method.
-func (m *MockcommunityRepository) ListMembers(arg0 context.Context, arg1 string, arg2 int64, arg3 string, arg4, arg5 int) (domain.CommunityMembersPage, error) {
+func (m *MockcommunityRepository) ListMembers(arg0 context.Context, arg1 string, arg2 int64, arg3, arg4 string, arg5 int) (domain.CommunityMembersPage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListMembers", arg0, arg1, arg2, arg3, arg4, arg5)
 	ret0, _ := ret[0].(domain.CommunityMembersPage)
@@ -160,13 +160,14 @@ func (mr *MockcommunityRepositoryMockRecorder) ListMembers(arg0, arg1, arg2, arg
 }
 
 // ListSubscriberIDs mocks base method.
-func (m *MockcommunityRepository) ListSubscriberIDs(arg0 context.Context, arg1 int64, arg2, arg3 int) ([]int64, bool, error) {
+func (m *MockcommunityRepository) ListSubscriberIDs(arg0 context.Context, arg1 int64, arg2 string, arg3 int) ([]int64, string, bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListSubscriberIDs", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].([]int64)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
 }
 
 // ListSubscriberIDs indicates an expected call of ListSubscriberIDs.
@@ -176,7 +177,7 @@ func (mr *MockcommunityRepositoryMockRecorder) ListSubscriberIDs(arg0, arg1, arg
 }
 
 // ListSubscriptions mocks base method.
-func (m *MockcommunityRepository) ListSubscriptions(arg0 context.Context, arg1 int64, arg2, arg3 int) (domain.CommunityPage, error) {
+func (m *MockcommunityRepository) ListSubscriptions(arg0 context.Context, arg1 int64, arg2 string, arg3 int) (domain.CommunityPage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListSubscriptions", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(domain.CommunityPage)
@@ -410,7 +411,7 @@ func (m *MockpopularCommunityRepository) EXPECT() *MockpopularCommunityRepositor
 }
 
 // ListPopular mocks base method.
-func (m *MockpopularCommunityRepository) ListPopular(arg0 context.Context, arg1, arg2 int) (domain.CommunityPage, error) {
+func (m *MockpopularCommunityRepository) ListPopular(arg0 context.Context, arg1 string, arg2 int) (domain.CommunityPage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListPopular", arg0, arg1, arg2)
 	ret0, _ := ret[0].(domain.CommunityPage)

@@ -3,7 +3,6 @@ package community
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"kvmm/internal/handler/helpers"
 	communityusecase "kvmm/internal/usecase/community"
@@ -40,20 +39,14 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 	}
 }
 
-func pagination(r *http.Request) (int, int, error) {
-	offset, limit := 0, 10
-	var err error
-	if raw := r.URL.Query().Get("offset"); raw != "" {
-		offset, err = strconv.Atoi(raw)
-		if err != nil || offset < 0 {
-			return 0, 0, errors.New("offset must be a non-negative integer")
-		}
+// communityPagination читает UUID-курсор списка сообществ и сохраняет прежний размер первой страницы.
+func communityPagination(r *http.Request) (string, int, error) {
+	cursor, limit, err := helpers.UUIDPagination(r, 50)
+	if err != nil {
+		return "", 0, err
 	}
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		limit, err = strconv.Atoi(raw)
-		if err != nil || limit < 1 || limit > 50 {
-			return 0, 0, errors.New("limit must be between 1 and 50")
-		}
+	if r.URL.Query().Get("limit") == "" {
+		limit = 10
 	}
-	return offset, limit, nil
+	return cursor, limit, nil
 }

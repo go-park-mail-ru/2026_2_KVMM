@@ -95,7 +95,7 @@ func (h *Handler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 // @Security SessionCookie
 // @Produce json
 // @Param uid path string true "UUID сообщества"
-// @Param offset query int false "Смещение" default(0)
+// @Param cursor query string false "UUID последнего администратора предыдущей страницы"
 // @Param limit query int false "Размер страницы" default(10) maximum(50)
 // @Success 200 {object} domain.CommunityAdminsPage
 // @Failure 401 {object} domain.ErrorResponse
@@ -107,12 +107,12 @@ func (h *Handler) ListAdmins(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.ListAdmins(r.Context(), helpers.SessionCookie(r), uid, offset, limit)
+	page, err := h.useCase.ListAdmins(r.Context(), helpers.SessionCookie(r), uid, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -126,7 +126,7 @@ func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
@@ -136,7 +136,7 @@ func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "q must have at most 128 characters")
 		return
 	}
-	page, err := h.useCase.ListMembers(r.Context(), helpers.SessionCookie(r), uid, query, offset, limit)
+	page, err := h.useCase.ListMembers(r.Context(), helpers.SessionCookie(r), uid, query, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return

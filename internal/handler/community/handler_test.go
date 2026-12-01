@@ -26,7 +26,7 @@ type communityRepositoryWithPopular struct {
 	popular domain.CommunityPage
 }
 
-func (r *communityRepositoryWithPopular) ListPopular(context.Context, int, int) (domain.CommunityPage, error) {
+func (r *communityRepositoryWithPopular) ListPopular(context.Context, string, int) (domain.CommunityPage, error) {
 	return r.popular, nil
 }
 
@@ -66,9 +66,9 @@ func TestCommunityHandlersSuccessfulRequests(t *testing.T) {
 		t.Fatalf("Create() = %d %s", w.Code, w.Body.String())
 	}
 
-	communities.EXPECT().List(gomock.Any(), 5, 2).Return(domain.CommunityPage{Communities: []domain.Community{{Name: "Go"}}}, nil)
+	communities.EXPECT().List(gomock.Any(), "550e8400-e29b-41d4-a716-446655440000", 2).Return(domain.CommunityPage{Communities: []domain.Community{{Name: "Go"}}}, nil)
 	w = httptest.NewRecorder()
-	h.List(w, communityHandlerRequest(http.MethodGet, "/api/communities?offset=5&limit=2", ""))
+	h.List(w, communityHandlerRequest(http.MethodGet, "/api/communities?cursor=550e8400-e29b-41d4-a716-446655440000&limit=2", ""))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"communities"`) {
 		t.Fatalf("List() = %d %s", w.Code, w.Body.String())
 	}
@@ -185,7 +185,7 @@ func TestCommunityHandlersMembershipAndTopics(t *testing.T) {
 
 	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil)
 	communities.EXPECT().MembershipRole(gomock.Any(), communityUID, int64(7)).Return("owner", nil)
-	communities.EXPECT().ListAdmins(gomock.Any(), communityUID, 0, 10).Return(domain.CommunityAdminsPage{}, nil)
+	communities.EXPECT().ListAdmins(gomock.Any(), communityUID, "", 10).Return(domain.CommunityAdminsPage{}, nil)
 	w = httptest.NewRecorder()
 	request = mux.SetURLVars(communityHandlerRequest(http.MethodGet, "/", ""), map[string]string{"uid": communityUID})
 	h.ListAdmins(w, request)
@@ -195,7 +195,7 @@ func TestCommunityHandlersMembershipAndTopics(t *testing.T) {
 
 	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil)
 	communities.EXPECT().MembershipRole(gomock.Any(), communityUID, int64(7)).Return("admin", nil)
-	communities.EXPECT().ListMembers(gomock.Any(), communityUID, int64(7), "go", 0, 10).Return(domain.CommunityMembersPage{}, nil)
+	communities.EXPECT().ListMembers(gomock.Any(), communityUID, int64(7), "go", "", 10).Return(domain.CommunityMembersPage{}, nil)
 	w = httptest.NewRecorder()
 	request = mux.SetURLVars(communityHandlerRequest(http.MethodGet, "/?q=go", ""), map[string]string{"uid": communityUID})
 	h.ListMembers(w, request)
@@ -236,13 +236,13 @@ func TestCommunityHandlersRemainingPublicAndOwnerOperations(t *testing.T) {
 	h := NewHandler(useCase)
 
 	w := httptest.NewRecorder()
-	h.Popular(w, communityHandlerRequest(http.MethodGet, "/?offset=2&limit=3", ""))
+	h.Popular(w, communityHandlerRequest(http.MethodGet, "/?limit=3", ""))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Popular") {
 		t.Fatalf("Popular() = %d %s", w.Code, w.Body.String())
 	}
 
 	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil)
-	communities.EXPECT().ListSubscriptions(gomock.Any(), int64(7), 0, 10).Return(domain.CommunityPage{}, nil)
+	communities.EXPECT().ListSubscriptions(gomock.Any(), int64(7), "", 10).Return(domain.CommunityPage{}, nil)
 	w = httptest.NewRecorder()
 	h.Subscriptions(w, communityHandlerRequest(http.MethodGet, "/", ""))
 	if w.Code != http.StatusOK {
@@ -250,7 +250,7 @@ func TestCommunityHandlersRemainingPublicAndOwnerOperations(t *testing.T) {
 	}
 
 	profiles.EXPECT().GetProfileIDByUID(gomock.Any(), communityUID).Return(int64(9), nil)
-	communities.EXPECT().ListSubscriptions(gomock.Any(), int64(9), 0, 10).Return(domain.CommunityPage{}, nil)
+	communities.EXPECT().ListSubscriptions(gomock.Any(), int64(9), "", 10).Return(domain.CommunityPage{}, nil)
 	w = httptest.NewRecorder()
 	request := mux.SetURLVars(communityHandlerRequest(http.MethodGet, "/", ""), map[string]string{"profile_uid": communityUID})
 	h.ProfileSubscriptions(w, request)
@@ -259,7 +259,7 @@ func TestCommunityHandlersRemainingPublicAndOwnerOperations(t *testing.T) {
 	}
 
 	communities.EXPECT().CommunityIDByUID(gomock.Any(), communityUID).Return(int64(11), nil)
-	communities.EXPECT().ListSubscriberIDs(gomock.Any(), int64(11), 0, 10).Return([]int64{9}, false, nil)
+	communities.EXPECT().ListSubscriberIDs(gomock.Any(), int64(11), "", 10).Return([]int64{9}, "", false, nil)
 	profiles.EXPECT().GetProfilesByIDs(gomock.Any(), []int64{9}).Return([]domain.Profile{{ID: 9, UID: communityUID, Nickname: "alice"}}, nil)
 	w = httptest.NewRecorder()
 	request = mux.SetURLVars(communityHandlerRequest(http.MethodGet, "/", ""), map[string]string{"uid": communityUID})

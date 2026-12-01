@@ -81,12 +81,12 @@ func TestCommunityUseCaseReadRolesAndMembership(t *testing.T) {
 
 	sessions.EXPECT().Read("member").Return(int64(9), "csrf", nil).Times(2)
 	communities.EXPECT().MembershipRole(ctx, "community", int64(9)).Return("member", nil)
-	communities.EXPECT().ListMembers(ctx, "community", int64(9), "nick", 0, 10).Return(domain.CommunityMembersPage{}, nil)
-	if _, err := useCase.ListMembers(ctx, "member", "community", "nick", 0, 10); err != nil {
+	communities.EXPECT().ListMembers(ctx, "community", int64(9), "nick", "", 10).Return(domain.CommunityMembersPage{}, nil)
+	if _, err := useCase.ListMembers(ctx, "member", "community", "nick", "", 10); err != nil {
 		t.Fatalf("ListMembers() error = %v", err)
 	}
 	communities.EXPECT().MembershipRole(ctx, "community", int64(9)).Return("", nil)
-	if _, err := useCase.ListMembers(ctx, "member", "community", "", 0, 10); !errors.Is(err, ErrCommunityForbidden) {
+	if _, err := useCase.ListMembers(ctx, "member", "community", "", "", 10); !errors.Is(err, ErrCommunityForbidden) {
 		t.Fatalf("ListMembers(non-member) error = %v", err)
 	}
 }
@@ -95,10 +95,10 @@ func TestCommunityUseCaseSubscribersTopicsAndActions(t *testing.T) {
 	ctx := context.Background()
 	useCase, communities, profiles, topics, sessions := newUseCase(t)
 	communities.EXPECT().CommunityIDByUID(ctx, "community").Return(int64(3), nil)
-	communities.EXPECT().ListSubscriberIDs(ctx, int64(3), 0, 10).Return([]int64{2, 1}, true, nil)
+	communities.EXPECT().ListSubscriberIDs(ctx, int64(3), "", 10).Return([]int64{2, 1}, "one", true, nil)
 	avatar := "/avatar.png"
 	profiles.EXPECT().GetProfilesByIDs(ctx, []int64{2, 1}).Return([]domain.Profile{{ID: 1, UID: "one", Nickname: "one"}, {ID: 2, UID: "two", Nickname: "two", AvatarURLs: []string{avatar}}}, nil)
-	subscribers, err := useCase.Subscribers(ctx, "community", 0, 10)
+	subscribers, err := useCase.Subscribers(ctx, "community", "", 10)
 	if err != nil || len(subscribers.Profiles) != 2 || subscribers.Profiles[0].UID != "two" || subscribers.Profiles[0].AvatarURL == nil {
 		t.Fatalf("Subscribers() = %+v, %v", subscribers, err)
 	}
@@ -132,24 +132,24 @@ func TestCommunityUseCaseSubscriptionsAdminsAndAvatar(t *testing.T) {
 	communityUID := "550e8400-e29b-41d4-a716-446655440000"
 	profileUID := "660e8400-e29b-41d4-a716-446655440000"
 
-	communities.EXPECT().List(ctx, 0, 10).Return(domain.CommunityPage{Communities: []domain.Community{{UID: communityUID}}}, nil)
-	if page, err := useCase.List(ctx, 0, 10); err != nil || len(page.Communities) != 1 {
+	communities.EXPECT().List(ctx, "", 10).Return(domain.CommunityPage{Communities: []domain.Community{{UID: communityUID}}}, nil)
+	if page, err := useCase.List(ctx, "", 10); err != nil || len(page.Communities) != 1 {
 		t.Fatalf("List() = %+v, %v", page, err)
 	}
 	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil).Times(2)
-	communities.EXPECT().ListSubscriptions(ctx, int64(7), 0, 10).Return(domain.CommunityPage{}, nil)
+	communities.EXPECT().ListSubscriptions(ctx, int64(7), "", 10).Return(domain.CommunityPage{}, nil)
 	communities.EXPECT().MembershipRole(ctx, communityUID, int64(7)).Return("owner", nil)
-	communities.EXPECT().ListAdmins(ctx, communityUID, 0, 10).Return(domain.CommunityAdminsPage{Admins: []domain.CommunityMember{{Nickname: "admin"}}}, nil)
-	if _, err := useCase.Subscriptions(ctx, "session", 0, 10); err != nil {
+	communities.EXPECT().ListAdmins(ctx, communityUID, "", 10).Return(domain.CommunityAdminsPage{Admins: []domain.CommunityMember{{Nickname: "admin"}}}, nil)
+	if _, err := useCase.Subscriptions(ctx, "session", "", 10); err != nil {
 		t.Fatalf("Subscriptions() error = %v", err)
 	}
-	if page, err := useCase.ListAdmins(ctx, "session", communityUID, 0, 10); err != nil || len(page.Admins) != 1 {
+	if page, err := useCase.ListAdmins(ctx, "session", communityUID, "", 10); err != nil || len(page.Admins) != 1 {
 		t.Fatalf("ListAdmins() = %+v, %v", page, err)
 	}
 
 	profiles.EXPECT().GetProfileIDByUID(ctx, profileUID).Return(int64(8), nil)
-	communities.EXPECT().ListSubscriptions(ctx, int64(8), 0, 10).Return(domain.CommunityPage{}, nil)
-	if _, err := useCase.ProfileSubscriptions(ctx, profileUID, 0, 10); err != nil {
+	communities.EXPECT().ListSubscriptions(ctx, int64(8), "", 10).Return(domain.CommunityPage{}, nil)
+	if _, err := useCase.ProfileSubscriptions(ctx, profileUID, "", 10); err != nil {
 		t.Fatalf("ProfileSubscriptions() error = %v", err)
 	}
 

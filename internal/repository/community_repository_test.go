@@ -52,20 +52,20 @@ func TestCommunityRepositoryCoreOperations(t *testing.T) {
 		t.Fatalf("MembershipRole() = %q, %v", role, err)
 	}
 
-	mock.ExpectQuery(queryPattern(listCommunitiesQuery)).WithArgs(0, 2).WillReturnRows(communityRows(communityRow(1, "One"), communityRow(2, "Two")))
-	page, err := repository.List(ctx, 0, 1)
+	mock.ExpectQuery(queryPattern(listCommunitiesQuery)).WithArgs("", 2).WillReturnRows(communityRows(communityRow(1, "One"), communityRow(2, "Two")))
+	page, err := repository.List(ctx, "", 1)
 	if err != nil || !page.HasMore || len(page.Communities) != 1 {
 		t.Fatalf("List() = %+v, %v", page, err)
 	}
-	mock.ExpectQuery(queryPattern(listPopularCommunitiesQuery)).WithArgs(0, 2).WillReturnRows(communityRows(communityRow(1, "One"), communityRow(2, "Two")))
-	page, err = repository.ListPopular(ctx, 0, 1)
+	mock.ExpectQuery(queryPattern(listPopularCommunitiesQuery)).WithArgs("", 2).WillReturnRows(communityRows(communityRow(1, "One"), communityRow(2, "Two")))
+	page, err = repository.ListPopular(ctx, "", 1)
 	if err != nil || !page.HasMore {
 		t.Fatalf("ListPopular() = %+v, %v", page, err)
 	}
-	mock.ExpectQuery(queryPattern(listCommunitySubscriberIDsQuery)).WithArgs(int64(3), 0, 2).WillReturnRows(pgxmock.NewRows([]string{"profile_id"}).AddRow(int64(7)).AddRow(int64(8)))
-	ids, more, err := repository.ListSubscriberIDs(ctx, 3, 0, 1)
-	if err != nil || !more || len(ids) != 1 || ids[0] != 7 {
-		t.Fatalf("ListSubscriberIDs() = %v, %t, %v", ids, more, err)
+	mock.ExpectQuery(queryPattern(listCommunitySubscriberIDsQuery)).WithArgs(int64(3), "", 2).WillReturnRows(pgxmock.NewRows([]string{"profile_id", "uid"}).AddRow(int64(7), "660e8400-e29b-41d4-a716-446655440000").AddRow(int64(8), "770e8400-e29b-41d4-a716-446655440000"))
+	ids, nextCursor, more, err := repository.ListSubscriberIDs(ctx, 3, "", 1)
+	if err != nil || !more || nextCursor != "660e8400-e29b-41d4-a716-446655440000" || len(ids) != 1 || ids[0] != 7 {
+		t.Fatalf("ListSubscriberIDs() = %v, %q, %t, %v", ids, nextCursor, more, err)
 	}
 }
 
@@ -121,8 +121,8 @@ func TestCommunityRepositoryPagesAndPermissions(t *testing.T) {
 	if communities, err := repository.ListForSearch(ctx, 0, 2); err != nil || len(communities) != 1 {
 		t.Fatalf("ListForSearch() = %v, %v", communities, err)
 	}
-	mock.ExpectQuery(queryPattern(listCommunitySubscriptionsQuery)).WithArgs(int64(7), 3, 2).WillReturnRows(communityRows(communityRow(3, "Go"), communityRow(4, "Rust")))
-	page, err := repository.ListSubscriptions(ctx, 7, 3, 1)
+	mock.ExpectQuery(queryPattern(listCommunitySubscriptionsQuery)).WithArgs(int64(7), "", 2).WillReturnRows(communityRows(communityRow(3, "Go"), communityRow(4, "Rust")))
+	page, err := repository.ListSubscriptions(ctx, 7, "", 1)
 	if err != nil || !page.HasMore || len(page.Communities) != 1 {
 		t.Fatalf("ListSubscriptions() = %+v, %v", page, err)
 	}
@@ -134,21 +134,21 @@ func TestCommunityRepositoryPagesAndPermissions(t *testing.T) {
 		t.Fatalf("Update() = %+v, %v", community, err)
 	}
 
-	mock.ExpectQuery(queryPattern(listCommunityMembersQuery)).WithArgs(uid, int64(7), "go", 2, 0).WillReturnRows(
+	mock.ExpectQuery(queryPattern(listCommunityMembersQuery)).WithArgs(uid, int64(7), "go", "", 2).WillReturnRows(
 		pgxmock.NewRows([]string{"uid", "nickname", "profile_name", "surname", "patronymic", "role"}).
 			AddRow("660e8400-e29b-41d4-a716-446655440000", "gopher", stringPointer("Go"), stringPointer("Dev"), nil, "member").
 			AddRow("770e8400-e29b-41d4-a716-446655440000", "gopher2", stringPointer("Go"), stringPointer("Dev"), nil, "admin"),
 	)
-	members, err := repository.ListMembers(ctx, uid, 7, "go", 0, 1)
+	members, err := repository.ListMembers(ctx, uid, 7, "go", "", 1)
 	if err != nil || !members.HasMore || len(members.Members) != 1 || members.Members[0].Role != "member" {
 		t.Fatalf("ListMembers() = %+v, %v", members, err)
 	}
-	mock.ExpectQuery(queryPattern(listCommunityAdminsQuery)).WithArgs(uid, 2, 0).WillReturnRows(
+	mock.ExpectQuery(queryPattern(listCommunityAdminsQuery)).WithArgs(uid, "", 2).WillReturnRows(
 		pgxmock.NewRows([]string{"uid", "nickname", "profile_name", "surname", "patronymic", "role"}).
 			AddRow("770e8400-e29b-41d4-a716-446655440000", "gopher2", stringPointer("Go"), stringPointer("Dev"), nil, "admin").
 			AddRow("880e8400-e29b-41d4-a716-446655440000", "gopher3", stringPointer("Go"), stringPointer("Dev"), nil, "admin"),
 	)
-	admins, err := repository.ListAdmins(ctx, uid, 0, 1)
+	admins, err := repository.ListAdmins(ctx, uid, "", 1)
 	if err != nil || !admins.HasMore || len(admins.Admins) != 1 {
 		t.Fatalf("ListAdmins() = %+v, %v", admins, err)
 	}

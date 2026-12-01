@@ -259,15 +259,16 @@ func TestProfilePopularHandler(t *testing.T) {
 		sessionusecase.New(sessionmock.NewMockSessionReader(ctrl)),
 	))
 
-	popular.EXPECT().ListPopular(gomock.Any(), 2, 3).Return([]domain.Profile{{ID: 1, UID: "profile", Nickname: "alice"}}, true, nil)
+	const cursor = "550e8400-e29b-41d4-a716-446655440000"
+	popular.EXPECT().ListPopular(gomock.Any(), cursor, 3).Return([]domain.Profile{{ID: 1, UID: "profile", Nickname: "alice"}}, "", true, nil)
 	w := httptest.NewRecorder()
-	h.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular?offset=2&limit=3", nil))
+	h.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular?cursor="+cursor+"&limit=3", nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"has_more":true`) {
 		t.Fatalf("Popular() = %d %s", w.Code, w.Body.String())
 	}
 
 	w = httptest.NewRecorder()
-	h.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular?offset=-1", nil))
+	h.Popular(w, httptest.NewRequest(http.MethodGet, "/api/profiles/popular?cursor=not-a-uuid", nil))
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("Popular(invalid pagination) = %d", w.Code)
 	}

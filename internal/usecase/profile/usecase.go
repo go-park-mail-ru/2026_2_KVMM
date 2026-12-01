@@ -47,7 +47,7 @@ type avatarRepository interface {
 }
 
 type popularProfilesRepository interface {
-	ListPopular(context.Context, int, int) ([]domain.Profile, bool, error)
+	ListPopular(context.Context, string, int) ([]domain.Profile, string, bool, error)
 }
 
 type interestRepository interface {
@@ -192,12 +192,12 @@ func (u *UseCase) DeleteInterest(ctx context.Context, sessionToken, csrfToken, i
 }
 
 // Popular возвращает страницу наиболее популярных пользователей.
-func (u *UseCase) Popular(ctx context.Context, offset, limit int) (domain.PopularProfilesResponse, error) {
+func (u *UseCase) Popular(ctx context.Context, cursor string, limit int) (domain.PopularProfilesResponse, error) {
 	repository, ok := u.profiles.(popularProfilesRepository)
 	if !ok {
 		return domain.PopularProfilesResponse{}, ErrPopularUnavailable
 	}
-	profiles, hasMore, err := repository.ListPopular(ctx, offset, limit)
+	profiles, nextCursor, hasMore, err := repository.ListPopular(ctx, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "profile", "list popular", err)
 		return domain.PopularProfilesResponse{}, err
@@ -214,7 +214,7 @@ func (u *UseCase) Popular(ctx context.Context, offset, limit int) (domain.Popula
 			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
 		})
 	}
-	return domain.PopularProfilesResponse{Profiles: items, Offset: offset, Limit: limit, HasMore: hasMore}, nil
+	return domain.PopularProfilesResponse{Profiles: items, Cursor: cursor, Limit: limit, HasMore: hasMore, NextCursor: nextCursor}, nil
 }
 
 // attachAvatars добавляет к публичному профилю его активные аватарки

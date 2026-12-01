@@ -122,9 +122,9 @@ func TestProfileUseCaseReadInterestsAndPopular(t *testing.T) {
 		t.Fatalf("DeleteInterest() error = %v", err)
 	}
 
-	popular.EXPECT().ListPopular(ctx, 3, 5).Return([]domain.Profile{{ID: 1, UID: uid, Nickname: "alice", AvatarURLs: []string{avatarURL}}}, true, nil)
-	response, err := useCase.Popular(ctx, 3, 5)
-	if err != nil || !response.HasMore || len(response.Profiles) != 1 || response.Profiles[0].AvatarURL == nil {
+	popular.EXPECT().ListPopular(ctx, uid, 5).Return([]domain.Profile{{ID: 1, UID: uid, Nickname: "alice", AvatarURLs: []string{avatarURL}}}, "next-profile", true, nil)
+	response, err := useCase.Popular(ctx, uid, 5)
+	if err != nil || !response.HasMore || response.Cursor != uid || response.NextCursor != "next-profile" || len(response.Profiles) != 1 || response.Profiles[0].AvatarURL == nil {
 		t.Fatalf("Popular() = %+v, %v", response, err)
 	}
 }

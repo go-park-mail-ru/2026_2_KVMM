@@ -12,17 +12,17 @@ import (
 // @Summary Получить список сообществ
 // @Tags communities
 // @Produce json
-// @Param offset query int false "Смещение" default(0)
+// @Param cursor query string false "UUID последнего элемента предыдущей страницы"
 // @Param limit query int false "Размер страницы" default(10) maximum(50)
 // @Success 200 {object} domain.CommunityPage
 // @Router /api/communities [get]
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.List(r.Context(), offset, limit)
+	page, err := h.useCase.List(r.Context(), cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -34,19 +34,19 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 // @Summary Получить популярные сообщества
 // @Tags communities
 // @Produce json
-// @Param offset query int false "Смещение" default(0)
+// @Param cursor query string false "UUID последнего элемента предыдущей страницы"
 // @Param limit query int false "Размер страницы" default(10) maximum(50)
 // @Success 200 {object} domain.CommunityPage
 // @Failure 400 {object} domain.ErrorResponse
 // @Failure 500 {object} domain.ErrorResponse
 // @Router /api/communities/popular [get]
 func (h *Handler) Popular(w http.ResponseWriter, r *http.Request) {
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.Popular(r.Context(), offset, limit)
+	page, err := h.useCase.Popular(r.Context(), cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -59,18 +59,18 @@ func (h *Handler) Popular(w http.ResponseWriter, r *http.Request) {
 // @Tags communities
 // @Security SessionCookie
 // @Produce json
-// @Param offset query int false "offset" default(0)
+// @Param cursor query string false "UUID последнего элемента предыдущей страницы"
 // @Param limit query int false "limit" default(10) maximum(50)
 // @Success 200 {object} domain.CommunityPage
 // @Failure 401 {object} domain.ErrorResponse
 // @Router /api/communities/subscriptions [get]
 func (h *Handler) Subscriptions(w http.ResponseWriter, r *http.Request) {
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.Subscriptions(r.Context(), helpers.SessionCookie(r), offset, limit)
+	page, err := h.useCase.Subscriptions(r.Context(), helpers.SessionCookie(r), cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -83,7 +83,7 @@ func (h *Handler) Subscriptions(w http.ResponseWriter, r *http.Request) {
 // @Tags communities
 // @Produce json
 // @Param profile_uid path string true "UUID профиля"
-// @Param offset query int false "Смещение" default(0)
+// @Param cursor query string false "UUID последнего элемента предыдущей страницы"
 // @Param limit query int false "Размер страницы" default(10) maximum(50)
 // @Success 200 {object} domain.CommunityPage
 // @Failure 400 {object} domain.ErrorResponse
@@ -95,12 +95,12 @@ func (h *Handler) ProfileSubscriptions(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "profile_uid must be a valid UUID")
 		return
 	}
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.ProfileSubscriptions(r.Context(), profileUID, offset, limit)
+	page, err := h.useCase.ProfileSubscriptions(r.Context(), profileUID, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -113,7 +113,7 @@ func (h *Handler) ProfileSubscriptions(w http.ResponseWriter, r *http.Request) {
 // @Tags communities
 // @Produce json
 // @Param uid path string true "UUID сообщества"
-// @Param offset query int false "Смещение" default(0)
+// @Param cursor query string false "UUID последнего элемента предыдущей страницы"
 // @Param limit query int false "Размер страницы" default(10) maximum(50)
 // @Success 200 {object} domain.CommunitySubscribersResponse
 // @Failure 400 {object} domain.ErrorResponse
@@ -125,12 +125,12 @@ func (h *Handler) Subscribers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	offset, limit, err := pagination(r)
+	cursor, limit, err := communityPagination(r)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	response, err := h.useCase.Subscribers(r.Context(), uid, offset, limit)
+	response, err := h.useCase.Subscribers(r.Context(), uid, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return

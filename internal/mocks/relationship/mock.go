@@ -147,7 +147,7 @@ func (mr *MockrelationshipRepositoryMockRecorder) List(arg0, arg1, arg2 any) *go
 }
 
 // Requests mocks base method.
-func (m *MockrelationshipRepository) Requests(arg0 context.Context, arg1 int64, arg2 string, arg3 int64, arg4 int) (domain.RelationshipsResponse, error) {
+func (m *MockrelationshipRepository) Requests(arg0 context.Context, arg1 int64, arg2, arg3 string, arg4 int) (domain.RelationshipsResponse, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Requests", arg0, arg1, arg2, arg3, arg4)
 	ret0, _ := ret[0].(domain.RelationshipsResponse)
@@ -162,7 +162,7 @@ func (mr *MockrelationshipRepositoryMockRecorder) Requests(arg0, arg1, arg2, arg
 }
 
 // Suggestions mocks base method.
-func (m *MockrelationshipRepository) Suggestions(arg0 context.Context, arg1, arg2 int64, arg3 int) (domain.RelationshipSuggestionsResponse, error) {
+func (m *MockrelationshipRepository) Suggestions(arg0 context.Context, arg1 int64, arg2 string, arg3 int) (domain.RelationshipSuggestionsResponse, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Suggestions", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(domain.RelationshipSuggestionsResponse)

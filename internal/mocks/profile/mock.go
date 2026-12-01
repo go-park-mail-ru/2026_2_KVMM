@@ -209,13 +209,14 @@ func (m *MockpopularProfilesRepository) EXPECT() *MockpopularProfilesRepositoryM
 }
 
 // ListPopular mocks base method.
-func (m *MockpopularProfilesRepository) ListPopular(arg0 context.Context, arg1, arg2 int) ([]domain.Profile, bool, error) {
+func (m *MockpopularProfilesRepository) ListPopular(arg0 context.Context, arg1 string, arg2 int) ([]domain.Profile, string, bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListPopular", arg0, arg1, arg2)
 	ret0, _ := ret[0].([]domain.Profile)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
 }
 
 // ListPopular indicates an expected call of ListPopular.

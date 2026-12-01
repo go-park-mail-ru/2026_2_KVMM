@@ -232,8 +232,17 @@ const docTemplate = `{
                         "type": "array",
                         "uniqueItems": false
                     },
+                    "cursor": {
+                        "type": "string"
+                    },
                     "has_more": {
                         "type": "boolean"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "next_cursor": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -326,14 +335,17 @@ const docTemplate = `{
                         "type": "array",
                         "uniqueItems": false
                     },
+                    "cursor": {
+                        "type": "string"
+                    },
                     "has_more": {
                         "type": "boolean"
                     },
                     "limit": {
                         "type": "integer"
                     },
-                    "offset": {
-                        "type": "integer"
+                    "next_cursor": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -418,14 +430,17 @@ const docTemplate = `{
                     "community_uid": {
                         "type": "string"
                     },
+                    "cursor": {
+                        "type": "string"
+                    },
                     "has_more": {
                         "type": "boolean"
                     },
                     "limit": {
                         "type": "integer"
                     },
-                    "offset": {
-                        "type": "integer"
+                    "next_cursor": {
+                        "type": "string"
                     },
                     "profiles": {
                         "items": {
@@ -1004,14 +1019,17 @@ const docTemplate = `{
             },
             "domain.PopularProfilesResponse": {
                 "properties": {
+                    "cursor": {
+                        "type": "string"
+                    },
                     "has_more": {
                         "type": "boolean"
                     },
                     "limit": {
                         "type": "integer"
                     },
-                    "offset": {
-                        "type": "integer"
+                    "next_cursor": {
+                        "type": "string"
                     },
                     "profiles": {
                         "items": {
@@ -1357,8 +1375,8 @@ const docTemplate = `{
             "domain.RelationshipSuggestionsResponse": {
                 "properties": {
                     "cursor": {
-                        "example": 0,
-                        "type": "integer"
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
                     },
                     "has_more": {
                         "example": true,
@@ -1369,8 +1387,8 @@ const docTemplate = `{
                         "type": "integer"
                     },
                     "next_cursor": {
-                        "example": 10,
-                        "type": "integer"
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
                     },
                     "profiles": {
                         "items": {
@@ -1404,8 +1422,8 @@ const docTemplate = `{
             "domain.RelationshipsResponse": {
                 "properties": {
                     "cursor": {
-                        "example": 0,
-                        "type": "integer"
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
                     },
                     "has_more": {
                         "example": true,
@@ -1416,8 +1434,8 @@ const docTemplate = `{
                         "type": "integer"
                     },
                     "next_cursor": {
-                        "example": 10,
-                        "type": "integer"
+                        "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
                     },
                     "relationships": {
                         "items": {
@@ -2886,12 +2904,11 @@ const docTemplate = `{
             "get": {
                 "parameters": [
                     {
-                        "description": "Смещение",
+                        "description": "UUID последнего элемента предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -3014,12 +3031,11 @@ const docTemplate = `{
             "get": {
                 "parameters": [
                     {
-                        "description": "Смещение",
+                        "description": "UUID последнего элемента предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -3148,12 +3164,11 @@ const docTemplate = `{
             "get": {
                 "parameters": [
                     {
-                        "description": "offset",
+                        "description": "UUID последнего элемента предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -3213,12 +3228,11 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "description": "Смещение",
+                        "description": "UUID последнего элемента предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -3575,12 +3589,11 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "description": "Смещение",
+                        "description": "UUID последнего администратора предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -3960,12 +3973,11 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "description": "Смещение",
+                        "description": "UUID последнего элемента предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -6996,12 +7008,11 @@ const docTemplate = `{
                 "description": "Связи типа friendship со статусом accepted или request учитываются у обоих участников.",
                 "parameters": [
                     {
-                        "description": "Смещение",
+                        "description": "UUID последнего профиля предыдущей страницы",
                         "in": "query",
-                        "name": "offset",
+                        "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -7546,12 +7557,11 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "description": "Указатель на начальный элемент для записей",
+                        "description": "UUID последнего профиля предыдущей страницы",
                         "in": "query",
                         "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -7645,12 +7655,11 @@ const docTemplate = `{
                         }
                     },
                     {
-                        "description": "Указатель на начальный элемент для записей",
+                        "description": "UUID последнего профиля предыдущей страницы",
                         "in": "query",
                         "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -7722,12 +7731,11 @@ const docTemplate = `{
                 "description": "Возвращает список профилей, которым текущий пользователь может имень связь.",
                 "parameters": [
                     {
-                        "description": "Указатель на начальный элемент для записей",
+                        "description": "UUID последнего профиля предыдущей страницы",
                         "in": "query",
                         "name": "cursor",
                         "schema": {
-                            "default": 0,
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {

@@ -23,9 +23,9 @@ type relationshipRepository interface {
 	AcceptByUUID(context.Context, int64, string, string) (domain.ProfileRelationship, error)
 	CancelByUUID(context.Context, int64, string, string) (domain.ProfileRelationship, error)
 	List(context.Context, int64, domain.ListRelationshipsRequest) (domain.RelationshipsResponse, error)
-	Requests(context.Context, int64, string, int64, int) (domain.RelationshipsResponse, error)
+	Requests(context.Context, int64, string, string, int) (domain.RelationshipsResponse, error)
 	Types(context.Context, int64) (domain.RelationshipTypes, error)
-	Suggestions(context.Context, int64, int64, int) (domain.RelationshipSuggestionsResponse, error)
+	Suggestions(context.Context, int64, string, int) (domain.RelationshipSuggestionsResponse, error)
 	Accept(context.Context, int64, domain.AcceptRelationshipRequest) (domain.ProfileRelationship, error)
 	Cancel(context.Context, int64, domain.CancleRelationshipRequest) (domain.ProfileRelationship, error)
 }
@@ -121,7 +121,7 @@ func (u *UseCase) Requests(
 	ctx context.Context,
 	sessionToken string,
 	typeName string,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipsResponse, error) {
 	userID, _, err := u.sessions.Read(sessionToken)
@@ -144,7 +144,7 @@ func (u *UseCase) Requests(
 func (u *UseCase) Suggestions(
 	ctx context.Context,
 	sessionToken string,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipSuggestionsResponse, error) {
 	userID, _, err := u.sessions.Read(sessionToken)

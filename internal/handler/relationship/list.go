@@ -18,7 +18,7 @@ import (
 // @Param X-CSRF-Token header string false "CSRF-токен, если требуется политикой приложения"
 // @Param relationships_status query string false "Статус связи" Enums(request,accepted,canceled)
 // @Param relationships_type query string false "Вид связи" Enums(friendship,family) example(friendship)
-// @Param cursor query int false "Указатель на начальный элемент для записей" default(0)
+// @Param cursor query string false "UUID последнего профиля предыдущей страницы"
 // @Param limit query int false "Размер страницы (максимум 10)" default(10) maximum(10)
 // @Success 200 {object} domain.RelationshipsResponse
 // @Failure 400 {object} domain.ErrorResponse
@@ -26,7 +26,7 @@ import (
 // @Failure 500 {object} domain.ErrorResponse
 // @Router /api/relationships/list [get]
 func (h *FriendsHandler) List(w http.ResponseWriter, r *http.Request) {
-	cursor, limit, err := helpers.Pagination(r, 10)
+	cursor, limit, err := helpers.UUIDPagination(r, 10)
 	if err != nil {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return
@@ -34,7 +34,7 @@ func (h *FriendsHandler) List(w http.ResponseWriter, r *http.Request) {
 	response, err := h.useCase.List(r.Context(), helpers.SessionCookie(r), domain.ListRelationshipsRequest{
 		RelationshipsStatus: domain.RelationshipStatus(r.URL.Query().Get("relationships_status")),
 		RelationshipsType:   r.URL.Query().Get("relationships_type"),
-		Cursor:              int64(cursor),
+		Cursor:              cursor,
 		Limit:               limit,
 	})
 	if err != nil {
