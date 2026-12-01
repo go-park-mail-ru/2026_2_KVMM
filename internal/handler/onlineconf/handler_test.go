@@ -130,6 +130,11 @@ func TestOnlineConfHandlerErrorsAndRouter(t *testing.T) {
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("Access() = %d", w.Code)
 	}
+	w = httptest.NewRecorder()
+	NewRouter(h).ServeHTTP(w, onlineConfRequest(http.MethodGet, "/metrics", ""))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "kvmm_http_requests_total") {
+		t.Fatalf("Metrics() = %d %s", w.Code, w.Body.String())
+	}
 
 	for _, test := range []struct {
 		err    error

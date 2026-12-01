@@ -1,4 +1,4 @@
-.PHONY: restart restart-local restart-server build-server-images load-server-images swagger test mocks migrate-up migrate-down
+.PHONY: restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
 
 LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
 SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
@@ -35,6 +35,16 @@ load-server-images:
 # Generate Swagger API documentation
 swagger:
 	swag init -g doc.go -d internal/handler,internal/domain -o internal/docs --parseInternal --parseDependency --v3.1
+
+# Generate Go protobuf messages and gRPC clients/servers from API contracts.
+proto:
+	protoc -I . \
+		--go_out=. --go_opt=module=kvmm \
+		--go-grpc_out=. --go-grpc_opt=module=kvmm \
+		api/proto/auth/v1/session.proto \
+		api/proto/user/v1/user.proto \
+		api/proto/community/v1/community.proto \
+		api/proto/onlineconf/v1/onlineconf.proto
 
 # Run tests and generate coverage report
 test:
