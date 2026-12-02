@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	authv1 "kvmm/api/gen/auth/v1"
+	"kvmm/internal/logging"
 	"kvmm/internal/repository"
 )
 
@@ -18,7 +19,10 @@ type Client struct {
 }
 
 func Dial(target string) (*Client, error) {
-	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(logging.UnaryClientRequestIDInterceptor),
+	)
 	if err != nil {
 		return nil, err
 	}

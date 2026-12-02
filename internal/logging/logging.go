@@ -4,9 +4,11 @@ package logging
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
 var defaultLogger = zap.NewNop()
@@ -55,27 +57,67 @@ func LoggerWithContext(ctx context.Context) *zap.Logger {
 	return defaultLogger
 }
 
-// New создаёт zap-логер
+// Options содержит настройки структурированного логирования сервиса.
+type Options struct {
+	Mode          string
+	Directory     string
+	Service       string
+	RetentionDays int
+}
+
+// New создаёт JSON-логер без записи в файл. Нужен для unit-тестов и обратной совместимости.
 func New(modes ...string) (*zap.Logger, bool, error) {
 	mode := "prod"
 	if len(modes) > 0 {
-		mode = strings.ToLower(strings.TrimSpace(modes[0]))
+		mode = modes[0]
+	}
+	return NewWithOptions(Options{Mode: mode})
+}
+
+// NewWithOptions создаёт JSON-логер в stdout и, при указанной директории, в ежедневный JSONL-файл.
+func NewWithOptions(options Options) (*zap.Logger, bool, error) {
+	mode := strings.ToLower(strings.TrimSpace(options.Mode))
+	if mode == "" {
+		mode = "prod"
 	}
 
-	var config zap.Config
+	var level zapcore.Level
 	var debug bool
 	switch mode {
 	case "debug":
-		config = zap.NewDevelopmentConfig()
-		config.Level = zap.NewAtomicLevelAt(zap.DebugLevel)
+		level = zap.DebugLevel
 		debug = true
 	case "prod", "production":
-		config = zap.NewProductionConfig()
-		config.Level = zap.NewAtomicLevelAt(zap.InfoLevel)
+		level = zap.InfoLevel
 	default:
-		return nil, false, fmt.Errorf("unsupported LOG_MODE %q: use debug or prod", mode)
+		return nil, false, fmt.Errorf("unsupported LOG_MODE %q: use debug or prod", options.Mode)
 	}
 
-	logger, err := config.Build()
-	return logger, debug, err
+	encoderConfig := zap.NewProductionEncoderConfig()
+	encoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
+	encoderConfig.EncodeDuration = zapcore.StringDurationEncoder
+	encoder := zapcore.NewJSONEncoder(encoderConfig)
+	writeSyncers := []zapcore.WriteSyncer{zapcore.AddSync(os.Stdout)}
+	if directory := strings.TrimSpace(options.Directory); directory != "" {
+		sink, err := newDailyFileSink(directory, options.Service, options.RetentionDays)
+		if err != nil {
+			return nil, false, fmt.Errorf("create log file sink: %w", err)
+		}
+		writeSyncers = append(writeSyncers, sink)
+	}
+
+	cores := make([]zapcore.Core, 0, len(writeSyncers))
+	for _, sink := range writeSyncers {
+		cores = append(cores, zapcore.NewCore(encoder, sink, level))
+	}
+	logger := zap.New(zapcore.NewTee(cores...), zap.AddCaller(), zap.AddStacktrace(zap.ErrorLevel))
+	if service := strings.TrimSpace(options.Service); service != "" {
+		logger = logger.With(zap.String("service", service))
+	}
+	return logger, debug, nil
+}
+
+// DebugEnabled сообщает, включены ли подробные записи текущего логера.
+func DebugEnabled() bool {
+	return defaultLogger.Core().Enabled(zap.DebugLevel)
 }

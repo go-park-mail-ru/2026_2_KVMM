@@ -15,6 +15,8 @@ media:
 
 logging:
   mode: prod
+  directory: /data/logs
+  retention_days: 14
 
 redis:
   addr: redis:6379

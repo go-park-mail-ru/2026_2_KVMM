@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 FROM alpine:3.20
 
 RUN adduser -D -H -s /sbin/nologin appuser
-RUN mkdir -p /data/media && chown -R appuser:appuser /data
+RUN mkdir -p /data/media /data/logs && chown -R appuser:appuser /data
 
 COPY --from=build /out/kvmm-backend /kvmm-backend
 COPY --from=build /out/kvmm-auth /kvmm-auth
@@ -30,7 +30,7 @@ COPY --from=build /out/kvmm-posts /kvmm-posts
 COPY --from=build /out/kvmm-community /kvmm-community
 COPY --from=build /out/kvmm-onlineconf /kvmm-onlineconf
 COPY deploy/config.yml /deploy/config.yml
-RUN chown -R appuser:appuser /data/media
+RUN chown -R appuser:appuser /data
 
 EXPOSE 8080
 

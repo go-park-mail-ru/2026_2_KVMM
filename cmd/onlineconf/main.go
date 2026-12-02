@@ -32,7 +32,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	logger, debugDatabase, err := logging.New(cfg.Logging.Mode)
+	logger, debugDatabase, err := logging.NewWithOptions(logging.Options{
+		Mode: cfg.Logging.Mode, Directory: cfg.Logging.Directory, RetentionDays: cfg.Logging.RetentionDays, Service: "onlineconf",
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -101,7 +103,7 @@ func main() {
 	if err != nil {
 		logger.Fatal("onlineconf gRPC listen failed", zap.Error(err))
 	}
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(logging.UnaryServerRequestIDInterceptor))
 	onlineconfv1.RegisterOnlineConfServiceServer(
 		grpcServer,
 		onlineconfgrpc.NewServer(adminUseCase, cfg.OnlineConf.InternalToken),

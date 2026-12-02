@@ -33,7 +33,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	logger, debugDatabase, err := logging.New(cfg.Logging.Mode)
+	logger, debugDatabase, err := logging.NewWithOptions(logging.Options{
+		Mode: cfg.Logging.Mode, Directory: cfg.Logging.Directory, RetentionDays: cfg.Logging.RetentionDays, Service: "posts",
+	})
 	if err != nil {
 		panic(err)
 	}
