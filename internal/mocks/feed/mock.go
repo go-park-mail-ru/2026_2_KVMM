@@ -17,6 +17,121 @@ import (
 	gomock "go.uber.org/mock/gomock"
 )
 
+// MocklikeStatsReader is a mock of likeStatsReader interface.
+type MocklikeStatsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MocklikeStatsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MocklikeStatsReaderMockRecorder is the mock recorder for MocklikeStatsReader.
+type MocklikeStatsReaderMockRecorder struct {
+	mock *MocklikeStatsReader
+}
+
+// NewMocklikeStatsReader creates a new mock instance.
+func NewMocklikeStatsReader(ctrl *gomock.Controller) *MocklikeStatsReader {
+	mock := &MocklikeStatsReader{ctrl: ctrl}
+	mock.recorder = &MocklikeStatsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MocklikeStatsReader) EXPECT() *MocklikeStatsReaderMockRecorder {
+	return m.recorder
+}
+
+// AttachLikeStats mocks base method.
+func (m *MocklikeStatsReader) AttachLikeStats(arg0 context.Context, arg1 []domain.Post, arg2 int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AttachLikeStats", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// AttachLikeStats indicates an expected call of AttachLikeStats.
+func (mr *MocklikeStatsReaderMockRecorder) AttachLikeStats(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AttachLikeStats", reflect.TypeOf((*MocklikeStatsReader)(nil).AttachLikeStats), arg0, arg1, arg2)
+}
+
+// MockrepostStatsReader is a mock of repostStatsReader interface.
+type MockrepostStatsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockrepostStatsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockrepostStatsReaderMockRecorder is the mock recorder for MockrepostStatsReader.
+type MockrepostStatsReaderMockRecorder struct {
+	mock *MockrepostStatsReader
+}
+
+// NewMockrepostStatsReader creates a new mock instance.
+func NewMockrepostStatsReader(ctrl *gomock.Controller) *MockrepostStatsReader {
+	mock := &MockrepostStatsReader{ctrl: ctrl}
+	mock.recorder = &MockrepostStatsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockrepostStatsReader) EXPECT() *MockrepostStatsReaderMockRecorder {
+	return m.recorder
+}
+
+// AttachRepostStats mocks base method.
+func (m *MockrepostStatsReader) AttachRepostStats(arg0 context.Context, arg1 []domain.Post, arg2 int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AttachRepostStats", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// AttachRepostStats indicates an expected call of AttachRepostStats.
+func (mr *MockrepostStatsReaderMockRecorder) AttachRepostStats(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AttachRepostStats", reflect.TypeOf((*MockrepostStatsReader)(nil).AttachRepostStats), arg0, arg1, arg2)
+}
+
+// MockpostParentsReader is a mock of postParentsReader interface.
+type MockpostParentsReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockpostParentsReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockpostParentsReaderMockRecorder is the mock recorder for MockpostParentsReader.
+type MockpostParentsReaderMockRecorder struct {
+	mock *MockpostParentsReader
+}
+
+// NewMockpostParentsReader creates a new mock instance.
+func NewMockpostParentsReader(ctrl *gomock.Controller) *MockpostParentsReader {
+	mock := &MockpostParentsReader{ctrl: ctrl}
+	mock.recorder = &MockpostParentsReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockpostParentsReader) EXPECT() *MockpostParentsReaderMockRecorder {
+	return m.recorder
+}
+
+// ReadPostParents mocks base method.
+func (m *MockpostParentsReader) ReadPostParents(arg0 context.Context, arg1 []domain.Post) ([]domain.Post, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadPostParents", arg0, arg1)
+	ret0, _ := ret[0].([]domain.Post)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReadPostParents indicates an expected call of ReadPostParents.
+func (mr *MockpostParentsReaderMockRecorder) ReadPostParents(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadPostParents", reflect.TypeOf((*MockpostParentsReader)(nil).ReadPostParents), arg0, arg1)
+}
+
 // MockpostRepository is a mock of postRepository interface.
 type MockpostRepository struct {
 	ctrl     *gomock.Controller
@@ -56,4 +171,21 @@ func (m *MockpostRepository) ReadFeedPosts(arg0 context.Context, arg1 int64, arg
 func (mr *MockpostRepositoryMockRecorder) ReadFeedPosts(arg0, arg1, arg2 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadFeedPosts", reflect.TypeOf((*MockpostRepository)(nil).ReadFeedPosts), arg0, arg1, arg2)
+}
+
+// ReadFeedPostsByUUID mocks base method.
+func (m *MockpostRepository) ReadFeedPostsByUUID(arg0 context.Context, arg1 string, arg2 int) ([]domain.Post, string, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadFeedPostsByUUID", arg0, arg1, arg2)
+	ret0, _ := ret[0].([]domain.Post)
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
+}
+
+// ReadFeedPostsByUUID indicates an expected call of ReadFeedPostsByUUID.
+func (mr *MockpostRepositoryMockRecorder) ReadFeedPostsByUUID(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadFeedPostsByUUID", reflect.TypeOf((*MockpostRepository)(nil).ReadFeedPostsByUUID), arg0, arg1, arg2)
 }

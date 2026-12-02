@@ -204,6 +204,7 @@ Temporary Items
 *.crt
 *.p12
 deploy/.env
+deploy/images/
 bin/
 *.out
 /deploy/command.md

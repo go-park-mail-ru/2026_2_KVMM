@@ -29,9 +29,13 @@ const profileColumns = `
     gender,
     birthday,
     bio,
+    city,
+    education,
+    workplace,
     created_at,
     updated_at,
-    deleted_at`
+    deleted_at,
+    uid`
 
 const updateProfileQuery = `
 	UPDATE profile SET %s
@@ -74,6 +78,91 @@ const readProfileByIDQuery = `
 	SELECT ` + profileColumns +
 	` FROM profile WHERE id = $1 AND deleted_at IS NULL`
 
+const searchProfileByUUIDQuery = `
+	SELECT ` + profileColumns + `
+	FROM profile
+	WHERE uid = $1::uuid
+		AND deleted_at IS NULL`
+
+const profilesWithAvatarQuery = `
+	SELECT ` + profileColumns + `,
+		(
+			SELECT m.media_path
+			FROM profile_avatar pa
+			JOIN media m ON m.id = pa.media_id
+			WHERE pa.profile_id = p.id
+				AND pa.deleted_at IS NULL
+				AND m.deleted_at IS NULL
+			ORDER BY pa.created_at DESC, pa.media_id DESC
+			LIMIT 1
+		) AS avatar_url
+	FROM profile p
+`
+
+const readProfilesByIDsQuery = profilesWithAvatarQuery + `
+	WHERE p.id = ANY($1::BIGINT[])
+		AND p.deleted_at IS NULL`
+
+const readProfilesByUIDsQuery = profilesWithAvatarQuery + `
+	WHERE p.uid = ANY($1::uuid[])
+		AND p.deleted_at IS NULL`
+const listProfilesForSearchQuery = `
+	SELECT ` + profileColumns + `,
+		(
+			SELECT m.media_path
+			FROM profile_avatar pa
+			JOIN media m ON m.id = pa.media_id
+			WHERE pa.profile_id = p.id
+				AND pa.deleted_at IS NULL
+				AND m.deleted_at IS NULL
+			ORDER BY pa.created_at DESC, pa.media_id DESC
+			LIMIT 1
+		) AS avatar_url
+	FROM profile p
+	WHERE p.deleted_at IS NULL
+	ORDER BY id
+	LIMIT $1 OFFSET $2`
+
+const listPopularProfilesQuery = `
+	WITH cursor AS (
+		SELECT p.id, COUNT(r.profile_id_master) AS popularity
+		FROM profile p
+		LEFT JOIN profile_relationship r ON (
+			r.profile_id_master = p.id OR r.profile_id_slave = p.id
+		) AND r.deleted_at IS NULL
+			AND r.relationships_type = 'friendship'
+			AND r.relationships_status IN ('accepted', 'request')
+		WHERE p.uid = NULLIF($1, '')::uuid
+		GROUP BY p.id
+	)
+	SELECT p.id, p.nickname, p.email, p.phone_number, p.profile_name,
+		p.surname, p.patronymic, p.gender, p.birthday, p.bio, p.city,
+		p.education, p.workplace, p.created_at, p.updated_at, p.deleted_at, p.uid,
+		(
+			SELECT m.media_path
+			FROM profile_avatar pa
+			JOIN media m ON m.id = pa.media_id
+			WHERE pa.profile_id = p.id
+				AND pa.deleted_at IS NULL
+				AND m.deleted_at IS NULL
+			ORDER BY pa.created_at DESC, pa.media_id DESC
+			LIMIT 1
+		) AS avatar_url
+	FROM profile p
+	LEFT JOIN profile_relationship r ON (
+		r.profile_id_master = p.id OR r.profile_id_slave = p.id
+	) AND r.deleted_at IS NULL
+		AND r.relationships_type = 'friendship'
+		AND r.relationships_status IN ('accepted', 'request')
+	WHERE p.deleted_at IS NULL
+	GROUP BY p.id
+	HAVING (COUNT(r.profile_id_master), p.id) < (
+		COALESCE((SELECT popularity FROM cursor), 9223372036854775807),
+		COALESCE((SELECT id FROM cursor), 9223372036854775807)
+	)
+	ORDER BY COUNT(r.profile_id_master) DESC, p.id DESC
+	LIMIT $2`
+
 const deleteProfileQuery = `
 	UPDATE profile SET deleted_at = NOW() 
 	WHERE id = $1 AND deleted_at IS NULL`
@@ -107,6 +196,9 @@ type UpdateProfileParams struct {
 	Gender      *domain.Gender
 	Birthday    *time.Time
 	Bio         *string
+	City        *string
+	Education   *string
+	Workplace   *string
 
 	PasswordHash *string
 }
@@ -143,6 +235,124 @@ func (r *ProfileRepository) ReadByID(
 ) (domain.Profile, error) {
 	profile, _, err := scanProfile(r.pool.QueryRow(ctx, readProfileByIDQuery, id), false)
 	return profile, normalizeProfileError(err)
+}
+
+// SearchByUUID возвращает публичный профиль по UUID
+func (r *ProfileRepository) SearchByUUID(
+	ctx context.Context,
+	uuid string,
+) (domain.Profile, error) {
+	profile, _, err := scanProfile(r.pool.QueryRow(
+		ctx,
+		searchProfileByUUIDQuery,
+		strings.TrimSpace(uuid),
+	), false)
+	return profile, normalizeProfileError(err)
+}
+
+// ReadProfilesByIDs возвращает публичные данные нескольких профилей для внутренних сервисов.
+func (r *ProfileRepository) ReadProfilesByIDs(ctx context.Context, ids []int64) ([]domain.Profile, error) {
+	if len(ids) == 0 {
+		return []domain.Profile{}, nil
+	}
+	return r.readProfilesWithAvatars(ctx, readProfilesByIDsQuery, ids, len(ids))
+}
+
+// ReadProfilesByUIDs загружает актуальные аватары найденных профилей.
+func (r *ProfileRepository) ReadProfilesByUIDs(ctx context.Context, uids []string) ([]domain.Profile, error) {
+	ids := make([]pgtype.UUID, len(uids))
+	for i, uid := range uids {
+		if err := ids[i].Scan(uid); err != nil {
+			return nil, err
+		}
+	}
+	return r.readProfilesWithAvatars(ctx, readProfilesByUIDsQuery, ids, len(ids))
+}
+
+func (r *ProfileRepository) readProfilesWithAvatars(ctx context.Context, query string, ids any, count int) ([]domain.Profile, error) {
+	rows, err := r.pool.Query(ctx, query, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	profiles := make([]domain.Profile, 0, count)
+	for rows.Next() {
+		var avatarURL pgtype.Text
+		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		if avatarURL.Valid {
+			profile.AvatarURLs = []string{avatarURL.String}
+		}
+		profiles = append(profiles, profile)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return profiles, nil
+}
+
+// ListForSearch возвращает страницу активных профилей для пересборки поискового индекса
+func (r *ProfileRepository) ListForSearch(ctx context.Context, offset, limit int) ([]domain.Profile, error) {
+	if offset < 0 || limit <= 0 {
+		return nil, fmt.Errorf("invalid search page: offset=%d limit=%d", offset, limit)
+	}
+	rows, err := r.pool.Query(ctx, listProfilesForSearchQuery, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	profiles := make([]domain.Profile, 0)
+	for rows.Next() {
+		var avatarURL pgtype.Text
+		profile, _, err := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)
+		if err != nil {
+			return nil, err
+		}
+		if avatarURL.Valid {
+			profile.AvatarURLs = []string{avatarURL.String}
+		}
+		profiles = append(profiles, profile)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return profiles, nil
+}
+
+// ListPopular возвращает профили, отсортированные по числу дружеских связей и заявок.
+func (r *ProfileRepository) ListPopular(ctx context.Context, cursor string, limit int) ([]domain.Profile, string, bool, error) {
+	rows, err := r.pool.Query(ctx, listPopularProfilesQuery, cursor, limit+1)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer rows.Close()
+	profiles := make([]domain.Profile, 0, limit+1)
+	for rows.Next() {
+		var avatarURL pgtype.Text
+		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, nil, &avatarURL)
+		if scanErr != nil {
+			return nil, "", false, scanErr
+		}
+		if avatarURL.Valid {
+			profile.AvatarURLs = []string{avatarURL.String}
+		}
+		profiles = append(profiles, profile)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(profiles) > limit
+	if hasMore {
+		profiles = profiles[:limit]
+	}
+	nextCursor := ""
+	if hasMore && len(profiles) > 0 {
+		nextCursor = profiles[len(profiles)-1].UID
+	}
+	return profiles, nextCursor, hasMore, nil
 }
 
 // ReadByLogin возвращает публичный профиль без password_hash и других данных авторизации
@@ -218,6 +428,15 @@ func (r *ProfileRepository) Update(
 	}
 	if params.Bio != nil {
 		add("bio", nullableString(params.Bio))
+	}
+	if params.City != nil {
+		add("city", nullableString(params.City))
+	}
+	if params.Education != nil {
+		add("education", nullableString(params.Education))
+	}
+	if params.Workplace != nil {
+		add("workplace", nullableString(params.Workplace))
 	}
 	if params.PasswordHash != nil {
 		add("password_hash", *params.PasswordHash)
@@ -298,10 +517,14 @@ func scanProfileValues(
 		patronymic   pgtype.Text
 		gender       pgtype.Text
 		bio          pgtype.Text
+		city         pgtype.Text
+		education    pgtype.Text
+		workplace    pgtype.Text
 		birthday     pgtype.Date
 		createdAt    pgtype.Timestamptz
 		updatedAt    pgtype.Timestamptz
 		deletedAt    pgtype.Timestamptz
+		uid          pgtype.UUID
 		passwordHash pgtype.Text
 	)
 
@@ -320,9 +543,13 @@ func scanProfileValues(
 		&gender,
 		&birthday,
 		&bio,
+		&city,
+		&education,
+		&workplace,
 		&createdAt,
 		&updatedAt,
 		&deletedAt,
+		&uid,
 	)
 	if avatarURL != nil {
 		dest = append(dest, avatarURL)
@@ -346,9 +573,13 @@ func scanProfileValues(
 		Gender:      genderPointer(gender),
 		Birthday:    datePointer(birthday),
 		Bio:         textPointer(bio),
+		City:        textPointer(city),
+		Education:   textPointer(education),
+		Workplace:   textPointer(workplace),
 		CreatedAt:   createdAt.Time,
 		UpdatedAt:   timestampPointer(updatedAt),
 		DeletedAt:   timestampPointer(deletedAt),
+		UID:         uuidString(uid),
 	}
 
 	var hash string

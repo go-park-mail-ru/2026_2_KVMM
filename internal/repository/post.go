@@ -9,69 +9,248 @@ import (
 	"kvmm/internal/domain"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
-	ErrPostNotFound      = errors.New("post not found")
-	ErrInvalidPostAuthor = errors.New("exactly one post author is required")
+	ErrPostNotFound                = errors.New("post not found")
+	ErrPostAlreadyReposted         = errors.New("post is already reposted by this profile")
+	ErrRepostNotFound              = errors.New("active repost not found")
+	ErrInvalidPostAuthor           = errors.New("exactly one post author is required")
+	ErrProfileServiceUnavailable   = errors.New("profile service is unavailable")
+	ErrCommunityServiceUnavailable = errors.New("community service is unavailable")
 )
 
 const postColumns = `
 	post.id,
+	post.uid,
 	post.post_text,
 	post.author_profile_id,
 	post.author_community_id,
+	post.repost_from,
 	post.created_at,
 	post.updated_at,
 	post.deleted_at`
 
-const postAuthorsQuery = `
-	SELECT
-		p.id,
-		COALESCE(
-			NULLIF(
-				CONCAT_WS(
-					' ',
-					NULLIF(BTRIM(p.surname), ''),
-					NULLIF(BTRIM(p.profile_name), '')
-				),
-				''
-			),
-			p.nickname
-		) AS author_name
-	FROM profile p
-	WHERE p.id = ANY($1::BIGINT[])
-		AND p.deleted_at IS NULL`
-
-const postAuthorAvatarsQuery = `
-	SELECT DISTINCT ON (pa.profile_id)
-		pa.profile_id,
-		m.media_path
-	FROM profile_avatar pa
-	JOIN media m ON m.id = pa.media_id
-	WHERE pa.profile_id = ANY($1::BIGINT[])
-		AND pa.deleted_at IS NULL
-		AND m.deleted_at IS NULL
-	ORDER BY pa.profile_id, pa.created_at DESC, pa.media_id DESC`
-
 const postReturningColumns = `
 	id,
+	uid,
 	post_text,
 	author_profile_id,
 	author_community_id,
+	repost_from,
 	created_at,
 	updated_at,
 	deleted_at`
 
-// PostRepository выполняет sql-операции с таблицей profile
-type PostRepository struct {
-	pool dbPool
+const updatePostByUUIDQuery = `
+	UPDATE post
+	SET post_text = $1, updated_at = NOW()
+	WHERE uid = $2::uuid
+		AND author_profile_id = $3
+		AND deleted_at IS NULL
+	RETURNING ` + postReturningColumns
+
+const deletePostByUUIDQuery = `
+	UPDATE post
+	SET deleted_at = NOW()
+	WHERE uid = $1::uuid
+		AND author_profile_id = $2
+		AND deleted_at IS NULL`
+
+const createRepostByUUIDQuery = `
+	INSERT INTO post (post_text, author_profile_id, repost_from)
+	SELECT NULL, $1, source.id
+	FROM post source
+	WHERE source.uid = $2::uuid
+		AND source.deleted_at IS NULL
+		AND (source.suggested_community_id IS NULL OR source.suggestion_status = 'approved')
+	RETURNING ` + postReturningColumns
+
+const removeRepostByUUIDQuery = `
+	UPDATE post AS repost
+	SET deleted_at = CURRENT_TIMESTAMP,
+		updated_at = CURRENT_TIMESTAMP
+	FROM post AS source
+	WHERE source.uid = $2::uuid
+		AND repost.author_profile_id = $1
+		AND repost.repost_from = source.id
+		AND repost.deleted_at IS NULL
+	RETURNING repost.uid`
+
+const readPostParentsQuery = `
+	WITH RECURSIVE parent_posts AS (
+		SELECT id, repost_from
+		FROM post
+		WHERE id = ANY($1::BIGINT[])
+			AND deleted_at IS NULL
+
+		UNION
+
+		SELECT source.id, source.repost_from
+		FROM post source
+		JOIN parent_posts child ON child.repost_from = source.id
+		WHERE source.deleted_at IS NULL
+	)
+	SELECT ` + postColumns + `
+	FROM post
+	WHERE id IN (SELECT id FROM parent_posts)`
+
+const updateCommunityPostByUUIDQuery = `
+	UPDATE post SET post_text = $1, updated_at = NOW()
+	WHERE uid = $2::uuid AND author_community_id = $3 AND deleted_at IS NULL
+	RETURNING ` + postReturningColumns
+
+const deleteCommunityPostByUUIDQuery = `
+	UPDATE post SET deleted_at = NOW(), updated_at = NOW()
+	WHERE uid = $1::uuid AND author_community_id = $2 AND deleted_at IS NULL`
+
+const readCommunityPostsQuery = `
+	SELECT ` + postColumns + ` FROM post
+	WHERE (
+		author_community_id = $1
+		OR (suggested_community_id = $1 AND suggestion_status = 'approved')
+	) AND deleted_at IS NULL
+		AND ($2 = '' OR post.id < (SELECT id FROM post WHERE uid = NULLIF($2, '')::uuid))
+	ORDER BY post.id DESC LIMIT $3`
+
+const createSuggestedCommunityPostQuery = `
+	INSERT INTO post (post_text, author_profile_id, suggested_community_id, suggestion_status)
+	VALUES ($1, $2, $3, 'pending')
+	RETURNING ` + postReturningColumns
+
+const readSuggestedCommunityPostsQuery = `
+	SELECT ` + postColumns + `
+	FROM post
+	WHERE suggested_community_id = $1
+		AND suggestion_status = 'pending'
+		AND deleted_at IS NULL
+		AND ($2 = '' OR post.id < (SELECT id FROM post WHERE uid = NULLIF($2, '')::uuid))
+	ORDER BY post.id DESC
+	LIMIT $3`
+
+const approveSuggestedCommunityPostQuery = `
+	UPDATE post
+	SET suggestion_status = 'approved', updated_at = NOW()
+	WHERE uid = $1::uuid
+		AND suggested_community_id = $2
+		AND suggestion_status = 'pending'
+		AND deleted_at IS NULL
+	RETURNING ` + postReturningColumns
+
+const rejectSuggestedCommunityPostQuery = `
+	UPDATE post
+	SET deleted_at = NOW(), updated_at = NOW()
+	WHERE uid = $1::uuid
+		AND suggested_community_id = $2
+		AND suggestion_status = 'pending'
+		AND deleted_at IS NULL`
+
+const readProfilePostsByUUIDQuery = `
+	SELECT ` + postColumns + `
+	FROM post
+	WHERE post.author_profile_id = $1
+		AND post.deleted_at IS NULL
+		AND ($2 = '' OR post.id < (
+			SELECT id FROM post WHERE uid = NULLIF($2, '')::uuid
+		))
+	ORDER BY post.id DESC
+	LIMIT $3`
+
+const readFeedPostsByUUIDQuery = `
+	SELECT ` + postColumns + `
+	FROM post
+	WHERE post.deleted_at IS NULL
+		AND ($1 = '' OR post.id < (
+			SELECT id FROM post WHERE uid = NULLIF($1, '')::uuid
+		))
+	ORDER BY post.id DESC
+	LIMIT $2`
+
+const postLikeSummaryQuery = `
+		SELECT post_id, COUNT(*)::BIGINT, COALESCE(BOOL_OR(profile_id = $2), FALSE)
+		FROM profile_like
+		WHERE post_id = ANY($1::BIGINT[]) AND deleted_at IS NULL
+		GROUP BY post_id`
+
+const postRepostSummaryQuery = `
+	SELECT source.id,
+		COUNT(repost.id)::BIGINT AS reposts_count,
+		EXISTS (
+			SELECT 1
+			FROM post own_repost
+			WHERE own_repost.author_profile_id = $2
+				AND own_repost.repost_from = source.id
+				AND own_repost.deleted_at IS NULL
+		) AS reposted_by_me
+	FROM post source
+	LEFT JOIN post repost
+		ON repost.repost_from = source.id
+		AND repost.deleted_at IS NULL
+	WHERE source.id = ANY($1::BIGINT[])
+	GROUP BY source.id`
+const likePostByUUIDQuery = `
+		INSERT INTO profile_like (profile_id, post_id)
+		SELECT $1, post.id
+		FROM post
+		WHERE post.uid = $2::uuid AND post.deleted_at IS NULL
+		ON CONFLICT (profile_id, post_id) WHERE deleted_at IS NULL
+		DO UPDATE SET deleted_at = NULL
+		RETURNING id`
+const readPostIDByUUIDQuery = `
+		SELECT id FROM post WHERE uid = $1::uuid AND deleted_at IS NULL`
+const removePostLikeByUUIDQuery = `
+		UPDATE profile_like
+		SET deleted_at = NOW()
+		WHERE profile_id = $1
+			AND post_id = (SELECT id FROM post WHERE uid = $2::uuid AND deleted_at IS NULL)
+			AND deleted_at IS NULL`
+const listPostFriendLikersQuery = `
+		SELECT liked.profile_id
+		FROM post target
+		JOIN profile_like liked ON liked.post_id = target.id AND liked.deleted_at IS NULL
+		WHERE target.uid = $1::uuid AND target.deleted_at IS NULL
+			AND liked.profile_id <> $2
+			AND liked.profile_id > $3
+			AND EXISTS (
+				SELECT 1
+				FROM profile_relationship relationship
+				WHERE relationship.relationships_status = 'accepted'
+					AND relationship.relationships_type = 'friendship'
+					AND relationship.deleted_at IS NULL
+					AND (
+						(relationship.profile_id_master = $2 AND relationship.profile_id_slave = liked.profile_id)
+						OR (relationship.profile_id_slave = $2 AND relationship.profile_id_master = liked.profile_id)
+					)
+			)
+		ORDER BY liked.profile_id
+		LIMIT $4`
+
+// PostRepository выполняет SQL-операции с публикациями и получает авторов от профильных сервисов
+type profileServiceReader interface {
+	GetProfileIDByUID(context.Context, string) (int64, error)
+	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
 }
 
-// NewProfileRepository создаёт репозиторий пользователей
-func NewPostRepository(pool dbPool) *PostRepository {
-	return &PostRepository{pool: pool}
+type communityServiceReader interface {
+	CommunityIDByUID(context.Context, string) (int64, error)
+	GetCommunitiesByIDs(context.Context, []int64) ([]domain.Community, error)
+}
+
+type PostRepository struct {
+	pool        dbPool
+	profiles    profileServiceReader
+	communities communityServiceReader
+}
+
+// NewPostRepository создаёт репозиторий публикаций и клиента сервиса профилей
+func NewPostRepository(pool dbPool, profiles profileServiceReader, communities ...communityServiceReader) *PostRepository {
+	repository := &PostRepository{pool: pool, profiles: profiles}
+	if len(communities) > 0 {
+		repository.communities = communities[0]
+	}
+	return repository
 }
 
 // CreatePostParams содержит данные для создания поста
@@ -84,6 +263,13 @@ type CreatePostParams struct {
 // UpdatePostParams содержит поля поста, которые нужно изменить
 type UpdatePostParams struct {
 	PostText *string
+}
+
+// CreateSuggestedCommunityPostParams содержит данные предложенной публикации.
+type CreateSuggestedCommunityPostParams struct {
+	PostText             *string
+	AuthorProfileID      int64
+	SuggestedCommunityID int64
 }
 
 // Create создаёт пост и возвращает созданную запись
@@ -116,11 +302,59 @@ func (r *PostRepository) Create(
 	if err != nil {
 		return domain.Post{}, normalizePostError(err)
 	}
+	if params.AuthorCommunityID != nil {
+		return post, nil
+	}
 	posts := []domain.Post{post}
 	if err := r.attachPostAuthors(ctx, posts); err != nil {
 		return domain.Post{}, err
 	}
 
+	return posts[0], nil
+}
+
+// CreateRepostByUUID создаёт пустую публикацию текущего пользователя со ссылкой на исходный пост.
+func (r *PostRepository) CreateRepostByUUID(ctx context.Context, authorID int64, sourceUID string) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(ctx, createRepostByUUIDQuery, authorID, sourceUID))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	posts := []domain.Post{post}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return domain.Post{}, err
+	}
+	return posts[0], nil
+}
+
+// RemoveRepostByUUID мягко удаляет активный репост текущего профиля для исходной публикации.
+func (r *PostRepository) RemoveRepostByUUID(ctx context.Context, authorID int64, sourceUID string) (string, error) {
+	var uid pgtype.UUID
+	err := r.pool.QueryRow(ctx, removeRepostByUUIDQuery, authorID, sourceUID).Scan(&uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrRepostNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return uuidString(uid), nil
+}
+
+// CreateSuggestedCommunityPost сохраняет публикацию, ожидающую решения администрации сообщества.
+func (r *PostRepository) CreateSuggestedCommunityPost(ctx context.Context, params CreateSuggestedCommunityPostParams) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(
+		ctx,
+		createSuggestedCommunityPostQuery,
+		nullableString(params.PostText),
+		params.AuthorProfileID,
+		params.SuggestedCommunityID,
+	))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	posts := []domain.Post{post}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return domain.Post{}, err
+	}
 	return posts[0], nil
 }
 
@@ -139,11 +373,447 @@ func (r *PostRepository) ReadByID(
 	if err != nil {
 		return domain.Post{}, normalizePostError(err)
 	}
+	return post, nil
+}
+
+// UpdateByUUID изменяет пост текущего пользователя напрямую по UUID
+func (r *PostRepository) UpdateByUUID(ctx context.Context, uid string, authorID int64, params UpdatePostParams) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(ctx, updatePostByUUIDQuery, nullableString(params.PostText), uid, authorID))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
 	posts := []domain.Post{post}
 	if err := r.attachPostAuthors(ctx, posts); err != nil {
 		return domain.Post{}, err
 	}
 	return posts[0], nil
+}
+
+// DeleteByUUID помечает пост текущего пользователя удалённым напрямую по UUID
+func (r *PostRepository) DeleteByUUID(ctx context.Context, uid string, authorID int64) error {
+	command, err := r.pool.Exec(ctx, deletePostByUUIDQuery, uid, authorID)
+	if err != nil {
+		return err
+	}
+	if command.RowsAffected() == 0 {
+		return ErrPostNotFound
+	}
+	return nil
+}
+
+// UpdateCommunityPostByUUID изменяет пост сообщества по UUID
+func (r *PostRepository) UpdateCommunityPostByUUID(ctx context.Context, uid string, communityID int64, params UpdatePostParams) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(ctx, updateCommunityPostByUUIDQuery, nullableString(params.PostText), uid, communityID))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	return post, nil
+}
+
+// DeleteCommunityPostByUUID мягко удаляет пост сообщества
+func (r *PostRepository) DeleteCommunityPostByUUID(ctx context.Context, uid string, communityID int64) error {
+	result, err := r.pool.Exec(ctx, deleteCommunityPostByUUIDQuery, uid, communityID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrPostNotFound
+	}
+	return nil
+}
+
+// ReadCommunityPostsByUID возвращает страницу публикаций по UUID сообщества
+func (r *PostRepository) ReadCommunityPostsByUID(ctx context.Context, communityUID, cursorUID string, limit int) ([]domain.Post, string, bool, error) {
+	if r.communities == nil {
+		return nil, "", false, ErrCommunityServiceUnavailable
+	}
+	communityID, err := r.communities.CommunityIDByUID(ctx, communityUID)
+	if err != nil {
+		return nil, "", false, err
+	}
+	limit = normalizeLimit(limit, 10)
+	rows, err := r.pool.Query(ctx, readCommunityPostsQuery, communityID, cursorUID, limit+1)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer rows.Close()
+	items := make([]domain.Post, 0, limit+1)
+	for rows.Next() {
+		item, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, "", false, scanErr
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", false, err
+	}
+	more := len(items) > limit
+	if more {
+		items = items[:limit]
+	}
+	var next string
+	if len(items) > 0 {
+		next = items[len(items)-1].UID
+	}
+	if err := r.attachPostAuthors(ctx, items); err != nil {
+		return nil, "", false, err
+	}
+	return items, next, more, nil
+}
+
+// ReadPostParents возвращает исходные посты для всех цепочек репостов переданной страницы.
+func (r *PostRepository) ReadPostParents(ctx context.Context, posts []domain.Post) ([]domain.Post, error) {
+	ids := make([]int64, 0)
+	seen := make(map[int64]struct{})
+	for _, post := range posts {
+		if post.RepostFrom == nil {
+			continue
+		}
+		if _, exists := seen[*post.RepostFrom]; exists {
+			continue
+		}
+		seen[*post.RepostFrom] = struct{}{}
+		ids = append(ids, *post.RepostFrom)
+	}
+	if len(ids) == 0 {
+		return []domain.Post{}, nil
+	}
+	rows, err := r.pool.Query(ctx, readPostParentsQuery, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	parents := make([]domain.Post, 0, len(ids))
+	for rows.Next() {
+		parent, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		parents = append(parents, parent)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := r.attachPostAuthors(ctx, parents); err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]string, len(parents))
+	for _, parent := range parents {
+		byID[parent.ID] = parent.UID
+	}
+	attachRepostParentUIDs(posts, byID)
+	attachRepostParentUIDs(parents, byID)
+	return parents, nil
+}
+
+// attachRepostParentUIDs добавляет публичные UUID родителей к постам по их внутренним идентификаторам.
+func attachRepostParentUIDs(posts []domain.Post, parents map[int64]string) {
+	for index := range posts {
+		if posts[index].RepostFrom == nil {
+			continue
+		}
+		if parentUID, ok := parents[*posts[index].RepostFrom]; ok {
+			posts[index].RepostFromUID = &parentUID
+		}
+	}
+}
+
+// ReadSuggestedCommunityPosts возвращает предложенные посты, ожидающие решения администрации.
+func (r *PostRepository) ReadSuggestedCommunityPosts(ctx context.Context, communityID int64, cursorUID string, limit int) ([]domain.Post, string, bool, error) {
+	limit = normalizeLimit(limit, 10)
+	rows, err := r.pool.Query(ctx, readSuggestedCommunityPostsQuery, communityID, cursorUID, limit+1)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer rows.Close()
+	posts := make([]domain.Post, 0, limit+1)
+	for rows.Next() {
+		post, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, "", false, scanErr
+		}
+		posts = append(posts, post)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(posts) > limit
+	if hasMore {
+		posts = posts[:limit]
+	}
+	nextCursor := ""
+	if len(posts) > 0 {
+		nextCursor = posts[len(posts)-1].UID
+	}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return nil, "", false, err
+	}
+	return posts, nextCursor, hasMore, nil
+}
+
+// ApproveSuggestedCommunityPost делает предложенную публикацию видимой в ленте сообщества.
+func (r *PostRepository) ApproveSuggestedCommunityPost(ctx context.Context, postUID string, communityID int64) (domain.Post, error) {
+	post, err := scanPost(r.pool.QueryRow(ctx, approveSuggestedCommunityPostQuery, postUID, communityID))
+	if err != nil {
+		return domain.Post{}, normalizePostError(err)
+	}
+	posts := []domain.Post{post}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return domain.Post{}, err
+	}
+	return posts[0], nil
+}
+
+// RejectSuggestedCommunityPost мягко удаляет предложенную публикацию без возможности просмотра.
+func (r *PostRepository) RejectSuggestedCommunityPost(ctx context.Context, postUID string, communityID int64) error {
+	result, err := r.pool.Exec(ctx, rejectSuggestedCommunityPostQuery, postUID, communityID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrPostNotFound
+	}
+	return nil
+}
+
+// AttachLikeStats загружает счётчики и состояние лайка текущего пользователя для страницы
+func (r *PostRepository) AttachLikeStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(posts))
+	indexes := make(map[int64]int, len(posts))
+	for i := range posts {
+		posts[i].LikesCount = 0
+		posts[i].IsLikedByMe = false
+		ids = append(ids, posts[i].ID)
+		indexes[posts[i].ID] = i
+	}
+	rows, err := r.pool.Query(ctx, postLikeSummaryQuery, ids, viewerID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var postID, count int64
+		var likedByMe bool
+		if err := rows.Scan(&postID, &count, &likedByMe); err != nil {
+			return err
+		}
+		if index, ok := indexes[postID]; ok {
+			posts[index].LikesCount = count
+			posts[index].IsLikedByMe = likedByMe
+		}
+	}
+	return rows.Err()
+}
+
+// AttachRepostStats загружает состояние репоста текущего пользователя для страницы публикаций.
+func (r *PostRepository) AttachRepostStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(posts))
+	indexes := make(map[int64]int, len(posts))
+	for i := range posts {
+		posts[i].RepostsCount = 0
+		posts[i].IsRepostedByMe = false
+		ids = append(ids, posts[i].ID)
+		indexes[posts[i].ID] = i
+	}
+	rows, err := r.pool.Query(ctx, postRepostSummaryQuery, ids, viewerID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var postID, repostsCount int64
+		var repostedByMe bool
+		if err := rows.Scan(&postID, &repostsCount, &repostedByMe); err != nil {
+			return err
+		}
+		if index, ok := indexes[postID]; ok {
+			posts[index].RepostsCount = repostsCount
+			posts[index].IsRepostedByMe = repostedByMe
+		}
+	}
+	return rows.Err()
+}
+
+// LikeByUUID ставит лайк посту  (повторный вызов не создаёт второй активный лайк, а убирает delete at)
+func (r *PostRepository) LikeByUUID(ctx context.Context, profileID int64, postUID string) error {
+	var likeID int64
+	if err := r.pool.QueryRow(ctx, likePostByUUIDQuery, profileID, postUID).Scan(&likeID); err != nil {
+		return normalizePostError(err)
+	}
+	return nil
+}
+
+// UnlikeByUUID снимает лайк текущего пользователя с поста
+func (r *PostRepository) UnlikeByUUID(ctx context.Context, profileID int64, postUID string) error {
+	result, err := r.pool.Exec(ctx, removePostLikeByUUIDQuery, profileID, postUID)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() > 0 {
+		return nil
+	}
+	var postID int64
+	if err := r.pool.QueryRow(ctx, readPostIDByUUIDQuery, postUID).Scan(&postID); err != nil {
+		return normalizePostError(err)
+	}
+	return nil
+}
+
+// ListPostFriendLikers возвращает друзей, лайкнувших пост
+func (r *PostRepository) ListPostFriendLikers(ctx context.Context, viewerID int64, postUID, cursorUID string, limit int) (domain.PostLikersResponse, error) {
+	if r.profiles == nil {
+		return domain.PostLikersResponse{}, ErrProfileServiceUnavailable
+	}
+	limit = normalizeLimit(limit, 50)
+	var cursorID int64
+	if cursorUID != "" {
+		var err error
+		cursorID, err = r.profiles.GetProfileIDByUID(ctx, cursorUID)
+		if err != nil {
+			return domain.PostLikersResponse{}, err
+		}
+	}
+	rows, err := r.pool.Query(ctx, listPostFriendLikersQuery, postUID, viewerID, cursorID, limit+1)
+	if err != nil {
+		return domain.PostLikersResponse{}, err
+	}
+	profileIDs := make([]int64, 0, limit+1)
+	for rows.Next() {
+		var profileID int64
+		if err := rows.Scan(&profileID); err != nil {
+			rows.Close()
+			return domain.PostLikersResponse{}, err
+		}
+		profileIDs = append(profileIDs, profileID)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return domain.PostLikersResponse{}, err
+	}
+	rows.Close()
+
+	if len(profileIDs) == 0 {
+		var postID int64
+		if err := r.pool.QueryRow(ctx, readPostIDByUUIDQuery, postUID).Scan(&postID); err != nil {
+			return domain.PostLikersResponse{}, normalizePostError(err)
+		}
+	}
+	hasMore := len(profileIDs) > limit
+	if hasMore {
+		profileIDs = profileIDs[:limit]
+	}
+	profiles, err := r.profiles.GetProfilesByIDs(ctx, profileIDs)
+	if err != nil {
+		return domain.PostLikersResponse{}, err
+	}
+	byID := make(map[int64]domain.Profile, len(profiles))
+	for _, profile := range profiles {
+		byID[profile.ID] = profile
+	}
+	shortProfiles := make([]domain.ShortProfile, 0, len(profileIDs))
+	for _, profileID := range profileIDs {
+		profile, ok := byID[profileID]
+		if !ok {
+			continue
+		}
+		var avatarURL *string
+		if len(profile.AvatarURLs) > 0 && profile.AvatarURLs[0] != "" {
+			avatarURL = &profile.AvatarURLs[0]
+		}
+		shortProfiles = append(shortProfiles, domain.ShortProfile{
+			ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname,
+			ProfileName: profile.ProfileName, Surname: profile.Surname,
+			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
+		})
+	}
+	var nextCursor string
+	if len(shortProfiles) > 0 {
+		nextCursor = shortProfiles[len(shortProfiles)-1].UID
+	}
+	return domain.PostLikersResponse{
+		PostUID: postUID, Profiles: shortProfiles, Cursor: cursorUID,
+		Limit: limit, HasMore: hasMore, NextCursor: nextCursor,
+	}, nil
+}
+
+// ReadProfilePostsByUUID получает внутренний ID профиля через User service и возвращает страницу постов по UUID
+func (r *PostRepository) ReadProfilePostsByUUID(ctx context.Context, profileUID, cursorUID string, limit int) ([]domain.Post, string, bool, error) {
+	if r.profiles == nil {
+		return nil, "", false, ErrProfileServiceUnavailable
+	}
+	profileID, err := r.profiles.GetProfileIDByUID(ctx, profileUID)
+	if err != nil {
+		return nil, "", false, err
+	}
+	limit = normalizeLimit(limit, 10)
+	rows, err := r.pool.Query(ctx, readProfilePostsByUUIDQuery, profileID, cursorUID, limit+1)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer rows.Close()
+	posts := make([]domain.Post, 0, limit)
+	for rows.Next() {
+		post, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, "", false, scanErr
+		}
+		posts = append(posts, post)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(posts) > limit
+	if hasMore {
+		posts = posts[:limit]
+	}
+	var nextUID string
+	if len(posts) > 0 {
+		nextUID = posts[len(posts)-1].UID
+	}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return nil, "", false, err
+	}
+	return posts, nextUID, hasMore, nil
+}
+
+// ReadFeedPostsByUUID возвращает ленту
+func (r *PostRepository) ReadFeedPostsByUUID(ctx context.Context, cursorUID string, limit int) ([]domain.Post, string, bool, error) {
+	limit = normalizeLimit(limit, 100)
+	rows, err := r.pool.Query(ctx, readFeedPostsByUUIDQuery, cursorUID, limit+1)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer rows.Close()
+	posts := make([]domain.Post, 0, limit)
+	for rows.Next() {
+		post, scanErr := scanPost(rows)
+		if scanErr != nil {
+			return nil, "", false, scanErr
+		}
+		posts = append(posts, post)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(posts) > limit
+	if hasMore {
+		posts = posts[:limit]
+	}
+	var nextUID string
+	if len(posts) > 0 {
+		nextUID = posts[len(posts)-1].UID
+	}
+	if err := r.attachPostAuthors(ctx, posts); err != nil {
+		return nil, "", false, err
+	}
+	return posts, nextUID, hasMore, nil
 }
 
 // ReadProfilePosts возвращает посты профиля с курсорной пагинацией
@@ -166,12 +836,6 @@ func (r *PostRepository) ReadProfilePosts(
 		WHERE post.author_profile_id = $1
 			AND post.deleted_at IS NULL
 			AND ($2 = 0 OR post.id < $2)
-			AND EXISTS (
-				SELECT 1
-				FROM profile p
-				WHERE p.id = post.author_profile_id
-					AND p.deleted_at IS NULL
-			)
 		ORDER BY post.id DESC
 		LIMIT $3`
 
@@ -232,15 +896,6 @@ func (r *PostRepository) ReadRelationshipPosts(
 		FROM post
 		WHERE post.deleted_at IS NULL
 			AND ($2 = 0 OR post.id < $2)
-			AND post.author_profile_id IS NOT NULL
-
-			AND EXISTS (
-				SELECT 1
-				FROM profile p
-				WHERE p.id = post.author_profile_id
-					AND p.deleted_at IS NULL
-			)
-
 			AND EXISTS (
 				SELECT 1
 				FROM profile_relationship pr
@@ -323,7 +978,6 @@ func (r *PostRepository) ReadFeedPosts(
 		FROM post
 		WHERE post.deleted_at IS NULL
 			AND ($1 = 0 OR post.id < $1)
-			AND post.author_profile_id IS NOT NULL
 		ORDER BY post.id DESC
 		LIMIT $2`
 
@@ -448,9 +1102,11 @@ func (r *PostRepository) Delete(
 func scanPost(row rowScanner) (domain.Post, error) {
 	var (
 		id                  int64
+		uid                 pgtype.UUID
 		post_text           pgtype.Text
 		author_profile_id   pgtype.Int8
 		author_community_id pgtype.Int8
+		repost_from         pgtype.Int8
 		createdAt           pgtype.Timestamptz
 		updatedAt           pgtype.Timestamptz
 		deletedAt           pgtype.Timestamptz
@@ -458,9 +1114,11 @@ func scanPost(row rowScanner) (domain.Post, error) {
 
 	dest := []any{
 		&id,
+		&uid,
 		&post_text,
 		&author_profile_id,
 		&author_community_id,
+		&repost_from,
 		&createdAt,
 		&updatedAt,
 		&deletedAt,
@@ -472,9 +1130,11 @@ func scanPost(row rowScanner) (domain.Post, error) {
 
 	post := domain.Post{
 		ID:                id,
+		UID:               uuidString(uid),
 		PostText:          textPointer(post_text),
 		AuthorProfileID:   int64Pointer(author_profile_id),
 		AuthorCommunityID: int64Pointer(author_community_id),
+		RepostFrom:        int64Pointer(repost_from),
 		CreatedAt:         createdAt.Time,
 		UpdatedAt:         timestampPointer(updatedAt),
 		DeletedAt:         timestampPointer(deletedAt),
@@ -483,86 +1143,103 @@ func scanPost(row rowScanner) (domain.Post, error) {
 	return post, nil
 }
 
-// attachPostAuthors добавляет авторов к постам двумя batch-запросами.
+// attachPostAuthors получает авторов пакетно только через User service.
 func (r *PostRepository) attachPostAuthors(ctx context.Context, posts []domain.Post) error {
 	profileIDs := make([]int64, 0, len(posts))
 	seen := make(map[int64]struct{}, len(posts))
+	communityIDs := make([]int64, 0, len(posts))
+	communitySeen := make(map[int64]struct{}, len(posts))
 	for _, post := range posts {
-		if post.AuthorProfileID == nil {
-			continue
+		if post.AuthorProfileID != nil {
+			if _, ok := seen[*post.AuthorProfileID]; !ok {
+				seen[*post.AuthorProfileID] = struct{}{}
+				profileIDs = append(profileIDs, *post.AuthorProfileID)
+			}
 		}
-		if _, ok := seen[*post.AuthorProfileID]; ok {
-			continue
+		if post.AuthorCommunityID != nil {
+			if _, ok := communitySeen[*post.AuthorCommunityID]; !ok {
+				communitySeen[*post.AuthorCommunityID] = struct{}{}
+				communityIDs = append(communityIDs, *post.AuthorCommunityID)
+			}
 		}
-		seen[*post.AuthorProfileID] = struct{}{}
-		profileIDs = append(profileIDs, *post.AuthorProfileID)
 	}
-	if len(profileIDs) == 0 {
-		return nil
-	}
-
-	authors := make(map[int64]domain.Author, len(profileIDs))
-	rows, err := r.pool.Query(ctx, postAuthorsQuery, profileIDs)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var (
-			profileID int64
-			name      string
-		)
-		if err := rows.Scan(&profileID, &name); err != nil {
-			rows.Close()
+	profileAuthors := make(map[int64]domain.Author, len(profileIDs))
+	profileUIDs := make(map[int64]string, len(profileIDs))
+	if len(profileIDs) > 0 {
+		if r.profiles == nil {
+			return ErrProfileServiceUnavailable
+		}
+		profiles, err := r.profiles.GetProfilesByIDs(ctx, profileIDs)
+		if err != nil {
 			return err
 		}
-		authors[profileID] = domain.Author{
-			Name: name,
-			Type: domain.AuthorProfile,
+		for _, profile := range profiles {
+			name := strings.TrimSpace(strings.TrimSpace(derefString(profile.Surname)) + " " + strings.TrimSpace(derefString(profile.ProfileName)))
+			if name == "" {
+				name = profile.Nickname
+			}
+			var avatarURL string
+			if len(profile.AvatarURLs) > 0 {
+				avatarURL = profile.AvatarURLs[0]
+			}
+			profileAuthors[profile.ID] = domain.Author{Name: name, AvatarURL: avatarURL, Type: domain.AuthorProfile}
+			profileUIDs[profile.ID] = profile.UID
 		}
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	rows.Close()
-
-	rows, err = r.pool.Query(ctx, postAuthorAvatarsQuery, profileIDs)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var (
-			profileID int64
-			avatarURL string
-		)
-		if err := rows.Scan(&profileID, &avatarURL); err != nil {
-			rows.Close()
+	communityAuthors := make(map[int64]domain.Author, len(communityIDs))
+	communityUIDs := make(map[int64]string, len(communityIDs))
+	if len(communityIDs) > 0 {
+		if r.communities == nil {
+			return ErrCommunityServiceUnavailable
+		}
+		communities, err := r.communities.GetCommunitiesByIDs(ctx, communityIDs)
+		if err != nil {
 			return err
 		}
-		author := authors[profileID]
-		author.AvatarURL = avatarURL
-		authors[profileID] = author
+		for _, community := range communities {
+			communityAuthors[community.ID] = domain.Author{Name: community.Name, AvatarURL: derefString(community.AvatarURL), Type: domain.AuthorCommunity}
+			communityUIDs[community.ID] = community.UID
+		}
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	rows.Close()
-
 	for index := range posts {
+		if posts[index].AuthorCommunityID != nil {
+			id := *posts[index].AuthorCommunityID
+			if author, ok := communityAuthors[id]; ok {
+				posts[index].Author = author
+				if uid := communityUIDs[id]; uid != "" {
+					posts[index].AuthorCommunityUID = &uid
+				}
+			}
+			continue
+		}
 		if posts[index].AuthorProfileID == nil {
 			continue
 		}
-		if author, ok := authors[*posts[index].AuthorProfileID]; ok {
+		id := *posts[index].AuthorProfileID
+		if author, ok := profileAuthors[id]; ok {
 			posts[index].Author = author
+			if uid := profileUIDs[id]; uid != "" {
+				posts[index].AuthorProfileUID = &uid
+			}
 		}
 	}
 	return nil
 }
 
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
 func normalizePostError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPostNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "post_active_profile_repost_unique" {
+		return ErrPostAlreadyReposted
 	}
 	return err
 }

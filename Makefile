@@ -1,39 +1,56 @@
-.PHONY: help restart swagger test-coverage deploy
+.PHONY: restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
 
-help:
-	@echo "---------------------------------------------------------------------------------"
-	@echo "KVMM Makefile"
-	@echo ""
-	@echo "	make restart"
-	@echo "		Rebuild Docker images and restart all containers"
-	@echo ""
-	@echo "	make swagger"
-	@echo "		Generate Swagger API documentation"
-	@echo ""
-	@echo "	make test-coverage"
-	@echo "		Run tests and generate a coverage report"
-	@echo ""
-	@echo "	make deploy FRONT_BRANCH=<branch> BACK_BRANCH=<branch>"
-	@echo "		Update frontend and backend, check .env,"
-	@echo "		rebuild Docker and start the application"
-	@echo "		Examples:"
-	@echo "			make deploy FRONT_BRANCH=develop BACK_BRANCH=feature/auth"
-	@echo "---------------------------------------------------------------------------------"
+LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
+SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
+SERVER_IMAGES := \
+	nexly/backend:latest \
+	nexly/auth:latest \
+	nexly/user:latest \
+	nexly/posts:latest \
+	nexly/community:latest \
+	nexly/onlineconf:latest \
+	nexly/frontend:latest
 
-# Restart containers with rebuilding of images
-restart:
+restart-local:
+	$(LOCAL_COMPOSE) down
+	$(LOCAL_COMPOSE) up -d --build --force-recreate
+
+# Server restart: removes old containers and starts only preloaded images, without build.
+restart-server:
 	docker compose down
-	docker compose up -d --build
+	docker compose up -d --no-build --force-recreate
+
+# Builds linux/amd64 images for the server and saves only Nexly images into one archive.
+build-server-images:
+	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build backend auth user posts community onlineconf frontend
+	mkdir -p $$(dirname "$(SERVER_IMAGE_ARCHIVE)")
+	docker save $(SERVER_IMAGES) | gzip > "$(SERVER_IMAGE_ARCHIVE)"
+	@echo "Server archive created: $(SERVER_IMAGE_ARCHIVE)"
+
+# Loads an archive produced by build-server-images. Run it on the server after copying the archive.
+load-server-images:
+	test -f "$(SERVER_IMAGE_ARCHIVE)"
+	gzip -dc "$(SERVER_IMAGE_ARCHIVE)" | docker load
 
 # Generate Swagger API documentation
 swagger:
 	swag init -g doc.go -d internal/handler,internal/domain -o internal/docs --parseInternal --parseDependency --v3.1
 
+# Generate Go protobuf messages and gRPC clients/servers from API contracts.
+proto:
+	protoc -I . \
+		--go_out=. --go_opt=module=kvmm \
+		--go-grpc_out=. --go-grpc_opt=module=kvmm \
+		api/proto/auth/v1/session.proto \
+		api/proto/user/v1/user.proto \
+		api/proto/community/v1/community.proto \
+		api/proto/onlineconf/v1/onlineconf.proto
+
 # Run tests and generate coverage report
 test:
 	go test -coverpkg=./internal/... -coverprofile=coverage.out ./internal/...
-	grep -v '/internal/mocks/' coverage.out > coverage-no-mocks.out
-	go tool cover -func=coverage-no-mocks.out | tail -1
+	grep -v -E '/internal/(mocks|docs)/|/doc\\.go:' coverage.out > coverage-app.out
+	go tool cover -func=coverage-app.out | tail -1
 
 # Generate mocks
 MOCKGEN := go run go.uber.org/mock/mockgen
@@ -66,70 +83,28 @@ mocks:
 		-destination=internal/mocks/session/mock.go \
 		-package=sessionmock
 
+	$(MOCKGEN) -source=internal/usecase/community/usecase.go \
+		-destination=internal/mocks/community/mock.go \
+		-package=communitymock
+
+	$(MOCKGEN) -source=internal/usecase/onlineconf/entries.go \
+		-destination=internal/mocks/onlineconf/mock.go \
+		-package=onlineconfmock
+
+	$(MOCKGEN) -source=internal/usecase/onlineconf/bootstrap.go \
+		-destination=internal/mocks/onlineconf/bootstrap_mock.go \
+		-package=onlineconfmock
+
 	gofmt -w internal/mocks
 
 # Run database migrations
-db-migrate:
-	migrate \
-		-path ./db/migrations \
-		-database "$(DATABASE_URL)" \
-		up
+-include deploy/.env
+MIGRATIONS_PATH ?= ./db/migrations
 
-# Deploy
-FRONT_DIR := /home/ubuntu/kvmm/FRONT_2026_2_KVMM
-BACK_DIR := /home/ubuntu/kvmm/BACK_2026_2_KVMM
-deploy:
-	@if [ -z "$(FRONT_BRANCH)" ]; then \
-		echo "Error: FRONT_BRANCH is not specified"; \
-		echo "Usage: make deploy FRONT_BRANCH=<branch> BACK_BRANCH=<branch>"; \
-		exit 1; \
-	fi
-	@if [ -z "$(BACK_BRANCH)" ]; then \
-		echo "Error: BACK_BRANCH is not specified"; \
-		echo "Usage: make deploy FRONT_BRANCH=<branch> BACK_BRANCH=<branch>"; \
-		exit 1; \
-	fi
+DATABASE_LOCAL_HOST_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable
 
-	@echo "======================================"
-	@echo "Deploy"
-	@echo "Frontend branch: $(FRONT_BRANCH)"
-	@echo "Backend branch:	$(BACK_BRANCH)"
-	@echo "======================================"
+migrate-up:
+	migrate -path $(MIGRATIONS_PATH) -database "$(DATABASE_LOCAL_HOST_URL)" up
 
-	@echo ">>> Updating frontend..."
-	cd $(FRONT_DIR) && \
-	git checkout $(FRONT_BRANCH) && \
-	git pull origin $(FRONT_BRANCH)
-
-	@echo ">>> Updating backend..."
-	cd $(BACK_DIR) && \
-	git checkout $(BACK_BRANCH) && \
-	git pull origin $(BACK_BRANCH)
-
-	@echo ">>> Checking .env..."
-	@if [ -f "$(BACK_DIR)/deploy/.env" ]; then \
-		echo "======================================"; \
-		echo "Backend .env:"; \
-		echo "======================================"; \
-		cat "$(BACK_DIR)/deploy/.env"; \
-		echo "======================================"; \
-	else \
-		echo "======================================"; \
-		echo "ERROR: .env file not found!"; \
-		exit 1; \
-	fi
-
-	@echo ">>> Building and starting Docker..."
-	cd $(BACK_DIR) && \
-	$(COMPOSE) up -d --build
-
-	@echo ">>> Removing unused Docker images..."
-	docker image prune -f
-
-	@echo ">>> Docker status..."
-	cd $(BACK_DIR) && \
-	$(COMPOSE) ps
-
-	@echo "======================================"
-	@echo "Deploy completed!"
-	@echo "======================================"
+migrate-down:
+	migrate -path $(MIGRATIONS_PATH) -database "$(DATABASE_LOCAL_HOST_URL)" down

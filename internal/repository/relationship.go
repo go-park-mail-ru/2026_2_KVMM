@@ -40,6 +40,30 @@ const relationshipColumns = `
 const relationshipPairLockQuery = `
 	SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
 
+// AcceptByUUID подтверждает запрос по UUID второго профиля
+func (r *RelationshipRepository) AcceptByUUID(ctx context.Context, profileID int64, profileUID, typeName string) (domain.ProfileRelationship, error) {
+	relationship, err := scanRelationship(r.pool.QueryRow(ctx, acceptRelationshipByUUIDQuery, profileUID, profileID, strings.TrimSpace(typeName)))
+	if err != nil {
+		return domain.ProfileRelationship{}, normalizeRelationshipError(err)
+	}
+	if err := r.attachRelationshipProfile(ctx, &relationship, profileID); err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	return relationship, nil
+}
+
+// CancelByUUID закрывает связь по UUID второго профиля
+func (r *RelationshipRepository) CancelByUUID(ctx context.Context, profileID int64, profileUID, typeName string) (domain.ProfileRelationship, error) {
+	relationship, err := scanRelationship(r.pool.QueryRow(ctx, cancelRelationshipByUUIDQuery, profileID, profileUID, strings.TrimSpace(typeName)))
+	if err != nil {
+		return domain.ProfileRelationship{}, normalizeRelationshipError(err)
+	}
+	if err := r.attachRelationshipProfile(ctx, &relationship, profileID); err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	return relationship, nil
+}
+
 const relationshipPairQuery = `
 	SELECT ` + relationshipColumns + `
 	FROM profile_relationship
@@ -57,6 +81,61 @@ const createRelationshipQuery = `
 	)
 	VALUES ($1, $2, 'request', $3)
 	RETURNING ` + relationshipColumns
+
+const relationshipPairByUUIDQuery = `
+	SELECT ` + relationshipColumns + `
+	FROM profile_relationship
+	WHERE (profile_id_master = $1 AND profile_id_slave = (
+		SELECT id FROM profile WHERE uid = $2::uuid AND deleted_at IS NULL
+	))
+	   OR (profile_id_master = (
+		SELECT id FROM profile WHERE uid = $2::uuid AND deleted_at IS NULL
+	   ) AND profile_id_slave = $1)
+	ORDER BY deleted_at NULLS FIRST, created_at DESC
+	FOR UPDATE`
+
+const updateRelationshipRequestByUUIDQuery = `
+	UPDATE profile_relationship
+	SET relationships_status = 'request',
+		relationships_type = $3,
+		created_at = CURRENT_TIMESTAMP,
+		updated_at = CURRENT_TIMESTAMP,
+		deleted_at = NULL
+	WHERE profile_id_master = $1
+	  AND profile_id_slave = (
+		SELECT id FROM profile WHERE uid = $2::uuid AND deleted_at IS NULL
+	  )
+	RETURNING ` + relationshipColumns
+
+const archiveRelationshipPairByUUIDQuery = `
+	UPDATE profile_relationship
+	SET deleted_at = CURRENT_TIMESTAMP,
+		updated_at = CURRENT_TIMESTAMP
+	WHERE ((profile_id_master = $1 AND profile_id_slave = (
+			SELECT id FROM profile WHERE uid = $2::uuid
+		))
+	    OR (profile_id_master = (SELECT id FROM profile WHERE uid = $2::uuid)
+			AND profile_id_slave = $1))
+		AND deleted_at IS NULL`
+
+const createRelationshipByUUIDQuery = `
+	INSERT INTO profile_relationship (
+		profile_id_master,
+		profile_id_slave,
+		relationships_status,
+		relationships_type
+	)
+	SELECT $1, p.id, 'request', $2
+	FROM profile p
+	WHERE p.uid = $3::uuid
+	  AND p.deleted_at IS NULL
+	RETURNING ` + relationshipColumns
+
+const countActiveProfilesByUUIDForRelationshipQuery = `
+	SELECT COUNT(*)
+	FROM profile
+	WHERE deleted_at IS NULL
+	  AND (id = $1 OR uid = $2::uuid)`
 
 const updateRelationshipRequestQuery = `
 	UPDATE profile_relationship
@@ -84,8 +163,11 @@ const listRelationshipsQuery = `
 		AND (profile_id_master = $1 OR profile_id_slave = $1)
 		AND ($2 = '' OR relationships_status::TEXT = $2)
 		AND ($3 = '' OR relationships_type = $3)
-	ORDER BY created_at DESC, profile_id_master DESC, profile_id_slave DESC
-	OFFSET $4
+	AND (
+		$4 = '' OR CASE WHEN profile_id_master = $1 THEN profile_id_slave ELSE profile_id_master END <
+			COALESCE((SELECT id FROM profile WHERE uid = $4::uuid), 9223372036854775807)
+	)
+	ORDER BY CASE WHEN profile_id_master = $1 THEN profile_id_slave ELSE profile_id_master END DESC
 	LIMIT $5`
 
 const listIncomingRequestsQuery = `
@@ -95,8 +177,8 @@ const listIncomingRequestsQuery = `
 		AND relationships_status = 'request'
 		AND profile_id_slave = $1
 		AND ($2 = '' OR relationships_type = $2)
-	ORDER BY created_at DESC, profile_id_master DESC
-	OFFSET $3
+	AND ($3 = '' OR profile_id_master < COALESCE((SELECT id FROM profile WHERE uid = $3::uuid), 9223372036854775807))
+	ORDER BY profile_id_master DESC
 	LIMIT $4`
 
 const listTypesQuery = `
@@ -138,6 +220,7 @@ const suggestionCandidatesQuery = `
 const shortProfilesQuery = `
 	SELECT
 		p.id,
+		p.uid,
 		p.nickname,
 		p.profile_name,
 		p.surname,
@@ -181,6 +264,17 @@ const acceptRelationshipQuery = `
 		AND deleted_at IS NULL
 	RETURNING ` + relationshipColumns
 
+const acceptRelationshipByUUIDQuery = `
+	UPDATE profile_relationship
+	SET relationships_status = 'accepted',
+		updated_at = CURRENT_TIMESTAMP
+	WHERE profile_id_master = (SELECT id FROM profile WHERE uid = $1::uuid)
+		AND profile_id_slave = $2
+		AND relationships_type = $3
+		AND relationships_status = 'request'
+		AND deleted_at IS NULL
+	RETURNING ` + relationshipColumns
+
 const cancelRelationshipQuery = `
 	UPDATE profile_relationship
 	SET relationships_status = 'canceled',
@@ -193,6 +287,91 @@ const cancelRelationshipQuery = `
 			OR (profile_id_master = $2 AND profile_id_slave = $1)
 		)
 	RETURNING ` + relationshipColumns
+
+const cancelRelationshipByUUIDQuery = `
+	UPDATE profile_relationship
+	SET relationships_status = 'canceled',
+		updated_at = CURRENT_TIMESTAMP
+	WHERE deleted_at IS NULL
+		AND relationships_status <> 'canceled'
+		AND relationships_type = $3
+		AND (
+			(profile_id_master = $1 AND profile_id_slave = (SELECT id FROM profile WHERE uid = $2::uuid))
+			OR (profile_id_master = (SELECT id FROM profile WHERE uid = $2::uuid) AND profile_id_slave = $1)
+		)
+	RETURNING ` + relationshipColumns
+
+// CreateByUUID создаёт запрос на связь, используя UUID второго профиля
+func (r *RelationshipRepository) CreateByUUID(
+	ctx context.Context,
+	masterID int64,
+	profileUID string,
+	typeName string,
+) (domain.ProfileRelationship, error) {
+	typeName = strings.TrimSpace(typeName)
+	profileUID = strings.TrimSpace(profileUID)
+	if masterID <= 0 || profileUID == "" || typeName == "" || len([]rune(typeName)) > 32 {
+		return domain.ProfileRelationship{}, ErrInvalidRelationship
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	lockKey := fmt.Sprintf("profile-relationship:%d:%s", masterID, profileUID)
+	if _, err = tx.Exec(ctx, relationshipPairLockQuery, lockKey); err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+
+	var profileCount int
+	if err = tx.QueryRow(ctx, countActiveProfilesByUUIDForRelationshipQuery, masterID, profileUID).Scan(&profileCount); err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	if profileCount != 2 {
+		return domain.ProfileRelationship{}, ErrProfileNotFound
+	}
+
+	rows, err := tx.Query(ctx, relationshipPairByUUIDQuery, masterID, profileUID)
+	if err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	for rows.Next() {
+		relationship, scanErr := scanRelationship(rows)
+		if scanErr != nil {
+			rows.Close()
+			return domain.ProfileRelationship{}, scanErr
+		}
+		if relationship.DeletedAt == nil && relationship.RelationshipsStatus != domain.RelationshipCanceled {
+			rows.Close()
+			return domain.ProfileRelationship{}, ErrRelationshipConflict
+		}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return domain.ProfileRelationship{}, err
+	}
+	rows.Close()
+
+	created, err := scanRelationship(tx.QueryRow(ctx, updateRelationshipRequestByUUIDQuery, masterID, profileUID, typeName))
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, err = tx.Exec(ctx, archiveRelationshipPairByUUIDQuery, masterID, profileUID); err != nil {
+			return domain.ProfileRelationship{}, err
+		}
+		created, err = scanRelationship(tx.QueryRow(ctx, createRelationshipByUUIDQuery, masterID, typeName, profileUID))
+	}
+	if err != nil {
+		return domain.ProfileRelationship{}, normalizeRelationshipError(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	if err := r.attachRelationshipProfile(ctx, &created, masterID); err != nil {
+		return domain.ProfileRelationship{}, err
+	}
+	return created, nil
+}
 
 type suggestionCandidate struct {
 	ProfileID   int64
@@ -301,7 +480,7 @@ func (r *RelationshipRepository) Requests(
 	ctx context.Context,
 	profileID int64,
 	typeName string,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipsResponse, error) {
 	return r.list(ctx, listIncomingRequestsQuery, profileID, "", strings.TrimSpace(typeName), cursor, limit)
@@ -336,13 +515,12 @@ func (r *RelationshipRepository) Types(ctx context.Context, profileID int64) (do
 func (r *RelationshipRepository) Suggestions(
 	ctx context.Context,
 	profileID int64,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipSuggestionsResponse, error) {
 	if profileID <= 0 {
 		return domain.RelationshipSuggestionsResponse{}, ErrProfileNotFound
 	}
-	cursor = normalizeCursor(cursor)
 	limit = normalizeLimit(limit, 10)
 
 	response := domain.RelationshipSuggestionsResponse{
@@ -397,7 +575,7 @@ func (r *RelationshipRepository) Suggestions(
 	}
 
 	page := suggestionPage(filtered, cursor, limit)
-	response.Profiles, response.NextCursor, response.HasMore = paginateSuggestions(page, limit, cursor)
+	response.Profiles, response.NextCursor, response.HasMore = paginateSuggestions(page, limit)
 	return response, nil
 }
 
@@ -457,6 +635,7 @@ func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileI
 	for rows.Next() {
 		var (
 			profile     domain.ShortProfile
+			uid         pgtype.UUID
 			profileName pgtype.Text
 			surname     pgtype.Text
 			patronymic  pgtype.Text
@@ -464,6 +643,7 @@ func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileI
 		)
 		if err := rows.Scan(
 			&profile.ID,
+			&uid,
 			&profile.Nickname,
 			&profileName,
 			&surname,
@@ -472,6 +652,7 @@ func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileI
 		); err != nil {
 			return nil, err
 		}
+		profile.UID = uuidString(uid)
 		profile.ProfileName = textPointer(profileName)
 		profile.Surname = textPointer(surname)
 		profile.Patronymic = textPointer(patronymic)
@@ -507,11 +688,17 @@ func (r *RelationshipRepository) findDirectRelationshipProfiles(ctx context.Cont
 }
 
 // suggestionPage оставляет текущую страницу и один дополнительный элемент для проверки HasMore
-func suggestionPage(items []domain.RelationshipSuggestion, cursor int64, limit int) []domain.RelationshipSuggestion {
-	if cursor >= int64(len(items)) {
-		return items[:0]
+func suggestionPage(items []domain.RelationshipSuggestion, cursor string, limit int) []domain.RelationshipSuggestion {
+	start := 0
+	if cursor != "" {
+		start = len(items)
+		for index, item := range items {
+			if item.Profile.UID == cursor {
+				start = index + 1
+				break
+			}
+		}
 	}
-	start := int(cursor)
 	end := start + limit + 1
 	if end > len(items) {
 		end = len(items)
@@ -575,13 +762,12 @@ func (r *RelationshipRepository) list(
 	profileID int64,
 	firstFilter string,
 	secondFilter string,
-	cursor int64,
+	cursor string,
 	limit int,
 ) (domain.RelationshipsResponse, error) {
 	if profileID <= 0 {
 		return domain.RelationshipsResponse{}, ErrProfileNotFound
 	}
-	cursor = normalizeCursor(cursor)
 	limit = normalizeLimit(limit, 10)
 	response := domain.RelationshipsResponse{
 		Relationships: make([]domain.ProfileRelationship, 0),
@@ -611,14 +797,10 @@ func (r *RelationshipRepository) list(
 	if err := rows.Err(); err != nil {
 		return response, err
 	}
-	response.Relationships, response.NextCursor, response.HasMore = paginateRelationships(
-		response.Relationships,
-		limit,
-		cursor,
-	)
 	if err := r.attachRelationshipsProfiles(ctx, response.Relationships, profileID); err != nil {
 		return response, err
 	}
+	response.Relationships, response.NextCursor, response.HasMore = paginateRelationships(response.Relationships, limit)
 	return response, nil
 }
 
@@ -712,31 +894,29 @@ func scanRelationship(row rowScanner) (domain.ProfileRelationship, error) {
 func paginateRelationships(
 	items []domain.ProfileRelationship,
 	limit int,
-	cursor int64,
-) ([]domain.ProfileRelationship, int64, bool) {
+) ([]domain.ProfileRelationship, string, bool) {
 	hasMore := len(items) > limit
 	if hasMore {
 		items = items[:limit]
 	}
 	if !hasMore {
-		return items, 0, false
+		return items, "", false
 	}
-	return items, cursor + int64(len(items)), true
+	return items, items[len(items)-1].Profile.UID, true
 }
 
 func paginateSuggestions(
 	items []domain.RelationshipSuggestion,
 	limit int,
-	cursor int64,
-) ([]domain.RelationshipSuggestion, int64, bool) {
+) ([]domain.RelationshipSuggestion, string, bool) {
 	hasMore := len(items) > limit
 	if hasMore {
 		items = items[:limit]
 	}
 	if !hasMore {
-		return items, 0, false
+		return items, "", false
 	}
-	return items, cursor + int64(len(items)), true
+	return items, items[len(items)-1].Profile.UID, true
 }
 
 func normalizeRelationshipError(err error) error {

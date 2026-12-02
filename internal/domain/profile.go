@@ -4,6 +4,8 @@ import "time"
 
 const MaxAvatarSize = 10 << 20
 
+const MaxProfileInterests = 20
+
 type Gender string
 
 const (
@@ -14,7 +16,8 @@ const (
 
 // Profile — публичные данные пользователя
 type Profile struct {
-	ID          int64      `json:"id" example:"1"`
+	ID          int64      `json:"-"`
+	UID         string     `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
 	Nickname    string     `json:"nickname" example:"ivan_petrov"`
 	Email       *string    `json:"email,omitempty" example:"ivan@example.com"`
 	PhoneNumber *string    `json:"phone_number,omitempty" example:"+79999999999"`
@@ -24,10 +27,32 @@ type Profile struct {
 	Gender      *Gender    `json:"gender,omitempty" example:"male" enums:"male,female,other"`
 	Birthday    *time.Time `json:"birthday,omitempty" example:"2000-05-14T00:00:00Z"`
 	Bio         *string    `json:"bio,omitempty" example:"hi!"`
+	City        *string    `json:"city,omitempty" example:"Москва"`
+	Education   *string    `json:"education,omitempty" example:"МГУ"`
+	Workplace   *string    `json:"workplace,omitempty" example:"ООО Пример"`
 	AvatarURLs  []string   `json:"avatar_urls,omitempty" example:"/api/media/avatar1.png"`
 	CreatedAt   time.Time  `json:"created_at" example:"2026-01-01T12:00:00Z"`
 	UpdatedAt   *time.Time `json:"updated_at,omitempty" example:"2026-01-02T12:00:00Z"`
 	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+}
+
+type ShortProfile struct {
+	ID          int64   `json:"-" example:"1"`
+	UID         string  `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Nickname    string  `json:"nickname" example:"ivan_petrov"`
+	ProfileName *string `json:"profile_name,omitempty" example:"Иван"`
+	Surname     *string `json:"surname,omitempty" example:"Иванов"`
+	Patronymic  *string `json:"patronymic,omitempty" example:"Иванович"`
+	AvatarURL   *string `json:"avatar_url,omitempty" example:"/api/media/avatar1.png"`
+}
+
+// PopularProfilesResponse содержит страницу пользователей, отсортированных по социальной популярности.
+type PopularProfilesResponse struct {
+	Profiles   []ShortProfile `json:"profiles"`
+	Cursor     string         `json:"cursor,omitempty"`
+	Limit      int            `json:"limit"`
+	HasMore    bool           `json:"has_more"`
+	NextCursor string         `json:"next_cursor,omitempty"`
 }
 
 // UpdateProfileRequest — поля, которые можно изменить в профиле
@@ -43,12 +68,15 @@ type UpdateProfileRequest struct {
 	Surname     *string `json:"surname,omitempty" example:"Иванов" validate:"omitempty,min=2,max=32"`
 	Patronymic  *string `json:"patronymic,omitempty" example:"Иванович" validate:"omitempty,min=2,max=32"`
 
-	Gender   *Gender `json:"gender,omitempty" example:"male" validate:"omitempty,oneof=male female"`
-	Birthday *string `json:"birthday,omitempty" example:"2000-05-14" validate:"omitempty"`
-	Bio      *string `json:"bio,omitempty" example:"hi!" validate:"omitempty,max=256"`
+	Gender    *Gender `json:"gender,omitempty" example:"male" validate:"omitempty,oneof=male female"`
+	Birthday  *string `json:"birthday,omitempty" example:"2000-05-14" validate:"omitempty"`
+	Bio       *string `json:"bio,omitempty" example:"hi!" validate:"omitempty,max=256"`
+	City      *string `json:"city,omitempty" example:"Москва" validate:"omitempty,max=128"`
+	Education *string `json:"education,omitempty" example:"МГУ" validate:"omitempty,max=256"`
+	Workplace *string `json:"workplace,omitempty" example:"ООО Пример" validate:"omitempty,max=256"`
 }
 
-// UploadAvatarRequest содержит бинарник новой аватарки
+// UploadAvatarRequest содержит бинарные данные новой аватарки
 type UploadAvatarRequest struct {
 	Data        []byte
 	ContentType string
@@ -56,7 +84,8 @@ type UploadAvatarRequest struct {
 
 // Avatar описывает загруженную аватарку пользователя
 type Avatar struct {
-	ID        int64     `json:"id" example:"1"`
+	ID        int64     `json:"-"`
+	UID       string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
 	URL       string    `json:"url" example:"/api/media/avatars/abc.png"`
 	CreatedAt time.Time `json:"created_at" example:"2026-01-01T12:00:00Z"`
 }
@@ -64,4 +93,22 @@ type Avatar struct {
 // AvatarsResponse содержит активные аватарки пользователя
 type AvatarsResponse struct {
 	Avatars []Avatar `json:"avatars"`
+}
+
+// Interest описывает один интерес пользователя.
+type Interest struct {
+	UID       string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Name      string    `json:"name" example:"Программирование"`
+	CreatedAt time.Time `json:"created_at" example:"2026-01-01T12:00:00Z"`
+}
+
+// ProfileInterestsResponse содержит интересы конкретного пользователя.
+type ProfileInterestsResponse struct {
+	ProfileUID string     `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Interests  []Interest `json:"interests"`
+}
+
+// CreateInterestRequest содержит новый интерес текущего пользователя.
+type CreateInterestRequest struct {
+	Name string `json:"name" example:"Программирование"`
 }

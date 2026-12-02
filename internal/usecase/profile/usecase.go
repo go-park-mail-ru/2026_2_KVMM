@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
@@ -15,18 +16,25 @@ import (
 )
 
 var (
-	ErrUnauthorized    = sessionusecase.ErrUnauthorized
-	ErrInvalidCSRF     = sessionusecase.ErrInvalidCSRF
-	ErrProfileNotFound = repository.ErrProfileNotFound
-	ErrConflict        = repository.ErrProfileConflict
-	ErrEmailConfirm    = errors.New("email change requires confirmation")
-	ErrAvatarLimit     = repository.ErrAvatarLimit
-	ErrAvatarNotFound  = repository.ErrAvatarNotFound
-	ErrInvalidAvatar   = repository.ErrInvalidAvatar
+	ErrUnauthorized         = sessionusecase.ErrUnauthorized
+	ErrInvalidCSRF          = sessionusecase.ErrInvalidCSRF
+	ErrProfileNotFound      = repository.ErrProfileNotFound
+	ErrConflict             = repository.ErrProfileConflict
+	ErrEmailConfirm         = errors.New("email change requires confirmation")
+	ErrAvatarLimit          = repository.ErrAvatarLimit
+	ErrAvatarNotFound       = repository.ErrAvatarNotFound
+	ErrInvalidAvatar        = repository.ErrInvalidAvatar
+	ErrPopularUnavailable   = errors.New("popular profiles repository unavailable")
+	ErrInterestsUnavailable = errors.New("profile interests repository unavailable")
+	ErrInvalidInterest      = errors.New("interest must contain 1 to 64 characters")
+	ErrInterestLimit        = repository.ErrInterestLimit
+	ErrInterestNotFound     = repository.ErrInterestNotFound
+	ErrInterestConflict     = repository.ErrInterestConflict
 )
 
 type profileRepository interface {
 	ReadByID(context.Context, int64) (domain.Profile, error)
+	SearchByUUID(context.Context, string) (domain.Profile, error)
 	ReadByLogin(context.Context, string) (domain.Profile, error)
 	Update(context.Context, int64, repository.UpdateProfileParams) (domain.Profile, error)
 }
@@ -35,13 +43,25 @@ type avatarRepository interface {
 	Create(context.Context, int64, domain.UploadAvatarRequest) (domain.Avatar, error)
 	List(context.Context, int64) (domain.AvatarsResponse, error)
 	Delete(context.Context, int64, int64) error
+	DeleteByUID(context.Context, int64, string) error
+}
+
+type popularProfilesRepository interface {
+	ListPopular(context.Context, string, int) ([]domain.Profile, string, bool, error)
+}
+
+type interestRepository interface {
+	Create(context.Context, int64, string) (domain.Interest, error)
+	List(context.Context, string) (domain.ProfileInterestsResponse, error)
+	Delete(context.Context, int64, string) error
 }
 
 // UseCase содержит бизнес-логику изменения профиля
 type UseCase struct {
-	profiles profileRepository
-	avatars  avatarRepository
-	sessions *sessionusecase.UseCase
+	profiles  profileRepository
+	avatars   avatarRepository
+	sessions  *sessionusecase.UseCase
+	interests interestRepository
 }
 
 // New создаёт usecase профиля
@@ -49,12 +69,17 @@ func New(
 	profiles profileRepository,
 	avatars avatarRepository,
 	sessions *sessionusecase.UseCase,
+	interestRepositories ...interestRepository,
 ) *UseCase {
-	return &UseCase{profiles: profiles, avatars: avatars, sessions: sessions}
+	var interests interestRepository
+	if len(interestRepositories) > 0 {
+		interests = interestRepositories[0]
+	}
+	return &UseCase{profiles: profiles, avatars: avatars, sessions: sessions, interests: interests}
 }
 
-// Search возвращает публичный профиль пользователя по логину, email или телефону
-func (u *UseCase) Search(
+// Find возвращает публичный профиль пользователя по логину, email или телефону.
+func (u *UseCase) Find(
 	ctx context.Context,
 	sessionToken string,
 	login string,
@@ -85,6 +110,111 @@ func (u *UseCase) SearchByID(
 		return domain.Profile{}, err
 	}
 	return u.attachAvatars(ctx, profile)
+}
+
+// FindByUUID возвращает публичный профиль пользователя по UUID.
+func (u *UseCase) FindByUUID(
+	ctx context.Context,
+	sessionToken string,
+	uuid string,
+) (domain.Profile, error) {
+	if _, _, err := u.sessions.Read(sessionToken); err != nil {
+		return domain.Profile{}, err
+	}
+	profile, err := u.profiles.SearchByUUID(ctx, strings.TrimSpace(uuid))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "search profile by uuid", err)
+		return domain.Profile{}, err
+	}
+	return u.attachAvatars(ctx, profile)
+}
+
+// Current возвращает текущий профиль с актуальным списком аватарок.
+func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.Profile, error) {
+	userID, _, err := u.sessions.Read(sessionToken)
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	profile, err := u.profiles.ReadByID(ctx, userID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "read current profile", err)
+		return domain.Profile{}, err
+	}
+	return u.attachAvatars(ctx, profile)
+}
+
+// Interests возвращает публичный список интересов пользователя.
+func (u *UseCase) Interests(ctx context.Context, profileUID string) (domain.ProfileInterestsResponse, error) {
+	if u.interests == nil {
+		return domain.ProfileInterestsResponse{}, ErrInterestsUnavailable
+	}
+	response, err := u.interests.List(ctx, strings.TrimSpace(profileUID))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "list interests", err)
+	}
+	return response, err
+}
+
+// AddInterest добавляет интерес текущему пользователю.
+func (u *UseCase) AddInterest(ctx context.Context, sessionToken, csrfToken, name string) (domain.Interest, error) {
+	if u.interests == nil {
+		return domain.Interest{}, ErrInterestsUnavailable
+	}
+	profileID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return domain.Interest{}, err
+	}
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) == 0 || utf8.RuneCountInString(name) > 64 {
+		return domain.Interest{}, ErrInvalidInterest
+	}
+	interest, err := u.interests.Create(ctx, profileID, name)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "create interest", err)
+	}
+	return interest, err
+}
+
+// DeleteInterest удаляет принадлежащий текущему пользователю интерес.
+func (u *UseCase) DeleteInterest(ctx context.Context, sessionToken, csrfToken, interestUID string) error {
+	if u.interests == nil {
+		return ErrInterestsUnavailable
+	}
+	profileID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return err
+	}
+	err = u.interests.Delete(ctx, profileID, strings.TrimSpace(interestUID))
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "delete interest", err)
+	}
+	return err
+}
+
+// Popular возвращает страницу наиболее популярных пользователей.
+func (u *UseCase) Popular(ctx context.Context, cursor string, limit int) (domain.PopularProfilesResponse, error) {
+	repository, ok := u.profiles.(popularProfilesRepository)
+	if !ok {
+		return domain.PopularProfilesResponse{}, ErrPopularUnavailable
+	}
+	profiles, nextCursor, hasMore, err := repository.ListPopular(ctx, cursor, limit)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "list popular", err)
+		return domain.PopularProfilesResponse{}, err
+	}
+	items := make([]domain.ShortProfile, 0, len(profiles))
+	for _, profile := range profiles {
+		var avatarURL *string
+		if len(profile.AvatarURLs) > 0 && profile.AvatarURLs[0] != "" {
+			avatarURL = &profile.AvatarURLs[0]
+		}
+		items = append(items, domain.ShortProfile{
+			ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname,
+			ProfileName: profile.ProfileName, Surname: profile.Surname,
+			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
+		})
+	}
+	return domain.PopularProfilesResponse{Profiles: items, Cursor: cursor, Limit: limit, HasMore: hasMore, NextCursor: nextCursor}, nil
 }
 
 // attachAvatars добавляет к публичному профилю его активные аватарки
@@ -125,6 +255,9 @@ func (u *UseCase) Update(
 		Patronymic:  req.Patronymic,
 		Gender:      req.Gender,
 		Bio:         req.Bio,
+		City:        req.City,
+		Education:   req.Education,
+		Workplace:   req.Workplace,
 	}
 
 	if req.Birthday != nil {
@@ -198,6 +331,24 @@ func (u *UseCase) DeleteAvatar(
 		return err
 	}
 	err = u.avatars.Delete(ctx, userID, avatarID)
+	if err != nil {
+		logging.LogUseCaseErrorContext(ctx, "profile", "delete avatar", err)
+	}
+	return err
+}
+
+// DeleteAvatarByUID удаляет аватарку текущего пользователя по UUID
+func (u *UseCase) DeleteAvatarByUID(
+	ctx context.Context,
+	sessionToken string,
+	csrfToken string,
+	avatarUID string,
+) error {
+	userID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return err
+	}
+	err = u.avatars.DeleteByUID(ctx, userID, avatarUID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "profile", "delete avatar", err)
 	}

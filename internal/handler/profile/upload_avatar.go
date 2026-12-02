@@ -28,9 +28,6 @@ const avatarFormField = "avatar"
 // @Failure 500 {object} domain.ErrorResponse
 // @Router /api/profile/avatar [post]
 func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
-	if !helpers.MethodAllowed(w, r, http.MethodPost) {
-		return
-	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, int64(domain.MaxAvatarSize)+1024*1024)
 	file, _, err := r.FormFile(avatarFormField)
@@ -58,6 +55,10 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		h.writeAvatarError(w, err)
+		return
+	}
+	if err := h.indexCurrentProfile(r.Context(), helpers.SessionCookie(r)); err != nil {
+		helpers.WriteInternalError(w, "profile.avatar.search_index", err)
 		return
 	}
 	helpers.WriteJSON(w, http.StatusCreated, avatar)

@@ -1,16 +1,88 @@
 services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.0.0
+    container_name: kvmm-elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    expose:
+      - "9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    restart: unless-stopped
+    networks:
+      - kvmm
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
   backend:
+    image: nexly/backend:latest
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        GIT_BRANCH: ${GIT_BRANCH:-unknown}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     container_name: kvmm-backend
     env_file:
       - ./deploy/.env
     expose:
       - "8080"
-    environment:
-      MEDIA_DIR: /data/media
-      MEDIA_PUBLIC_URL: /api/media
+    restart: unless-stopped
+    networks:
+      - kvmm
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_started
+
+  onlineconf:
+    image: nexly/onlineconf:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GIT_BRANCH: ${GIT_BRANCH:-unknown}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    entrypoint: ["/kvmm-onlineconf"]
+    container_name: kvmm-onlineconf
+    env_file:
+      - ./deploy/.env
+    expose:
+      - "8085"
+      - "9093"
+    restart: unless-stopped
+    networks:
+      - kvmm
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_started
+      user:
+        condition: service_started
+
+  user:
+    image: nexly/user:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GIT_BRANCH: ${GIT_BRANCH:-unknown}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    entrypoint: ["/kvmm-user"]
+    container_name: kvmm-user
+    env_file:
+      - ./deploy/.env
+    expose:
+      - "8082"
+      - "9091"
     volumes:
       - media_data:/data/media
     restart: unless-stopped
@@ -19,8 +91,96 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      auth:
+        condition: service_started
+      elasticsearch:
+        condition: service_healthy
+
+  posts:
+    image: nexly/posts:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GIT_BRANCH: ${GIT_BRANCH:-unknown}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    entrypoint: ["/kvmm-posts"]
+    container_name: kvmm-posts
+    env_file:
+      - ./deploy/.env
+    expose:
+      - "8083"
+    restart: unless-stopped
+    networks:
+      - kvmm
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_started
+      user:
+        condition: service_started
+      community:
+        condition: service_started
+
+  community:
+    image: nexly/community:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GIT_BRANCH: ${GIT_BRANCH:-unknown}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    entrypoint: ["/kvmm-community"]
+    container_name: kvmm-community
+    env_file:
+      - ./deploy/.env
+    expose:
+      - "8084"
+      - "9092"
+    volumes:
+      - media_data:/data/media
+    restart: unless-stopped
+    networks:
+      - kvmm
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_started
+      elasticsearch:
+        condition: service_healthy
+      user:
+        condition: service_started
+
+  auth:
+    image: nexly/auth:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GIT_BRANCH: ${GIT_BRANCH:-unknown}
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    entrypoint: ["/kvmm-auth"]
+    container_name: kvmm-auth
+    env_file:
+      - ./deploy/.env
+    expose:
+      - "8081"
+      - "9090"
+    restart: unless-stopped
+    networks:
+      - kvmm
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
 
   frontend:
+    image: nexly/frontend:latest
     build:
       context: ../FRONT_2026_2_KVMM
       dockerfile: Dockerfile
@@ -43,9 +203,63 @@ services:
       - ./pkg/public:/usr/share/nginx/html/public:ro
       - ./certs:/etc/nginx/certs:ro
       - ./internal/docs:/usr/share/nginx/html/docs:ro
+      # - /home/ubuntu/pitch:/usr/share/nginx/html/pitch:ro
     depends_on:
       - backend
+      - auth
+      - user
+      - posts
+      - community
+      - onlineconf
       - frontend
+    restart: unless-stopped
+    networks:
+      - kvmm
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: kvmm-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+    networks:
+      - kvmm
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: kvmm-grafana
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    env_file:
+      - ./deploy/.env
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - kvmm
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: kvmm-node-exporter
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+    volumes:
+      - /:/host:ro
+    expose:
+      - "9100"
     restart: unless-stopped
     networks:
       - kvmm
@@ -69,9 +283,34 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    image: redis:7-alpine
+    container_name: kvmm-redis
+    env_file:
+      - ./deploy/.env
+    command: >
+      sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - kvmm
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
 volumes:
+  elasticsearch_data:
+  grafana_data:
   postgres_data:
   media_data:
+  prometheus_data:
+  redis_data:
 
 networks:
   kvmm:
