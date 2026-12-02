@@ -6,4 +6,5 @@
 *.key
 *.ppk
 *.out
+logs/
 deploy/.env

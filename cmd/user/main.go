@@ -37,7 +37,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	logger, debug, err := logging.New(cfg.Logging.Mode)
+	logger, debug, err := logging.NewWithOptions(logging.Options{
+		Mode: cfg.Logging.Mode, Directory: cfg.Logging.Directory, RetentionDays: cfg.Logging.RetentionDays, Service: "user",
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -65,7 +67,7 @@ func main() {
 	if err != nil {
 		logger.Fatal("user gRPC listen failed", zap.Error(err))
 	}
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(logging.UnaryServerRequestIDInterceptor))
 	userv1.RegisterUserServiceServer(grpcServer, usergrpc.NewServer(profiles))
 	go func() {
 		if err := grpcServer.Serve(grpcListener); err != nil {

@@ -7,6 +7,7 @@ import (
 
 	onlineconfv1 "kvmm/api/gen/onlineconf/v1"
 	"kvmm/internal/domain"
+	"kvmm/internal/logging"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -22,7 +23,10 @@ type Client struct {
 
 // Dial создаёт gRPC-клиент OnlineConf.
 func Dial(target, token string) (*Client, error) {
-	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(logging.UnaryClientRequestIDInterceptor),
+	)
 	if err != nil {
 		return nil, err
 	}
