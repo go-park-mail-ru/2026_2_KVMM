@@ -1233,7 +1233,7 @@ func (r *PostRepository) attachAvailablePostAuthors(ctx context.Context, posts [
 		}
 	}
 	if err != nil || len(available) != len(posts) {
-		logging.LoggerWithContext(ctx).Warn("post author enrichment degraded",
+		logging.Logger().Warn("post author enrichment degraded",
 			zap.Error(err),
 			zap.Int("requested_posts", len(posts)),
 			zap.Int("returned_posts", len(available)),

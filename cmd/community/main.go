@@ -34,9 +34,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	logger, debug, err := logging.NewWithOptions(logging.Options{
-		Mode: cfg.Logging.Mode, Directory: cfg.Logging.Directory, RetentionDays: cfg.Logging.RetentionDays, Service: "community",
-	})
+	logger, debug, err := logging.New(cfg.Logging.Mode)
 	if err != nil {
 		panic(err)
 	}
@@ -105,7 +103,7 @@ func main() {
 	if err != nil {
 		logger.Fatal("community gRPC listen failed", zap.Error(err))
 	}
-	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(logging.UnaryServerRequestIDInterceptor))
+	grpcServer := grpc.NewServer()
 	communityv1.RegisterCommunityServiceServer(grpcServer, communitygrpc.NewServer(repo))
 	go func() {
 		if err := grpcServer.Serve(listener); err != nil {
