@@ -51,11 +51,9 @@ type MediaConfig struct {
 	PublicURL string `mapstructure:"public_url"`
 }
 
-// LoggingConfig содержит настройки структурированных JSON-логов.
+// LoggingConfig содержит режим логирования
 type LoggingConfig struct {
-	Mode          string `mapstructure:"mode"`
-	Directory     string `mapstructure:"directory"`
-	RetentionDays int    `mapstructure:"retention_days"`
+	Mode string `mapstructure:"mode"`
 }
 
 // SMTPConfig содержит настройки SMTP и URL логотипа письма
@@ -212,7 +210,7 @@ func Default() Config {
 		Frontend:      FrontendConfig{Origin: "http://localhost:8001", URL: "http://localhost:8001"},
 		Cookie:        CookieConfig{Secure: false, SameSite: "lax"},
 		Media:         MediaConfig{Dir: "/data/media", PublicURL: "/api/media"},
-		Logging:       LoggingConfig{Mode: "prod", Directory: "/data/logs", RetentionDays: 14},
+		Logging:       LoggingConfig{Mode: "prod"},
 		Redis:         RedisConfig{Addr: "redis:6379", SessionTTL: "720h"},
 		Auth:          AuthConfig{HTTPAddr: ":8081", GRPCAddr: ":9090"},
 		User:          UserConfig{HTTPAddr: ":8082", GRPCAddr: ":9091"},
@@ -277,12 +275,6 @@ func Load() (Config, error) {
 	if strings.TrimSpace(cfg.Logging.Mode) == "" {
 		cfg.Logging.Mode = "prod"
 	}
-	if strings.TrimSpace(cfg.Logging.Directory) == "" {
-		cfg.Logging.Directory = "/data/logs"
-	}
-	if cfg.Logging.RetentionDays <= 0 {
-		cfg.Logging.RetentionDays = 14
-	}
 	return cfg, nil
 }
 
@@ -304,9 +296,6 @@ func bindEnvironment(settings *viper.Viper) error {
 		"onlineconf.bootstrap_admin_login":    "ONLINECONF_ADMIN_LOGIN",
 		"onlineconf.bootstrap_admin_password": "ONLINECONF_ADMIN_PASSWORD",
 		"onlineconf.internal_token":           "ONLINECONF_INTERNAL_TOKEN",
-		"logging.mode":                        "LOG_MODE",
-		"logging.directory":                   "LOG_DIRECTORY",
-		"logging.retention_days":              "LOG_RETENTION_DAYS",
 	}
 	for key, environment := range bindings {
 		if err := settings.BindEnv(key, environment); err != nil {

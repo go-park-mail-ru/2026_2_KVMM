@@ -1,14 +1,4 @@
 services:
-  log-init:
-    image: alpine:3.20
-    container_name: kvmm-log-init
-    user: "0:0"
-    command: >
-      sh -c 'mkdir -p /logs && chown -R 1000:1000 /logs && chmod -R u+rwX,go+rX /logs'
-    volumes:
-      - ./logs:/logs
-    restart: "no"
-
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.0.0
     container_name: kvmm-elasticsearch
@@ -43,14 +33,10 @@ services:
       - ./deploy/.env
     expose:
       - "8080"
-    volumes:
-      - ./logs:/data/logs
     restart: unless-stopped
     networks:
       - kvmm
     depends_on:
-      log-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       auth:
@@ -71,14 +57,10 @@ services:
     expose:
       - "8085"
       - "9093"
-    volumes:
-      - ./logs:/data/logs
     restart: unless-stopped
     networks:
       - kvmm
     depends_on:
-      log-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       auth:
@@ -103,13 +85,10 @@ services:
       - "9091"
     volumes:
       - media_data:/data/media
-      - ./logs:/data/logs
     restart: unless-stopped
     networks:
       - kvmm
     depends_on:
-      log-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       auth:
@@ -131,14 +110,10 @@ services:
       - ./deploy/.env
     expose:
       - "8083"
-    volumes:
-      - ./logs:/data/logs
     restart: unless-stopped
     networks:
       - kvmm
     depends_on:
-      log-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       auth:
@@ -165,13 +140,10 @@ services:
       - "9092"
     volumes:
       - media_data:/data/media
-      - ./logs:/data/logs
     restart: unless-stopped
     networks:
       - kvmm
     depends_on:
-      log-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       auth:
@@ -196,14 +168,10 @@ services:
     expose:
       - "8081"
       - "9090"
-    volumes:
-      - ./logs:/data/logs
     restart: unless-stopped
     networks:
       - kvmm
     depends_on:
-      log-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -235,10 +203,8 @@ services:
       - ./pkg/public:/usr/share/nginx/html/public:ro
       - ./certs:/etc/nginx/certs:ro
       - ./internal/docs:/usr/share/nginx/html/docs:ro
-      - ./logs:/var/log/nexly:ro
       # - /home/ubuntu/pitch:/usr/share/nginx/html/pitch:ro
     depends_on:
-      - log-init
       - backend
       - auth
       - user

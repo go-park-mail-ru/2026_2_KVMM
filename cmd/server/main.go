@@ -34,9 +34,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	logger, debugDatabase, err := logging.NewWithOptions(logging.Options{
-		Mode: appConfig.Logging.Mode, Directory: appConfig.Logging.Directory, RetentionDays: appConfig.Logging.RetentionDays, Service: "backend",
-	})
+	logger, debugDatabase, err := logging.New(appConfig.Logging.Mode)
 	if err != nil {
 		panic(err)
 	}

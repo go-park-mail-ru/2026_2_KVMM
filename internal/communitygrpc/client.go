@@ -6,7 +6,6 @@ import (
 
 	communityv1 "kvmm/api/gen/community/v1"
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
 	"kvmm/internal/repository"
 
 	"google.golang.org/grpc"
@@ -21,10 +20,7 @@ type Client struct {
 }
 
 func Dial(target string) (*Client, error) {
-	conn, err := grpc.NewClient(target,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(logging.UnaryClientRequestIDInterceptor),
-	)
+	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return nil, err
 	}
