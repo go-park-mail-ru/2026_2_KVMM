@@ -7,10 +7,12 @@ import (
 	"strings"
 
 	"kvmm/internal/domain"
+	"kvmm/internal/logging"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"go.uber.org/zap"
 )
 
 var (
@@ -456,9 +458,7 @@ func (r *PostRepository) ReadCommunityPostsByUID(ctx context.Context, communityU
 	if len(items) > 0 {
 		next = items[len(items)-1].UID
 	}
-	if err := r.attachPostAuthors(ctx, items); err != nil {
-		return nil, "", false, err
-	}
+	items = r.attachAvailablePostAuthors(ctx, items)
 	return items, next, more, nil
 }
 
@@ -495,9 +495,7 @@ func (r *PostRepository) ReadPostParents(ctx context.Context, posts []domain.Pos
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := r.attachPostAuthors(ctx, parents); err != nil {
-		return nil, err
-	}
+	parents = r.attachAvailablePostAuthors(ctx, parents)
 	byID := make(map[int64]string, len(parents))
 	for _, parent := range parents {
 		byID[parent.ID] = parent.UID
@@ -546,9 +544,7 @@ func (r *PostRepository) ReadSuggestedCommunityPosts(ctx context.Context, commun
 	if len(posts) > 0 {
 		nextCursor = posts[len(posts)-1].UID
 	}
-	if err := r.attachPostAuthors(ctx, posts); err != nil {
-		return nil, "", false, err
-	}
+	posts = r.attachAvailablePostAuthors(ctx, posts)
 	return posts, nextCursor, hasMore, nil
 }
 
@@ -777,9 +773,7 @@ func (r *PostRepository) ReadProfilePostsByUUID(ctx context.Context, profileUID,
 	if len(posts) > 0 {
 		nextUID = posts[len(posts)-1].UID
 	}
-	if err := r.attachPostAuthors(ctx, posts); err != nil {
-		return nil, "", false, err
-	}
+	posts = r.attachAvailablePostAuthors(ctx, posts)
 	return posts, nextUID, hasMore, nil
 }
 
@@ -810,9 +804,7 @@ func (r *PostRepository) ReadFeedPostsByUUID(ctx context.Context, cursorUID stri
 	if len(posts) > 0 {
 		nextUID = posts[len(posts)-1].UID
 	}
-	if err := r.attachPostAuthors(ctx, posts); err != nil {
-		return nil, "", false, err
-	}
+	posts = r.attachAvailablePostAuthors(ctx, posts)
 	return posts, nextUID, hasMore, nil
 }
 
@@ -866,9 +858,7 @@ func (r *PostRepository) ReadProfilePosts(
 	}
 
 	result, nextCursor, hasMore := paginatePosts(result, limit)
-	if err := r.attachPostAuthors(ctx, result); err != nil {
-		return nil, 0, false, err
-	}
+	result = r.attachAvailablePostAuthors(ctx, result)
 
 	return result, nextCursor, hasMore, nil
 }
@@ -954,9 +944,7 @@ func (r *PostRepository) ReadRelationshipPosts(
 	}
 
 	result, nextCursor, hasMore := paginatePosts(result, limit)
-	if err := r.attachPostAuthors(ctx, result); err != nil {
-		return nil, 0, false, err
-	}
+	result = r.attachAvailablePostAuthors(ctx, result)
 
 	return result, nextCursor, hasMore, nil
 }
@@ -1010,9 +998,7 @@ func (r *PostRepository) ReadFeedPosts(
 	}
 
 	result, nextCursor, hasMore := paginatePosts(result, limit)
-	if err := r.attachPostAuthors(ctx, result); err != nil {
-		return nil, 0, false, err
-	}
+	result = r.attachAvailablePostAuthors(ctx, result)
 
 	return result, nextCursor, hasMore, nil
 }
@@ -1143,7 +1129,7 @@ func scanPost(row rowScanner) (domain.Post, error) {
 	return post, nil
 }
 
-// attachPostAuthors получает авторов пакетно только через User service.
+// attachPostAuthors получает авторов пакетно через сервисы пользователей и сообществ.
 func (r *PostRepository) attachPostAuthors(ctx context.Context, posts []domain.Post) error {
 	profileIDs := make([]int64, 0, len(posts))
 	seen := make(map[int64]struct{}, len(posts))
@@ -1165,40 +1151,46 @@ func (r *PostRepository) attachPostAuthors(ctx context.Context, posts []domain.P
 	}
 	profileAuthors := make(map[int64]domain.Author, len(profileIDs))
 	profileUIDs := make(map[int64]string, len(profileIDs))
+	var profileErr error
 	if len(profileIDs) > 0 {
 		if r.profiles == nil {
-			return ErrProfileServiceUnavailable
-		}
-		profiles, err := r.profiles.GetProfilesByIDs(ctx, profileIDs)
-		if err != nil {
-			return err
-		}
-		for _, profile := range profiles {
-			name := strings.TrimSpace(strings.TrimSpace(derefString(profile.Surname)) + " " + strings.TrimSpace(derefString(profile.ProfileName)))
-			if name == "" {
-				name = profile.Nickname
+			profileErr = ErrProfileServiceUnavailable
+		} else {
+			profiles, err := r.profiles.GetProfilesByIDs(ctx, profileIDs)
+			if err != nil {
+				profileErr = err
+			} else {
+				for _, profile := range profiles {
+					name := strings.TrimSpace(strings.TrimSpace(derefString(profile.Surname)) + " " + strings.TrimSpace(derefString(profile.ProfileName)))
+					if name == "" {
+						name = profile.Nickname
+					}
+					var avatarURL string
+					if len(profile.AvatarURLs) > 0 {
+						avatarURL = profile.AvatarURLs[0]
+					}
+					profileAuthors[profile.ID] = domain.Author{Name: name, AvatarURL: avatarURL, Type: domain.AuthorProfile}
+					profileUIDs[profile.ID] = profile.UID
+				}
 			}
-			var avatarURL string
-			if len(profile.AvatarURLs) > 0 {
-				avatarURL = profile.AvatarURLs[0]
-			}
-			profileAuthors[profile.ID] = domain.Author{Name: name, AvatarURL: avatarURL, Type: domain.AuthorProfile}
-			profileUIDs[profile.ID] = profile.UID
 		}
 	}
 	communityAuthors := make(map[int64]domain.Author, len(communityIDs))
 	communityUIDs := make(map[int64]string, len(communityIDs))
+	var communityErr error
 	if len(communityIDs) > 0 {
 		if r.communities == nil {
-			return ErrCommunityServiceUnavailable
-		}
-		communities, err := r.communities.GetCommunitiesByIDs(ctx, communityIDs)
-		if err != nil {
-			return err
-		}
-		for _, community := range communities {
-			communityAuthors[community.ID] = domain.Author{Name: community.Name, AvatarURL: derefString(community.AvatarURL), Type: domain.AuthorCommunity}
-			communityUIDs[community.ID] = community.UID
+			communityErr = ErrCommunityServiceUnavailable
+		} else {
+			communities, err := r.communities.GetCommunitiesByIDs(ctx, communityIDs)
+			if err != nil {
+				communityErr = err
+			} else {
+				for _, community := range communities {
+					communityAuthors[community.ID] = domain.Author{Name: community.Name, AvatarURL: derefString(community.AvatarURL), Type: domain.AuthorCommunity}
+					communityUIDs[community.ID] = community.UID
+				}
+			}
 		}
 	}
 	for index := range posts {
@@ -1223,7 +1215,31 @@ func (r *PostRepository) attachPostAuthors(ctx context.Context, posts []domain.P
 			}
 		}
 	}
-	return nil
+	return errors.Join(profileErr, communityErr)
+}
+
+// attachAvailablePostAuthors исключает публикации без доступных данных автора,
+// сохраняя остальные публикации при частичной недоступности зависимого сервиса.
+func (r *PostRepository) attachAvailablePostAuthors(ctx context.Context, posts []domain.Post) []domain.Post {
+	if len(posts) == 0 {
+		return posts
+	}
+
+	err := r.attachPostAuthors(ctx, posts)
+	available := make([]domain.Post, 0, len(posts))
+	for _, post := range posts {
+		if post.Author.Type == domain.AuthorProfile || post.Author.Type == domain.AuthorCommunity {
+			available = append(available, post)
+		}
+	}
+	if err != nil || len(available) != len(posts) {
+		logging.Logger().Warn("post author enrichment degraded",
+			zap.Error(err),
+			zap.Int("requested_posts", len(posts)),
+			zap.Int("returned_posts", len(available)),
+		)
+	}
+	return available
 }
 
 func derefString(value *string) string {
