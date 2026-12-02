@@ -50,6 +50,44 @@ func (postTestProfileService) GetProfilesByIDs(_ context.Context, ids []int64) (
 	return profiles, nil
 }
 
+type unavailablePostTestProfileService struct{}
+
+func (unavailablePostTestProfileService) GetProfileIDByUID(context.Context, string) (int64, error) {
+	return 0, ErrProfileServiceUnavailable
+}
+
+func (unavailablePostTestProfileService) GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error) {
+	return nil, ErrProfileServiceUnavailable
+}
+
+type postTestCommunityService struct{}
+
+func (postTestCommunityService) CommunityIDByUID(context.Context, string) (int64, error) {
+	return 2, nil
+}
+
+func (postTestCommunityService) GetCommunitiesByIDs(_ context.Context, ids []int64) ([]domain.Community, error) {
+	communities := make([]domain.Community, 0, len(ids))
+	for _, id := range ids {
+		communities = append(communities, domain.Community{ID: id, UID: "550e8400-e29b-41d4-a716-446655440000", Name: "Nexly"})
+	}
+	return communities, nil
+}
+
+func TestPostRepositoryKeepsPostsWithAvailableAuthors(t *testing.T) {
+	profileID, communityID := int64(1), int64(2)
+	repository := NewPostRepository(nil, unavailablePostTestProfileService{}, postTestCommunityService{})
+
+	posts := repository.attachAvailablePostAuthors(context.Background(), []domain.Post{
+		{ID: 1, AuthorProfileID: &profileID},
+		{ID: 2, AuthorCommunityID: &communityID},
+	})
+
+	if len(posts) != 1 || posts[0].ID != 2 || posts[0].Author.Type != domain.AuthorCommunity {
+		t.Fatalf("attachAvailablePostAuthors() = %+v, want only available community post", posts)
+	}
+}
+
 func TestPostRepositoryCRUD(t *testing.T) {
 	ctx := context.Background()
 	mock := newMockPool(t)
