@@ -208,3 +208,4 @@ deploy/images/
 bin/
 *.out
 /deploy/command.md
+/backups
