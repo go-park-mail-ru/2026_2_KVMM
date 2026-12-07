@@ -266,13 +266,15 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    command: ["postgres", "-c", "max_connections=40", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    command: ["postgres", "-c", "config_file=/etc/postgresql/main.conf", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     container_name: kvmm-postgres
     env_file:
       - ./deploy/.env
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/admin/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./db/admin/main.conf:/etc/postgresql/main.conf:ro
+      - ./db/admin/diagnostics.conf:/etc/postgresql/diagnostics.conf:ro
     ports:
     - "127.0.0.1:5432:5432"
     restart: unless-stopped

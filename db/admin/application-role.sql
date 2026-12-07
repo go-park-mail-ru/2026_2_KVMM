@@ -9,6 +9,8 @@ BEGIN
 END $$;
 
 CREATE ROLE kvmm_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE kvmm_app SET statement_timeout = '5s';
+ALTER ROLE kvmm_app SET lock_timeout = '1s';
 DO $$ BEGIN
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO kvmm_app', current_database());
 END $$;
