@@ -1,147 +1,137 @@
-# PostgreSQL: окружение и сервисная роль
+# PostgreSQL
 
-## Окружение
+PostgreSQL 16, Go/pgx, Docker Compose. Данные: профили, посты, сообщества, чаты и настройки. Шесть сервисов: auth, user, posts, community, onlineconf и backend — по одному экземпляру. Целевое время операции — до 1 с, предположение требует измерений.
 
-- PostgreSQL 16, Docker Compose; приложение и БД в одной Docker-сети.
-- Приложение: Go, драйвер pgx/v5, пул pgxpool.
-- Сервисы: auth, user, posts, community, onlineconf и backend; по одному экземпляру.
-- Пул: `POSTGRES_POOL_MAX_CONNS=4` на сервис; ожидание соединения — `POSTGRES_POOL_ACQUIRE_TIMEOUT=2s`.
-- Данные: профили, посты, сообщества, отношения, чаты и настройки OnlineConf.
-- Время основных операций: до 1 секунды; предположение, измерения нужны.
-- PostgreSQL опубликован на хосте через `127.0.0.1:5432`.
+Приложение читает, создаёт и изменяет профили, посты, сообщества, сообщения и настройки; отдельные записи удаляются. Приложение и БД находятся в одной Docker-сети. Конфигурация и скрипты PostgreSQL — в `db/admin`, мониторинг — в `deploy`.
 
-## Настройка
+## Доступ и пул
 
-Сохранить резервную копию. Миграции выполняются административной ролью. Скрипт создаёт новую роль `kvmm_app` и не применяется повторно.
+Миграции выполняются административной ролью, приложение — `kvmm_app`, мониторинг — `kvmm_monitor`. Пароли хранятся вне репозитория. После миграций права на новые таблицы и последовательности выдаются отдельно.
 
-Из корня репозитория запустите от администратора в нужной БД:
+Пул: до 4 соединений на сервис, ожидание — 2 с, затем запрос завершается ошибкой. `max_connections=40`: 24 для сервисов, 13 для миграций, мониторинга, администрирования и запаса, 3 зарезервированы PostgreSQL. При масштабировании расчёт необходимо обновить.
 
-```
+PostgreSQL слушает Docker-сеть (`listen_addresses='*'`); на хосте порт доступен через `127.0.0.1:5432`. `pg_hba.conf` требует SCRAM. Перед применением проверить пароли существующих ролей.
+
+Первоначальная настройка ролей после резервного копирования:
+
+```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/application-role.sql
 docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\password kvmm_app"'
+docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/monitoring-role.sql
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\password kvmm_monitor"'
 ```
 
-Указать созданную роль и её пароль в `deploy/.env`:
+Указать `POSTGRES_APP_USER` и `POSTGRES_APP_PASSWORD` в `deploy/.env`. Создать `deploy/postgres-exporter.env` по примеру рядом, указать базу и пароль роли мониторинга. Пересоздать сервисы для применения настроек.
 
-```dotenv
-POSTGRES_APP_USER=kvmm_app
-POSTGRES_APP_PASSWORD=<пароль>
+`main.conf` подключает `PGDATA/postgresql.conf` и `diagnostics.conf`; Compose отдельно задаёт `pg_hba.conf`. Локальный запуск после настройки и миграций:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml up -d --no-build
 ```
 
-Пароль не хранить в репозитории. `POSTGRES_USER` и `POSTGRES_PASSWORD` используются для миграций. После создания роли пересобрать и перезапустить сервисы.
+После изменения конфигурации, требующего перезапуска, пересоздать PostgreSQL с сохранением тома, затем переподключить сервисы:
 
-Права на новые таблицы и последовательности выдаются отдельными `GRANT` после миграций; автоматической выдачи нет. Проверить права `PUBLIC` и членство ролей.
-
-## Проверка
-
-На тестовой базе подключиться под `kvmm_app` и проверить:
-
-- `SELECT current_user` возвращает `kvmm_app`;
-- основные операции приложения работают;
-- `CREATE TABLE` завершается отказом в доступе.
-
-Проверка роли по TCP (переменные должны быть переданы контейнеру):
-
-```
-docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT current_user, has_schema_privilege(current_user, '\''public'\'', '\''CREATE'\'') AS can_create;"'
+```sh
+docker compose -f compose.yaml -f compose.local.yaml up -d --no-deps --force-recreate postgres
+docker compose -f compose.yaml -f compose.local.yaml up -d --no-build --force-recreate auth backend community onlineconf posts user
 ```
 
-Ожидается `kvmm_app` и `can_create = f`. Проверка подключений сервисов:
+Фактические настройки и соединения:
 
-```
-docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT usename, application_name, state FROM pg_stat_activity WHERE datname = current_database();"'
-```
-
-## Пул и сетевой доступ
-
-`max_connections=40`: 6 сервисов × 4 соединения = 24, резерв — 13 обычных и 3 зарезервированных PostgreSQL. Значения предполагаемые; при масштабировании пересчитать. Ожидание занятого пула — до 2 секунд или отмены контекста; выполнение SQL ограничивается отдельно.
-
-PostgreSQL слушает `*` для Docker-сети, порт хоста привязан к `127.0.0.1`. `pg_hba.conf` требует SCRAM для TCP и сокетов. Перед применением проверить SCRAM-хеши существующих ролей; после применения `psql` требует пароль. Доступ ограничивают Docker-сеть и привязка порта.
-
-```
-docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW max_connections; SHOW listen_addresses; SELECT line_number, type, address, auth_method, error FROM pg_hba_file_rules;"'
+```sh
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW config_file; SHOW hba_file; SHOW max_connections; SHOW listen_addresses; SHOW shared_preload_libraries; SHOW logging_collector; SELECT type, address, auth_method, error FROM pg_hba_file_rules; SELECT usename, state, count(*) FROM pg_stat_activity WHERE datname=current_database() GROUP BY usename, state;"'
 ```
 
-## Проверка параметризации SQL
+## SQL и таймауты
 
-Запросы `internal/repository` используют параметры pgx `$1`, `$2`. Динамические UPDATE в `profile.go` и `post.go` используют фиксированные имена столбцов; сортировка задана в SQL, лимиты и курсоры параметризованы. SQL-билдеры не используются. Ключи advisory lock передаются значениями параметров.
+Запросы `internal/repository` параметризованы; динамические поля выбираются из фиксированного набора. Проверка кавычек и SQL-инъекций:
 
-`TestProfileLoginUsesSQLParameters` проверяет обычный ввод, кавычку и `' OR 1=1 --`. Интеграционный тест создаёт профиль в одноразовой БД и проверяет поиск и ожидание пула.
-
-Параллельные проверки выполняются только на тестовой БД. Для наблюдения за
-соединениями во время нагрузки использовать запрос:
-
-```sql
-SELECT usename, state, count(*)
-FROM pg_stat_activity
-WHERE datname = current_database()
-GROUP BY usename, state;
+```sh
+go test ./internal/repository -run TestProfileLoginUsesSQLParameters -v
+POSTGRES_TEST_URL='postgres://kvmm_app:<пароль>@localhost:<порт>/<тестовая_база>?sslmode=disable' go test ./internal/repository -run TestPostgresPoolAndParameterizedSearchIntegration -v
 ```
 
-Команды интеграционной проверки (адрес должен указывать на одноразовую БД):
+Для `kvmm_app`: `statement_timeout=5s`, `lock_timeout=1s`. Мигратор использует отдельную роль. Значения рассчитаны с запасом относительно предполагаемой секунды на операцию и требуют проверки нагрузкой.
 
-```
-POSTGRES_TEST_URL='postgres://kvmm_app:<пароль>@localhost:<порт>/<тестовая_база>?sslmode=disable' \
-  go test ./internal/repository -run TestPostgresPoolAndParameterizedSearchIntegration -v
-```
+После перезапуска PostgreSQL применить диагностику и настройки роли, затем переподключить сервисы:
 
-## Таймауты и диагностика PostgreSQL
-
-`kvmm_app`: `statement_timeout=5s`, `lock_timeout=1s`. При предполагаемом времени операции до 1 секунды запросу оставлен запас, ожидание блокировки ограничено секундой. Значения нужно уточнить по измерениям. Миграционная роль имеет отдельные настройки.
-
-`main.conf` подключает конфигурацию кластера из PGDATA и `diagnostics.conf`; `pg_hba.conf` задаётся отдельно. Значения из `postgresql.auto.conf` проверять через `pg_settings`.
-
-После резервного копирования и проверки SCRAM-паролей пересоздать PostgreSQL с новым Compose-конфигом, сохранив том `postgres_data`. Затем создать расширение и обновить настройки роли:
-
-```
+```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/enable-diagnostics.sql
 ```
 
-Пересоздать сервисы приложения, чтобы они открыли новые соединения с таймаутами.
-Скрипт `application-role.sql` задаёт те же таймауты для новой роли.
+На тестовой базе загрузить переменные приложения из `deploy/.env` и проверить таймауты:
 
-```
-docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW config_file; SHOW hba_file; SHOW shared_preload_libraries; SHOW logging_collector; SHOW log_destination; SHOW log_min_duration_statement; SHOW auto_explain.log_min_duration;"'
-```
-
-Проверки выполнять только на отдельной тестовой БД. Загрузить `POSTGRES_APP_USER` и `POSTGRES_APP_PASSWORD` в shell. Ожидается `statement timeout`:
-
-```
+```sh
+set -a; . ./deploy/.env; set +a
 docker compose exec -T -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB"' < db/admin/check-statement-timeout.sql
 ```
 
-Для `lock_timeout` запустить в одном терминале держателя блокировки:
+Ожидается ошибка `statement timeout`. Для проверки блокировки выполнить одновременно в двух терминалах сначала `db/admin/check-lock-holder.sql` под администратором, затем `db/admin/check-lock-waiter.sql` под `kvmm_app`; ожидается `lock timeout`.
 
-```
+Первый терминал, только тестовая база:
+
+```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/check-lock-holder.sql
 ```
 
-Пока первая сессия удерживает блокировку, запустить во втором терминале:
+Второй терминал, пока удерживается блокировка; сначала загрузить переменные приложения:
 
-```
+```sh
+set -a; . ./deploy/.env; set +a
 docker compose exec -T -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB"' < db/admin/check-lock-waiter.sql
 ```
 
-Ожидается `lock timeout`. Необработанные ошибки репозитория обычно возвращаются как HTTP 500 `internal_error` и пишутся в лог приложения.
+В соединении `kvmm_app` можно проверить `SELECT current_user;` и `SELECT has_schema_privilege(current_user, 'public', 'CREATE');`: ожидается `kvmm_app` и `false`. Ошибки таймаутов без специальной обработки возвращаются как HTTP 500 и попадают в лог приложения.
 
-CSV-логи: `PGDATA/log`, ротация ежедневно или при 10 МБ. Порог медленного запроса и `auto_explain` — 250 мс, четверть предполагаемого бюджета операции; планы без `ANALYZE`. Параметры не логируются, но SQL и ошибки могут содержать чувствительные данные. Старые файлы автоматически не удаляются.
+Проверка запрета изменения схемы в тестовой базе (ожидается `permission denied`):
 
-Проверка статистики и путей логов:
-
+```sh
+docker compose exec -T -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "BEGIN; CREATE TABLE public.check_permissions(id int); ROLLBACK;"'
 ```
+
+## Диагностика
+
+Включены `pg_stat_statements`, `auto_explain`, CSV-логи ошибок и запросов от 250 мс. Логи хранятся в `PGDATA/log`, ротация — ежедневно или при 10 МБ; старые файлы автоматически не удаляются. SQL и сообщения об ошибках могут содержать чувствительные данные.
+
+250 мс — четверть предполагаемого бюджета операции в 1 с. Ротация ограничивает размер отдельного файла и упрощает ежедневный разбор; объём хранения нужно контролировать отдельно.
+
+Создать медленный запрос и ошибку только в тестовой базе (переменные приложения загружены):
+
+```sh
+docker compose exec -T -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT pg_sleep(0.35);"'
+docker compose exec -T -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT 10/0;"'
+docker compose exec postgres sh -c 'grep -hE "duration:|plan:|division by zero" "$PGDATA"/log/*.csv | tail -20'
+```
+
+```sh
 docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT query, calls, total_exec_time FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;"'
-docker compose exec postgres sh -c 'cat "$PGDATA/current_logfiles"; ls -lh "$PGDATA/log"'
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW log_destination; SHOW log_min_duration_statement; SHOW auto_explain.log_min_duration; SHOW log_rotation_age; SHOW log_rotation_size;"'
+PG_LOG_DIR=$(mktemp -d)
+docker compose cp postgres:/var/lib/postgresql/data/log/. "$PG_LOG_DIR/"
+pgbadger -f csv -o "$PG_LOG_DIR/report.html" "$PG_LOG_DIR"/*.csv
 ```
 
-Для отчёта выполнить тестовый медленный запрос и ошибочный SQL, скопировать CSV
-в защищённую временную папку и обработать установленным `pgbadger` с модулем
-Perl `Text::CSV_XS`:
+Для отчёта нужны `pgbadger` и Perl-модуль `Text::CSV_XS`. Медленный запрос и ошибку запускать только на тестовой базе.
 
+## Мониторинг
+
+Grafana: `http://localhost:3000`, дашборд Nexly. HTTP RPS и метрики PostgreSQL собирает Prometheus; состояние exporter — `http://localhost:9090/targets`, подключение к базе — `pg_up=1`.
+
+Запуск мониторинга: `docker compose up -d postgres-exporter prometheus grafana`.
+
+Загрузку CPU, память и накопленный сетевой трафик контейнеров смотреть через `docker stats`:
+
+```sh
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}' kvmm-auth kvmm-backend kvmm-user kvmm-posts kvmm-community kvmm-onlineconf kvmm-postgres kvmm-frontend kvmm-nginx
 ```
-docker compose exec -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT pg_sleep(0.35);"'
-docker compose exec -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh -c 'PGPASSWORD="$POSTGRES_APP_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT 10/0;"'
-mkdir -p /tmp/kvmm-pg-logs
-chmod 700 /tmp/kvmm-pg-logs
-docker compose cp postgres:/var/lib/postgresql/data/log/. /tmp/kvmm-pg-logs/
-pgbadger -f csv -o /tmp/kvmm-pgbadger.html /tmp/kvmm-pg-logs/*.csv
+
+`CPU %` — процент одного ядра, `MEM USAGE` — байты с единицами Docker, `NET I/O` — накопленные байты приёма / передачи; RPS в Grafana — запросы в секунду.
+
+Проверка RPS и изменения сетевых счётчиков на локальном тестовом окружении:
+
+```sh
+seq 1 200 | xargs -P 4 -I {} curl -sS -o /dev/null -w '%{http_code}\n' 'http://localhost/api/communities/popular?limit=5' | sort | uniq -c
 ```
+
+Ожидается 200 ответов с кодом 200. Метрики контейнеров доступны в Docker CLI, HTTP и PostgreSQL — в Grafana.
+Повторить `docker stats` до и после нагрузки; одновременно наблюдать `pg_stat_activity` и график HTTP RPS. Сетевые счётчики показывают суммарный трафик с запуска контейнера.

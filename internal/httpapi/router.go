@@ -34,6 +34,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		appConfig = config.Default()
 	}
 	router := mux.NewRouter()
+	router.Use(metrics.RouteMiddleware)
 
 	if deps.Search != nil {
 		router.HandleFunc("/api/communities/search", deps.Search.Communities).Methods(http.MethodGet)
