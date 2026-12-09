@@ -174,24 +174,29 @@ func (t *pooledTx) Rollback(ctx context.Context) error {
 
 func newPGXLogger(logger *zap.Logger) tracelog.Logger {
 	return tracelog.LoggerFunc(func(ctx context.Context, level tracelog.LogLevel, message string, data map[string]any) {
-		fields := make([]zap.Field, 0, len(data)+1)
-		fields = append(fields, zap.String("component", "postgres"))
+		fields := []zap.Field{zap.String("component", "postgres"), zap.String("operation", message)}
 		if requestID := logging.RequestID(ctx); requestID != "" {
 			fields = append(fields, zap.String("request_id", requestID))
 		}
-		for key, value := range data {
-			fields = append(fields, zap.Any(key, value))
+		if elapsed, ok := data["time"].(time.Duration); ok {
+			fields = append(fields, zap.Duration("duration", elapsed))
+		}
+		if err, ok := data["err"].(error); ok {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr != nil {
+				fields = append(fields, zap.String("sqlstate", pgErr.Code))
+			}
 		}
 
 		switch level {
 		case tracelog.LogLevelTrace, tracelog.LogLevelDebug:
-			logger.Debug(message, fields...)
+			logger.Debug("PostgreSQL operation", fields...)
 		case tracelog.LogLevelInfo:
-			logger.Info(message, fields...)
+			logger.Info("PostgreSQL operation", fields...)
 		case tracelog.LogLevelWarn:
-			logger.Warn(message, fields...)
+			logger.Warn("PostgreSQL operation", fields...)
 		default:
-			logger.Error(message, fields...)
+			logger.Error("PostgreSQL operation", fields...)
 		}
 	})
 }
