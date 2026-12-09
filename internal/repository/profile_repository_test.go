@@ -64,15 +64,26 @@ func TestPostgresPoolAndParameterizedSearchIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if _, err := pool.Exec(ctx, "INSERT INTO profile(nickname, password_hash) VALUES ($1, $2)", "sqltestalice", "test"); err != nil {
+	profileTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer profileTx.Rollback(ctx)
+	var nickname string
+	if err := profileTx.QueryRow(ctx, `INSERT INTO profile(nickname, password_hash)
+		VALUES ('sqltest_' || substring(gen_random_uuid()::text, 1, 24), $1)
+		RETURNING nickname`, "test").Scan(&nickname); err != nil {
 		t.Fatal(err)
 	}
 	for _, login := range []string{"O'Brien", "' OR 1=1 --"} {
-		if _, err := NewProfileRepository(pool).ReadByLogin(ctx, login); !errors.Is(err, ErrProfileNotFound) {
+		if _, err := NewProfileRepository(profileTx).ReadByLogin(ctx, login); !errors.Is(err, ErrProfileNotFound) {
 			t.Fatalf("unexpected result for %q: %v", login, err)
 		}
 	}
-	if _, err := NewProfileRepository(pool).ReadByLogin(ctx, "sqltestalice"); err != nil {
+	if _, err := NewProfileRepository(profileTx).ReadByLogin(ctx, nickname); err != nil {
+		t.Fatal(err)
+	}
+	if err := profileTx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(ctx)
