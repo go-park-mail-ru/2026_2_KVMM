@@ -101,6 +101,7 @@ mocks:
 
 # Run database migrations
 -include deploy/.env
+-include deploy/.env.postgres
 MIGRATIONS_PATH ?= ./db/migrations
 
 DATABASE_LOCAL_HOST_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable

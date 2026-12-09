@@ -284,7 +284,7 @@ services:
     command: ["postgres", "-c", "config_file=/etc/postgresql/main.conf", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     container_name: kvmm-postgres
     env_file:
-      - ./deploy/.env
+      - ./deploy/.env.postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/admin/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
