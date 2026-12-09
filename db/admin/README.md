@@ -39,6 +39,8 @@ docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v O
 
 Для `kvmm_app` заданы `statement_timeout=5s` и `lock_timeout=1s`: запас относительно предполагаемой секунды на операцию. Ошибка таймаута обычно возвращается как HTTP 500 и записывается в лог приложения. После перезапуска PostgreSQL применить расширение и настройки роли, затем переподключить сервисы:
 
+[Результаты проверки таймаутов](timeout_test.md).
+
 ```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/enable-diagnostics.sql
 docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW max_connections; SHOW listen_addresses; SELECT line_number, type, database, user_name, address, auth_method, error FROM pg_hba_file_rules; SELECT usename, client_addr, state FROM pg_stat_activity WHERE datname=current_database();"'
