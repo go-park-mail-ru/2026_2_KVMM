@@ -33,20 +33,22 @@ docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v O
 
 Пул — 4 соединения на сервис, ожидание — 2 с. `max_connections=40`: 24 для сервисов, 13 для миграций, мониторинга и администрирования с запасом, 3 зарезервированы PostgreSQL. При масштабировании расчёт нужно изменить.
 
-`listen_addresses='*'` нужен для Docker-сети; порт хоста привязан к `127.0.0.1:5432`. `pg_hba.conf` требует SCRAM. `main.conf` подключает `PGDATA/postgresql.conf` и `diagnostics.conf`; Compose задаёт `pg_hba.conf` отдельно.
+`listen_addresses='*'` нужен для Docker-сети; порт хоста привязан к `127.0.0.1:5432`. PostgreSQL находится в отдельной сети `database` вместе с шестью сервисами и экспортёром. К этой сети имеют доступ Docker-хост и подключённые контейнеры; доступ к Docker позволяет подключить и другие контейнеры.
+
+`pg_hba.conf` требует SCRAM: `kvmm` — администратор для локальных команд и миграций, `kvmm_app` и `kvmm_monitor` — доступ к базе `kvmm`; `kvmm_app` также может подключаться к отдельной тестовой базе `kvmm_test`. Администратору разрешён TCP-доступ ко всем базам для миграций и обслуживания. Диапазон IP оставлен широким, поскольку адреса Docker-сетей меняются; доступ ограничивают сеть, привязка порта и пароль. При других именах базы или администратора изменить `pg_hba.conf` до запуска. `main.conf` подключает `PGDATA/postgresql.conf` и `diagnostics.conf`; Compose задаёт `pg_hba.conf` отдельно.
 
 Для `kvmm_app` заданы `statement_timeout=5s` и `lock_timeout=1s`: запас относительно предполагаемой секунды на операцию. Ошибка таймаута обычно возвращается как HTTP 500 и записывается в лог приложения. После перезапуска PostgreSQL применить расширение и настройки роли, затем переподключить сервисы:
 
 ```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/enable-diagnostics.sql
-docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW config_file; SHOW hba_file; SHOW max_connections; SHOW listen_addresses; SHOW shared_preload_libraries; SHOW logging_collector; SELECT type, address, auth_method, error FROM pg_hba_file_rules; SELECT usename, state, count(*) FROM pg_stat_activity WHERE datname=current_database() GROUP BY usename, state;"'
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW max_connections; SHOW listen_addresses; SELECT line_number, type, database, user_name, address, auth_method, error FROM pg_hba_file_rules; SELECT usename, client_addr, state FROM pg_stat_activity WHERE datname=current_database();"'
 ```
 
 Запросы `internal/repository` параметризованы, динамические поля выбираются из фиксированного набора. Проверка SQL и прав на блокировку в **отдельной тестовой БД**:
 
 ```sh
 go test ./internal/repository -run TestProfileLoginUsesSQLParameters -v
-POSTGRES_TEST_URL='postgres://kvmm_app:<пароль>@localhost:<порт>/<тестовая_база>?sslmode=disable' go test ./internal/repository -run 'TestPostgresPoolAndParameterizedSearchIntegration|TestMessageLocksAsApplicationRole' -v
+POSTGRES_TEST_URL='postgres://kvmm_app:<пароль>@localhost:<порт>/kvmm_test?sslmode=disable' go test ./internal/repository -run 'TestPostgresPoolAndParameterizedSearchIntegration|TestMessageLocksAsApplicationRole' -v
 ```
 
 Для проверки таймаутов и запрета DDL передать в окружение оболочки `POSTGRES_APP_USER` и `POSTGRES_APP_PASSWORD` тестовой базы. Не передавать продуктивные данные в тесты. Скрипт показывает значения таймаутов и ожидаемую ошибку `statement timeout`:
@@ -92,3 +94,9 @@ seq 1 200 | xargs -P 4 -I {} curl -sS -o /dev/null -w '%{http_code}\n' 'http://l
 ```
 
 Ожидается 200 ответов `200`. Сравнить `docker stats` до и после нагрузки и наблюдать HTTP RPS и `pg_stat_activity` во время неё.
+
+Проверять соединения во время выполнения запросов командой в отдельном терминале:
+
+```sh
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT usename, client_addr, state, count(*) FROM pg_stat_activity WHERE datname=current_database() GROUP BY usename, client_addr, state ORDER BY usename, client_addr;"'
+```
