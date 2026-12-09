@@ -28,6 +28,8 @@ GRANT INSERT ON profile, profile_avatar, profile_interest, profile_relationship,
 GRANT UPDATE ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_member, community_topic, post, media, chat_profile,
     onlineconf_entry TO kvmm_app;
+-- SELECT ... FOR UPDATE при ответе и пересылке требует UPDATE на столбец message.
+GRANT UPDATE (message_text) ON message TO kvmm_app;
 GRANT DELETE ON onlineconf_admin, onlineconf_flag_target TO kvmm_app;
 
 -- Identity-последовательности используются при вставках в перечисленные таблицы

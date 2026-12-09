@@ -23,6 +23,14 @@ docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$PO
 
 Указать `POSTGRES_APP_USER` и `POSTGRES_APP_PASSWORD` в `deploy/.env`. Создать `deploy/postgres-exporter.env` по примеру рядом, указать базу и пароль роли мониторинга. Пересоздать сервисы для применения настроек.
 
+Для уже созданной роли право блокировки сообщений выдать отдельно (скрипт создания роли повторно не запускать):
+
+```sh
+docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/grant-message-lock.sql
+```
+
+`UPDATE (message_text)` необходим для `SELECT ... FOR UPDATE` при ответе и пересылке; он также разрешает изменение этого столбца. Перезапуск сервисов не требуется.
+
 `main.conf` подключает `PGDATA/postgresql.conf` и `diagnostics.conf`; Compose отдельно задаёт `pg_hba.conf`. Локальный запуск после настройки и миграций:
 
 ```sh
