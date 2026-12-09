@@ -7,3 +7,5 @@
 *.ppk
 *.out
 deploy/.env
+deploy/.env.postgres
+deploy/postgres-exporter.env

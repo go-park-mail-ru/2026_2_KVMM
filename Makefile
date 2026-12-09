@@ -9,7 +9,8 @@ SERVER_IMAGES := \
 	nexly/posts:latest \
 	nexly/community:latest \
 	nexly/onlineconf:latest \
-	nexly/frontend:latest
+	nexly/frontend:latest \
+	prometheuscommunity/postgres-exporter:v0.16.0
 
 restart-local:
 	$(LOCAL_COMPOSE) down
@@ -20,9 +21,10 @@ restart-server:
 	docker compose down
 	docker compose up -d --no-build --force-recreate
 
-# Builds linux/amd64 images for the server and saves only Nexly images into one archive.
+# Builds linux/amd64 application images and includes monitoring images in the archive.
 build-server-images:
 	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build backend auth user posts community onlineconf frontend
+	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose pull postgres-exporter
 	mkdir -p $$(dirname "$(SERVER_IMAGE_ARCHIVE)")
 	docker save $(SERVER_IMAGES) | gzip > "$(SERVER_IMAGE_ARCHIVE)"
 	@echo "Server archive created: $(SERVER_IMAGE_ARCHIVE)"
@@ -99,6 +101,7 @@ mocks:
 
 # Run database migrations
 -include deploy/.env
+-include deploy/.env.postgres
 MIGRATIONS_PATH ?= ./db/migrations
 
 DATABASE_LOCAL_HOST_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable

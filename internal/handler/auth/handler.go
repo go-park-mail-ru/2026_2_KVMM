@@ -23,6 +23,7 @@ type AuthHandler struct {
 // NewRouter создаёт HTTP-маршруты, которыми владеет Auth service
 func NewRouter(handler *AuthHandler) http.Handler {
 	router := mux.NewRouter()
+	router.Use(metrics.RouteMiddleware)
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/api/auth/register", handler.Register).Methods(http.MethodPost)
 	router.HandleFunc("/api/auth/register/email/send/code", handler.RequestRegisterCode).Methods(http.MethodPost)

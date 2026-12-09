@@ -76,7 +76,7 @@ onlineconf:
 		t.Fatal(err)
 	}
 	for key, value := range map[string]string{
-		"POSTGRES_DB": "nexly", "POSTGRES_USER": "user", "POSTGRES_PASSWORD": "password", "POSTGRES_HOST": "postgres", "POSTGRES_PORT": "5432",
+		"POSTGRES_DB": "nexly", "POSTGRES_APP_USER": "user", "POSTGRES_APP_PASSWORD": "password", "POSTGRES_HOST": "postgres", "POSTGRES_PORT": "5432",
 		"SMTP_HOST": "smtp", "SMTP_PORT": "25", "SMTP_USERNAME": "mailer", "SMTP_PASSWORD": "smtp-password", "SMTP_FROM": "no-reply@nexly.test", "SMTP_FROM_NAME": "Nexly",
 		"REDIS_PASSWORD": "redis-password", "ONLINECONF_ADMIN_LOGIN": "admin", "ONLINECONF_ADMIN_PASSWORD": "admin-password", "ONLINECONF_INTERNAL_TOKEN": "internal-token",
 	} {
@@ -95,6 +95,8 @@ onlineconf:
 }
 
 func TestLoadRejectsMissingRequiredFields(t *testing.T) {
+	t.Setenv("POSTGRES_APP_USER", "kvmm_app")
+	t.Setenv("POSTGRES_APP_PASSWORD", "test-password")
 	previous, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
