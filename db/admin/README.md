@@ -73,6 +73,8 @@ docker compose exec -T -e POSTGRES_APP_USER -e POSTGRES_APP_PASSWORD postgres sh
 
 ## Диагностика
 
+[Результаты проверки диагностики](diagnostics_test.md).
+
 `pg_stat_statements` и `auto_explain` включены; ошибки и запросы от 250 мс пишутся в CSV. Порог — четверть предполагаемого времени операции. Логи в `PGDATA/log`, ротация — ежедневно или при 10 МБ для ограничения размера файла; старые файлы автоматически не удаляются. Логи могут содержать чувствительные данные.
 
 В тестовой базе выполнить `SELECT pg_sleep(0.35);` и `SELECT 10/0;`, затем проверить журнал, статистику и создать отчёт установленным `pgbadger` с Perl-модулем `Text::CSV_XS`:
@@ -86,6 +88,8 @@ pgbadger -f csv -o "$PG_LOG_DIR/report.html" "$PG_LOG_DIR"/*.csv
 ```
 
 ## Мониторинг
+
+[Результаты проверки под нагрузкой](monitoring_test.md).
 
 Запуск: `docker compose up -d postgres-exporter prometheus grafana`. Дашборд Nexly: `http://localhost:3000`; состояние экспортёра: `http://localhost:9090/targets`, подключение к БД: `pg_up=1`. RPS в Grafana измеряется в запросах/с.
 
