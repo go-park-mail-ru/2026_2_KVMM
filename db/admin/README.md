@@ -6,9 +6,30 @@ PostgreSQL 16, Go/pgx, Docker Compose. Шесть сервисов по одно
 
 ## Настройка
 
-1. Создать `deploy/.env`, `deploy/.env.postgres` и `deploy/postgres-exporter.env` по соответствующим примерам. В первых двух файлах `POSTGRES_DB` должен совпадать. Пароли в репозиторий не добавлять.
-2. В `deploy/.env` указать `POSTGRES_APP_USER` и `POSTGRES_APP_PASSWORD`; в `deploy/.env.postgres` — административные `POSTGRES_USER` и `POSTGRES_PASSWORD`. Ограничить доступ: `chmod 600 deploy/.env deploy/.env.postgres deploy/postgres-exporter.env`.
-3. Запустить PostgreSQL, выполнить миграции административной ролью и создать роли приложения и мониторинга:
+Порядок для новой пустой базы, команды выполняются из корня репозитория:
+
+1. Создать `deploy/.env`, `deploy/.env.postgres` и `deploy/postgres-exporter.env` по соответствующим примерам. В первых двух файлах `POSTGRES_DB` должен совпадать. В `deploy/.env` указать `POSTGRES_APP_USER` и `POSTGRES_APP_PASSWORD`, в `deploy/.env.postgres` — административные `POSTGRES_USER` и `POSTGRES_PASSWORD`, в настройках экспортёра — пароль `kvmm_monitor`. Пароли в репозиторий не добавлять.
+
+```sh
+chmod 600 deploy/.env deploy/.env.postgres deploy/postgres-exporter.env
+```
+
+2. Запустить PostgreSQL и дождаться его готовности:
+
+```sh
+docker compose up -d --wait --no-deps postgres
+```
+
+3. Применить миграции административной ролью. Нужна установленная утилита `migrate`:
+
+```sh
+migrate -version
+make -s migrate-up
+```
+
+Команда Makefile подключается к `127.0.0.1:5432` с данными из `deploy/.env.postgres`. При специальных символах в пароле необходимо передать корректный URL с percent-кодированием через `DATABASE_LOCAL_HOST_URL`.
+
+4. Создать роли приложения и мониторинга после миграций и задать им пароли:
 
 ```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/application-role.sql
@@ -17,7 +38,25 @@ docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v O
 docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\password kvmm_monitor"'
 ```
 
-Пароли должны совпадать с настройками приложения и экспортёра. После миграций права на новые таблицы и последовательности выдаются отдельно. Для существующей роли право блокировки сообщений применяется отдельно:
+5. Включить диагностику и запустить сервисы:
+
+```sh
+docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/enable-diagnostics.sql
+docker compose -f compose.yaml -f compose.local.yaml up -d --no-build
+```
+
+Для сервера вместо последней команды использовать `docker compose up -d --no-build`. Пароли ролей должны совпадать с настройками приложения и экспортёра. После миграций права на новые таблицы и последовательности выдаются отдельно.
+
+Проверка API и подключений приложения:
+
+```sh
+curl -i 'http://localhost/api/communities/popular?limit=5'
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT usename, client_addr, state FROM pg_stat_activity WHERE datname=current_database() ORDER BY usename, client_addr;"'
+```
+
+На сервере использовать HTTPS-адрес сайта. Ожидаются HTTP 200 и подключения `kvmm_app`. Проверка отказа на `CREATE TABLE` выполняется на отдельной тестовой базе; [результаты проверки на чистой базе](startup_test.md).
+
+Для существующей роли право блокировки сообщений при необходимости выдать отдельно:
 
 ```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/admin/grant-message-lock.sql
@@ -26,8 +65,6 @@ docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v O
 `UPDATE (message_text)` требуется для блокировки сообщений при ответе и пересылке и разрешает изменение этого столбца. Перезапуск не нужен.
 
 При переходе со старого окружения перенести `POSTGRES_USER` и `POSTGRES_PASSWORD` из `deploy/.env` в `deploy/.env.postgres`, удалить их из общего файла и пересоздать получавшие его контейнеры: `auth`, `backend`, `community`, `onlineconf`, `posts`, `user`, `grafana`, `redis`. Тома сохраняются. Изменение env-файла не меняет пароль в существующей базе.
-
-Локальный запуск: `docker compose -f compose.yaml -f compose.local.yaml up -d --no-build`.
 
 ## Пул, сеть и таймауты
 
