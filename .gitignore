@@ -204,7 +204,10 @@ Temporary Items
 *.crt
 *.p12
 deploy/.env
+deploy/.env.postgres
+deploy/postgres-exporter.env
 deploy/images/
 bin/
 *.out
 /deploy/command.md
+/backups

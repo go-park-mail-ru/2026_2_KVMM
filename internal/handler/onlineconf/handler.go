@@ -41,6 +41,7 @@ func NewHandler(useCase adminUseCase) *Handler {
 // NewRouter создаёт маршруты HTTP API OnlineConf.
 func NewRouter(handler *Handler) http.Handler {
 	router := mux.NewRouter()
+	router.Use(metrics.RouteMiddleware)
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/health", Health).Methods(http.MethodGet)
 	router.HandleFunc("/internal/onlineconf/admin/access", handler.Access).Methods(http.MethodGet)

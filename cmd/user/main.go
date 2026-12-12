@@ -135,6 +135,7 @@ func main() {
 
 func newUserRouter(profileHandler *profile.ProfileHandler, chatHandler *chat.ChatHandler, searchHandler *searchhandler.Handler, cfg config.Config) http.Handler {
 	router := mux.NewRouter()
+	router.Use(metrics.RouteMiddleware)
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/api/profile/update", profileHandler.Update).Methods(http.MethodPatch)
 	router.HandleFunc("/api/profiles/find", profileHandler.Find).Methods(http.MethodGet)
