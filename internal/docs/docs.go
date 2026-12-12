@@ -189,6 +189,38 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "domain.Comment": {
+                "properties": {
+                    "author": {
+                        "$ref": "#/components/schemas/domain.ShortProfile"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.CommentsResponse": {
+                "properties": {
+                    "comments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Comment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "has_more": {
+                        "type": "boolean"
+                    },
+                    "next_cursor": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.Community": {
                 "properties": {
                     "avatar_url": {
@@ -512,6 +544,14 @@ const docTemplate = `{
                 "required": [
                     "profile_uid"
                 ],
+                "type": "object"
+            },
+            "domain.CreateCommentRequest": {
+                "properties": {
+                    "text": {
+                        "type": "string"
+                    }
+                },
                 "type": "object"
             },
             "domain.CreateCommunityRequest": {
@@ -6178,6 +6218,162 @@ const docTemplate = `{
                     }
                 },
                 "summary": "Получить публикации пользователя",
+                "tags": [
+                    "posts"
+                ]
+            }
+        },
+        "/api/posts/{uid}/comments": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID публикации",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Курсор предыдущей страницы",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Размер страницы (максимум 50)",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.CommentsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Получить комментарии публикации",
+                "tags": [
+                    "posts"
+                ]
+            },
+            "post": {
+                "parameters": [
+                    {
+                        "description": "UUID публикации",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/domain.CreateCommentRequest",
+                                "summary": "request",
+                                "description": "Текст комментария (до 256 символов)"
+                            }
+                        }
+                    },
+                    "description": "Текст комментария (до 256 символов)",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Комментарий создан"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Прокомментировать публикацию",
                 "tags": [
                     "posts"
                 ]

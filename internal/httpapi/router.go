@@ -53,6 +53,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		router.HandleFunc("/api/posts/{uid}/like", deps.Posts.Like).Methods(http.MethodPut)
 		router.HandleFunc("/api/posts/{uid}/like", deps.Posts.Unlike).Methods(http.MethodDelete)
 		router.HandleFunc("/api/posts/{uid}/likes", deps.Posts.Likers).Methods(http.MethodGet)
+		router.HandleFunc("/api/posts/{uid}/comments", deps.Posts.Comments).Methods(http.MethodGet)
+		router.HandleFunc("/api/posts/{uid}/comments", deps.Posts.CreateComment).Methods(http.MethodPost)
 		router.HandleFunc("/api/community-posts/create", deps.Posts.CreateCommunity).Methods(http.MethodPost)
 		router.HandleFunc("/api/community-posts/update", deps.Posts.UpdateCommunity).Methods(http.MethodPatch)
 		router.HandleFunc("/api/community-posts/delete", deps.Posts.DeleteCommunity).Methods(http.MethodDelete)
