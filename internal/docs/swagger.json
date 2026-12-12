@@ -136,8 +136,9 @@
                         "$ref": "#/components/schemas/domain.Message"
                     },
                     "participants": {
+                        "description": "Participants содержит собеседников; в чате с собой — текущего пользователя.",
                         "items": {
-                            "$ref": "#/components/schemas/domain.Profile"
+                            "$ref": "#/components/schemas/domain.ShortProfile"
                         },
                         "type": "array",
                         "uniqueItems": false

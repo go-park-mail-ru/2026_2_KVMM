@@ -134,38 +134,14 @@ const checkParticipantByUUIDQuery = `
 			AND cp.deleted_at IS NULL
 	)`
 
-const readParticipantsQuery = `
-	SELECT ` + profileColumns + `
-	FROM profile
-	WHERE id IN (
-		SELECT profile_id
-		FROM chat_profile
-		WHERE chat_id = $1
-			AND deleted_at IS NULL
-	)
-	AND deleted_at IS NULL
-	ORDER BY id`
-
 const readParticipantsBatchQuery = `
 	SELECT
 		cp.chat_id,
-		p.id,
+		p.uid,
 		p.nickname,
-		p.email,
-		p.phone_number,
 		p.profile_name,
 		p.surname,
 		p.patronymic,
-		p.gender,
-		p.birthday,
-		p.bio,
-		p.city,
-		p.education,
-		p.workplace,
-		p.created_at,
-		p.updated_at,
-		p.deleted_at,
-		p.uid,
 		avatar.media_path AS avatar_url
 	FROM chat_profile cp
 	JOIN profile p ON p.id = cp.profile_id
@@ -182,6 +158,12 @@ const readParticipantsBatchQuery = `
 	WHERE cp.chat_id = ANY($1::BIGINT[])
 		AND cp.deleted_at IS NULL
 		AND p.deleted_at IS NULL
+		AND (p.id <> $2 OR NOT EXISTS (
+			SELECT 1 FROM chat_profile other
+			WHERE other.chat_id = cp.chat_id
+				AND other.profile_id <> $2
+				AND other.deleted_at IS NULL
+		))
 	ORDER BY cp.chat_id, p.id`
 
 const readLastMessagesBatchQuery = `
@@ -279,7 +261,7 @@ func (r *ChatRepository) Create(
 	}
 	chat.UID = uuidString(uid)
 
-	chat.Participants, err = r.readParticipants(ctx, chatID)
+	chat.Participants, err = r.readParticipants(ctx, chatID, profileID)
 	if err != nil {
 		return domain.Chat{}, err
 	}
@@ -335,7 +317,7 @@ func (r *ChatRepository) CreateByUUID(ctx context.Context, profileID int64, prof
 		return domain.Chat{}, err
 	}
 	chat.UID = uuidString(uid)
-	chat.Participants, err = r.readParticipants(ctx, chatID)
+	chat.Participants, err = r.readParticipants(ctx, chatID, profileID)
 	if err != nil {
 		return domain.Chat{}, err
 	}
@@ -376,7 +358,7 @@ func (r *ChatRepository) ListChatsByUUID(ctx context.Context, profileID int64, c
 	for _, chat := range response.Chats {
 		chatIDs = append(chatIDs, chat.ID)
 	}
-	participants, err := r.readParticipantsBatch(ctx, chatIDs)
+	participants, err := r.readParticipantsBatch(ctx, chatIDs, profileID)
 	if err != nil {
 		return response, err
 	}
@@ -463,7 +445,7 @@ func (r *ChatRepository) ListChats(
 		chatIDs = append(chatIDs, chat.ID)
 	}
 
-	participants, err := r.readParticipantsBatch(ctx, chatIDs)
+	participants, err := r.readParticipantsBatch(ctx, chatIDs, profileID)
 	if err != nil {
 		return response, err
 	}
@@ -510,41 +492,27 @@ func (r *ChatRepository) IsParticipant(
 func (r *ChatRepository) readParticipants(
 	ctx context.Context,
 	chatID int64,
-) ([]domain.Profile, error) {
-	rows, err := r.pool.Query(ctx, readParticipantsQuery, chatID)
+	profileID int64,
+) ([]domain.ShortProfile, error) {
+	participants, err := r.readParticipantsBatch(ctx, []int64{chatID}, profileID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	profiles := make([]domain.Profile, 0, 2)
-
-	for rows.Next() {
-		profile, _, scanErr := scanProfile(rows, false)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		profiles = append(profiles, profile)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return profiles, nil
+	return participants[chatID], nil
 }
 
 // readParticipantsBatch загружает участников всех чатов одним запросом
 func (r *ChatRepository) readParticipantsBatch(
 	ctx context.Context,
 	chatIDs []int64,
-) (map[int64][]domain.Profile, error) {
-	participants := make(map[int64][]domain.Profile, len(chatIDs))
+	profileID int64,
+) (map[int64][]domain.ShortProfile, error) {
+	participants := make(map[int64][]domain.ShortProfile, len(chatIDs))
 	if len(chatIDs) == 0 {
 		return participants, nil
 	}
 
-	rows, err := r.pool.Query(ctx, readParticipantsBatchQuery, chatIDs)
+	rows, err := r.pool.Query(ctx, readParticipantsBatchQuery, chatIDs, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -552,14 +520,17 @@ func (r *ChatRepository) readParticipantsBatch(
 
 	for rows.Next() {
 		var chatID int64
-		var avatarURL pgtype.Text
-		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, &chatID, &avatarURL)
-		if scanErr != nil {
-			return nil, scanErr
+		var uid pgtype.UUID
+		var name, surname, patronymic, avatarURL pgtype.Text
+		var profile domain.ShortProfile
+		if err := rows.Scan(&chatID, &uid, &profile.Nickname, &name, &surname, &patronymic, &avatarURL); err != nil {
+			return nil, err
 		}
-		if avatarURL.Valid {
-			profile.AvatarURLs = []string{avatarURL.String}
-		}
+		profile.UID = uuidString(uid)
+		profile.ProfileName = textPointer(name)
+		profile.Surname = textPointer(surname)
+		profile.Patronymic = textPointer(patronymic)
+		profile.AvatarURL = textPointer(avatarURL)
 		participants[chatID] = append(participants[chatID], profile)
 	}
 	if err := rows.Err(); err != nil {

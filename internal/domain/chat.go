@@ -4,12 +4,13 @@ import "time"
 
 // Chat описывает чат пользователя
 type Chat struct {
-	ID           int64     `json:"-"`
-	UID          string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
-	Participants []Profile `json:"participants,omitempty"`
-	LastMessage  *Message  `json:"last_message,omitempty"`
-	StreakDays   int       `json:"streak_days" example:"5"`
-	CreatedAt    time.Time `json:"created_at" example:"2026-01-01T12:00:00Z"`
+	ID  int64  `json:"-"`
+	UID string `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	// Participants содержит собеседников; в чате с собой — текущего пользователя.
+	Participants []ShortProfile `json:"participants,omitempty"`
+	LastMessage  *Message       `json:"last_message,omitempty"`
+	StreakDays   int            `json:"streak_days" example:"5"`
+	CreatedAt    time.Time      `json:"created_at" example:"2026-01-01T12:00:00Z"`
 }
 
 // Message описывает текстовое сообщение в чате

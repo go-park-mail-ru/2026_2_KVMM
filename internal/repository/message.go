@@ -38,7 +38,9 @@ const messageColumns = `
 	created_at,
 	updated_at,
 	deleted_at,
-	(SELECT p.uid FROM profile p WHERE p.id = message.author_id) AS author_uid`
+	(SELECT p.uid FROM profile p WHERE p.id = message.author_id) AS author_uid,
+	(SELECT parent.uid FROM message parent WHERE parent.id = message.repost_from) AS repost_from_uid,
+	(SELECT parent.uid FROM message parent WHERE parent.id = message.reply_from) AS reply_from_uid`
 
 const createMessageQuery = `
 	INSERT INTO message (
@@ -254,7 +256,9 @@ func (r *MessageRepository) ListMessagesByUUID(ctx context.Context, chatUID, cur
 			return response, err
 		}
 		for i := range response.Parents {
-			response.Parents[i].ChatUID = chatUID
+			if len(response.Messages) > 0 && response.Parents[i].ChatID == response.Messages[0].ChatID {
+				response.Parents[i].ChatUID = chatUID
+			}
 		}
 	}
 	return response, nil
@@ -265,6 +269,8 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 		message   domain.Message
 		uid       pgtype.UUID
 		authorUID pgtype.UUID
+		repostUID pgtype.UUID
+		replyUID  pgtype.UUID
 		text      pgtype.Text
 		repost    pgtype.Int8
 		reply     pgtype.Int8
@@ -285,6 +291,8 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 		&updatedAt,
 		&deletedAt,
 		&authorUID,
+		&repostUID,
+		&replyUID,
 	)
 	if err != nil {
 		return domain.Message{}, err
@@ -295,6 +303,14 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 	message.AuthorUID = uuidString(authorUID)
 	message.RepostFrom = int64Pointer(repost)
 	message.ReplyFrom = int64Pointer(reply)
+	if repostUID.Valid {
+		value := uuidString(repostUID)
+		message.RepostFromUID = &value
+	}
+	if replyUID.Valid {
+		value := uuidString(replyUID)
+		message.ReplyFromUID = &value
+	}
 	message.CreatedAt = createdAt.Time
 	message.UpdatedAt = timestampPointer(updatedAt)
 	message.DeletedAt = timestampPointer(deletedAt)
