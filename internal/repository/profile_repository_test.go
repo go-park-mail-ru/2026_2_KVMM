@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 	"time"
@@ -33,6 +34,75 @@ func newMockPool(t *testing.T) pgxmock.PgxPoolIface {
 
 func queryPattern(query string) string {
 	return regexp.QuoteMeta(query)
+}
+
+func TestProfileLoginUsesSQLParameters(t *testing.T) {
+	for _, login := range []string{"alice", "O'Brien", "' OR 1=1 --"} {
+		t.Run(login, func(t *testing.T) {
+			mock := newMockPool(t)
+			mock.ExpectQuery(queryPattern(readProfileByLoginQuery)).
+				WithArgs(login).
+				WillReturnError(pgx.ErrNoRows)
+			_, err := NewProfileRepository(mock).ReadByLogin(context.Background(), login)
+			if !errors.Is(err, ErrProfileNotFound) {
+				t.Fatalf("ReadByLogin(%q) error = %v", login, err)
+			}
+		})
+	}
+}
+
+func TestPostgresPoolAndParameterizedSearchIntegration(t *testing.T) {
+	databaseURL := os.Getenv("POSTGRES_TEST_URL")
+	if databaseURL == "" {
+		t.Skip("POSTGRES_TEST_URL is not set")
+	}
+	t.Setenv("POSTGRES_POOL_MAX_CONNS", "1")
+	t.Setenv("POSTGRES_POOL_ACQUIRE_TIMEOUT", "100ms")
+	ctx := context.Background()
+	pool, err := NewPool(ctx, databaseURL, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	profileTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer profileTx.Rollback(ctx)
+	var nickname string
+	if err := profileTx.QueryRow(ctx, `INSERT INTO profile(nickname, password_hash)
+		VALUES ('sqltest_' || substring(gen_random_uuid()::text, 1, 24), $1)
+		RETURNING nickname`, "test").Scan(&nickname); err != nil {
+		t.Fatal(err)
+	}
+	for _, login := range []string{"O'Brien", "' OR 1=1 --"} {
+		if _, err := NewProfileRepository(profileTx).ReadByLogin(ctx, login); !errors.Is(err, ErrProfileNotFound) {
+			t.Fatalf("unexpected result for %q: %v", login, err)
+		}
+	}
+	if _, err := NewProfileRepository(profileTx).ReadByLogin(ctx, nickname); err != nil {
+		t.Fatal(err)
+	}
+	if err := profileTx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := pool.Exec(ctx, "SELECT 1"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("acquire error = %v", err)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("pool acquisition timeout took too long")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "SELECT 1"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func profileRows(id int64, nickname string, passwordHash ...string) *pgxmock.Rows {
