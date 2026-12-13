@@ -58,6 +58,8 @@ services:
     expose:
       - "8085"
       - "9093"
+    volumes:
+      - media_data:/data/media
     restart: unless-stopped
     networks:
       - kvmm

@@ -949,6 +949,12 @@ const docTemplate = `{
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
                     },
+                    "sticker": {
+                        "$ref": "#/components/schemas/domain.Sticker"
+                    },
+                    "sticker_uid": {
+                        "type": "string"
+                    },
                     "uid": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
@@ -1669,12 +1675,23 @@ const docTemplate = `{
                     "repost_from": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
+                    },
+                    "sticker_uid": {
+                        "type": "string"
                     }
                 },
                 "required": [
                     "chat_uid",
                     "message_text"
                 ],
+                "type": "object"
+            },
+            "domain.SetStickerPackPublishedRequest": {
+                "properties": {
+                    "published": {
+                        "type": "boolean"
+                    }
+                },
                 "type": "object"
             },
             "domain.ShortProfile": {
@@ -1701,6 +1718,47 @@ const docTemplate = `{
                     },
                     "uid": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.Sticker": {
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "image_url": {
+                        "type": "string"
+                    },
+                    "uid": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.StickerPack": {
+                "properties": {
+                    "cover_url": {
+                        "type": "string"
+                    },
+                    "installed": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "published": {
+                        "type": "boolean"
+                    },
+                    "stickers": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Sticker"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "uid": {
                         "type": "string"
                     }
                 },
@@ -5873,6 +5931,167 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/onlineconf/admin/sticker-packs": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Список стикерпаков",
+                "tags": [
+                    "onlineconf"
+                ]
+            },
+            "post": {
+                "parameters": [
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "cover_index": {
+                                        "description": "Номер обложки с нуля",
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "description": "Название",
+                                        "type": "string"
+                                    },
+                                    "stickers": {
+                                        "description": "PNG или WebP",
+                                        "format": "binary",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "cover_index",
+                                    "stickers"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Название",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.StickerPack"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Создать стикерпак",
+                "tags": [
+                    "onlineconf"
+                ]
+            }
+        },
+        "/api/onlineconf/admin/sticker-packs/{uid}": {
+            "patch": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/domain.SetStickerPackPublishedRequest",
+                                "summary": "request",
+                                "description": "Новый статус"
+                            }
+                        }
+                    },
+                    "description": "Новый статус",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Изменить видимость стикерпака",
+                "tags": [
+                    "onlineconf"
+                ]
+            }
+        },
         "/api/posts/create": {
             "post": {
                 "description": "Создаёт публикацию текущего пользователя. Автор определяется по сессии",
@@ -8301,6 +8520,186 @@ const docTemplate = `{
                 "summary": "Получить список связей по типам",
                 "tags": [
                     "relationships"
+                ]
+            }
+        },
+        "/api/sticker-packs": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "1 — только установленные паки",
+                        "in": "query",
+                        "name": "mine",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Каталог стикерпаков",
+                "tags": [
+                    "stickers"
+                ]
+            }
+        },
+        "/api/sticker-packs/mine": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Получить свои стикерпаки",
+                "tags": [
+                    "stickers"
+                ]
+            }
+        },
+        "/api/sticker-packs/{uid}": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.StickerPack"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Получить стикерпак",
+                "tags": [
+                    "stickers"
+                ]
+            }
+        },
+        "/api/sticker-packs/{uid}/install": {
+            "delete": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Установить стикерпак",
+                "tags": [
+                    "stickers"
+                ]
+            },
+            "put": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Установить стикерпак",
+                "tags": [
+                    "stickers"
                 ]
             }
         },

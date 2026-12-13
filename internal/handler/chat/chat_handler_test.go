@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"kvmm/internal/domain"
 	chatmock "kvmm/internal/mocks/chat"
 	sessionmock "kvmm/internal/mocks/session"
+	"kvmm/internal/repository"
 	chusecase "kvmm/internal/usecase/chat"
 	sessionusecase "kvmm/internal/usecase/session"
 )
@@ -30,7 +32,13 @@ func newChatHandler(t *testing.T) *ChatHandler {
 	chats.EXPECT().ListChatsByUUID(gomock.Any(), int64(7), gomock.Any(), gomock.Any()).Return(domain.ChatsResponse{Chats: []domain.Chat{{ID: 1, UID: "550e8400-e29b-41d4-a716-446655440000"}}}, nil).AnyTimes()
 	chats.EXPECT().IsParticipantByUUID(gomock.Any(), gomock.Any(), int64(7)).Return(nil).AnyTimes()
 	messages.EXPECT().ListMessagesByUUID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(domain.MessagesResponse{ChatUID: "550e8400-e29b-41d4-a716-446655440000"}, nil).AnyTimes()
-	messages.EXPECT().CreateByUUID(gomock.Any(), gomock.Any()).Return(domain.Message{ID: 1, ChatID: 1, ChatUID: "550e8400-e29b-41d4-a716-446655440000"}, nil).AnyTimes()
+	messages.EXPECT().CreateByUUID(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, params repository.CreateMessageByUUIDParams) (domain.Message, error) {
+		message := domain.Message{ID: 1, ChatID: 1, ChatUID: "550e8400-e29b-41d4-a716-446655440000"}
+		if params.StickerUID != "" {
+			message.Sticker = &domain.Sticker{UID: params.StickerUID, ImageURL: "/api/media/stickers/test.png"}
+		}
+		return message, nil
+	}).AnyTimes()
 	chats.EXPECT().IsParticipant(gomock.Any(), int64(1), int64(7)).Return(nil).AnyTimes()
 	messages.EXPECT().ListMessages(gomock.Any(), int64(1), gomock.Any(), gomock.Any()).Return(
 		domain.MessagesResponse{ChatID: 1}, nil,

@@ -318,6 +318,7 @@ func (h *ChatHandler) sendMessage(
 		sendRequest.RepostFromUID = request.Message.RepostFromUID
 		sendRequest.ReplyFromUID = request.Message.ReplyFromUID
 		sendRequest.AttachmentUIDs = request.Message.AttachmentUIDs
+		sendRequest.StickerUID = request.Message.StickerUID
 	}
 	message, err := h.useCase.SendByUID(r.Context(), sessionToken, csrfToken, sendRequest)
 	if err != nil {
@@ -402,7 +403,7 @@ func websocketError(err error) *domain.ErrorResponse {
 		response.Code = "not_chat_participant"
 		response.Message = "user is not a chat participant"
 	case errors.Is(err, chusecase.ErrEmptyMessage), errors.Is(err, chusecase.ErrMessageTooLong),
-		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent), errors.Is(err, repository.ErrInvalidAttachment):
+		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent), errors.Is(err, repository.ErrInvalidAttachment), errors.Is(err, repository.ErrStickerNotFound):
 		return response
 	default:
 		logging.Logger().Error("internal WebSocket error", zap.Error(err))

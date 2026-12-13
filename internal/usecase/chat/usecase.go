@@ -107,6 +107,42 @@ func (u *UseCase) ListByUID(ctx context.Context, sessionToken, csrfToken, cursor
 	if err != nil {
 		return domain.ChatsResponse{}, err
 	}
+	if stickers, ok := u.messages.(interface {
+		AttachMessageStickers(context.Context, []domain.Message) error
+	}); ok {
+		messages := make([]domain.Message, 0, len(response.Chats))
+		indexes := make([]int, 0, len(response.Chats))
+		for i := range response.Chats {
+			if response.Chats[i].LastMessage != nil {
+				messages = append(messages, *response.Chats[i].LastMessage)
+				indexes = append(indexes, i)
+			}
+		}
+		if err := stickers.AttachMessageStickers(ctx, messages); err != nil {
+			return domain.ChatsResponse{}, err
+		}
+		for i, index := range indexes {
+			response.Chats[index].LastMessage.Sticker = messages[i].Sticker
+		}
+	}
+	if files, ok := u.messages.(interface {
+		AttachMessageAttachments(context.Context, []domain.Message, int64) error
+	}); ok {
+		messages := make([]domain.Message, 0, len(response.Chats))
+		indexes := make([]int, 0, len(response.Chats))
+		for i := range response.Chats {
+			if response.Chats[i].LastMessage != nil {
+				messages = append(messages, *response.Chats[i].LastMessage)
+				indexes = append(indexes, i)
+			}
+		}
+		if err := files.AttachMessageAttachments(ctx, messages, userID); err != nil {
+			return domain.ChatsResponse{}, err
+		}
+		for i, index := range indexes {
+			response.Chats[index].LastMessage.Attachments = messages[i].Attachments
+		}
+	}
 	response.CursorUID = cursorUID
 	if len(response.Chats) > 0 {
 		response.NextCursorUID = response.Chats[len(response.Chats)-1].UID
@@ -161,6 +197,16 @@ func (u *UseCase) MessagesByUID(ctx context.Context, sessionToken, csrfToken, ch
 			return domain.MessagesResponse{}, err
 		}
 	}
+	if stickers, ok := u.messages.(interface {
+		AttachMessageStickers(context.Context, []domain.Message) error
+	}); ok {
+		if err := stickers.AttachMessageStickers(ctx, response.Messages); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+		if err := stickers.AttachMessageStickers(ctx, response.Parents); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+	}
 	return response, nil
 }
 
@@ -200,7 +246,7 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 	if err != nil {
 		return domain.Message{}, err
 	}
-	if (req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "") && len(req.AttachmentUIDs) == 0 {
+	if (req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "") && len(req.AttachmentUIDs) == 0 && req.StickerUID == "" {
 		return domain.Message{}, repository.ErrEmptyMessage
 	}
 	if req.MessageText != nil && len([]rune(*req.MessageText)) > 256 {
@@ -210,7 +256,7 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 		empty := ""
 		req.MessageText = &empty
 	}
-	params := repository.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText, AttachmentUIDs: req.AttachmentUIDs}
+	params := repository.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText, AttachmentUIDs: req.AttachmentUIDs, StickerUID: req.StickerUID}
 	if req.RepostFromUID != nil {
 		params.RepostFromUID = *req.RepostFromUID
 	}

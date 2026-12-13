@@ -214,3 +214,23 @@ func TestBootstrapperCreatesAndReusesProfile(t *testing.T) {
 		t.Fatal("EnsureProfile(invalid password) error = nil")
 	}
 }
+
+func TestAuthorizeStickerWrite(t *testing.T) {
+	ctx := context.Background()
+	u, _, admins, _, sessions := newAdminUseCase(t)
+	sessions.EXPECT().Read("member").Return(int64(2), "csrf", nil)
+	sessions.EXPECT().ValidateCSRF("member", "csrf").Return(nil)
+	admins.EXPECT().ReadAdminByProfileID(ctx, int64(2)).Return(domain.OnlineConfAdmin{}, repository.ErrOnlineConfAdminNotFound)
+	if err := u.AuthorizeStickerWrite(ctx, "member", "csrf"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("non-admin allowed: %v", err)
+	}
+	sessions.EXPECT().Read("admin").Return(int64(1), "csrf", nil)
+	sessions.EXPECT().ValidateCSRF("admin", "bad").Return(errors.New("bad csrf"))
+	if err := u.AuthorizeStickerWrite(ctx, "admin", "bad"); !errors.Is(err, sessionusecase.ErrInvalidCSRF) {
+		t.Fatalf("bad csrf allowed: %v", err)
+	}
+	adminWrite(sessions, "session", "csrf")
+	if err := u.AuthorizeStickerWrite(ctx, "session", "csrf"); err != nil {
+		t.Fatalf("bootstrap denied: %v", err)
+	}
+}

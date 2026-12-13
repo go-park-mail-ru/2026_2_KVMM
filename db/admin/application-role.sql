@@ -19,13 +19,15 @@ GRANT USAGE ON SCHEMA public TO kvmm_app;
 -- Доступ к справочнику и таблицам, используемым запросами приложения
 GRANT SELECT ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_avatar, community_member, community_topic,
-    post, comment, media, attachment, post_media, comment_media, message_media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
+    post, comment, sticker_pack, sticker, profile_sticker_pack, message_sticker, media, attachment, post_media, comment_media, message_media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
     onlineconf_flag_target TO kvmm_app;
 GRANT INSERT ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_avatar, community_member, community_topic,
-    post, comment, media, attachment, post_media, comment_media, message_media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
+    post, comment, sticker_pack, sticker, profile_sticker_pack, message_sticker, media, attachment, post_media, comment_media, message_media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
     onlineconf_flag_target TO kvmm_app;
 GRANT UPDATE (claimed) ON attachment TO kvmm_app;
+GRANT UPDATE ON sticker_pack, sticker TO kvmm_app;
+GRANT DELETE ON profile_sticker_pack TO kvmm_app;
 GRANT UPDATE ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_member, community_topic, post, media, chat_profile,
     onlineconf_entry TO kvmm_app;
@@ -43,7 +45,7 @@ BEGIN
         WHERE table_schema = 'public' AND is_identity = 'YES'
           AND table_name IN ('profile', 'profile_avatar', 'profile_interest', 'profile_relationship',
               'profile_like', 'community', 'community_avatar', 'community_member', 'community_topic',
-              'post', 'comment', 'media', 'chat', 'chat_profile', 'message', 'onlineconf_admin',
+              'post', 'comment', 'sticker_pack', 'sticker', 'media', 'chat', 'chat_profile', 'message', 'onlineconf_admin',
               'onlineconf_entry', 'onlineconf_flag_target')
     LOOP
         IF item.seq IS NOT NULL THEN

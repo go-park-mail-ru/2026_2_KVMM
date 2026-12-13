@@ -15,6 +15,8 @@ type Chat struct {
 
 // Message описывает текстовое сообщение в чате
 type Message struct {
+	StickerUID     string       `json:"sticker_uid,omitempty"`
+	Sticker        *Sticker     `json:"sticker,omitempty"`
 	AttachmentUIDs []string     `json:"attachment_uids,omitempty"`
 	Attachments    []Attachment `json:"attachments,omitempty"`
 	ID             int64        `json:"-"`
@@ -35,6 +37,7 @@ type Message struct {
 
 // SendMessageRequest содержит текст нового сообщения
 type SendMessageRequest struct {
+	StickerUID     string   `json:"sticker_uid,omitempty"`
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
 	ChatID         int64    `json:"-"`
 	ChatUID        string   `json:"chat_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`

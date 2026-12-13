@@ -162,6 +162,7 @@ type CreateMessageParams struct {
 
 // CreateMessageByUUIDParams содержит внешние UUID чата и родительских сообщений.
 type CreateMessageByUUIDParams struct {
+	StickerUID     string
 	AttachmentUIDs []string
 	ChatUID        string
 	AuthorID       int64
@@ -205,6 +206,21 @@ func (r *MessageRepository) CreateByUUID(ctx context.Context, params CreateMessa
 	message, err := scanMessage(tx.QueryRow(ctx, createMessageByUUIDQuery, params.ChatUID, params.AuthorID, nullableString(params.MessageText), params.RepostFromUID, params.ReplyFromUID))
 	if err != nil {
 		return domain.Message{}, normalizeMessageError(err)
+	}
+	if params.StickerUID != "" {
+		var sticker domain.Sticker
+		err = tx.QueryRow(ctx, `INSERT INTO message_sticker(message_id,sticker_id) SELECT $1,s.id FROM sticker s JOIN sticker_pack p ON p.id=s.sticker_pack WHERE s.uid::text=$2 AND s.deleted_at IS NULL AND p.published RETURNING sticker_id`, message.ID, params.StickerUID).Scan(new(int64))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Message{}, ErrStickerNotFound
+		}
+		if err != nil {
+			return domain.Message{}, err
+		}
+		err = tx.QueryRow(ctx, `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE uid::text=$1`, params.StickerUID).Scan(&sticker.UID, &sticker.ImageURL, &sticker.Description)
+		if err != nil {
+			return domain.Message{}, err
+		}
+		message.Sticker = &sticker
 	}
 	if len(params.AttachmentUIDs) > 0 {
 		message.Attachments, err = claimAttachments(ctx, tx, "message", message.ID, params.AuthorID, params.AttachmentUIDs)
