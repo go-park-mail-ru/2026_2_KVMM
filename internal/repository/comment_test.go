@@ -18,6 +18,7 @@ func TestCommentPagination(t *testing.T) {
 	}
 	pool.ExpectQuery("SELECT id FROM post").WithArgs("post").WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(10)))
 	pool.ExpectQuery("SELECT id, author_id").WithArgs(int64(10), int64(0), 2).WillReturnRows(pgxmock.NewRows([]string{"id", "author_id", "comment_text", "created_at"}).AddRow(int64(9), int64(1), "first", time.Now()).AddRow(int64(8), int64(2), "second", time.Now()))
+	pool.ExpectQuery("SELECT cm.comment_id").WithArgs([]int64{9}).WillReturnRows(pgxmock.NewRows([]string{"comment_id", "uid", "file_name", "file_size"}))
 	result, err := repo.ListComments(ctx, "post", "", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +28,7 @@ func TestCommentPagination(t *testing.T) {
 	}
 	pool.ExpectQuery("SELECT id FROM post").WithArgs("post").WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(10)))
 	pool.ExpectQuery("SELECT id, author_id").WithArgs(int64(10), int64(9), 2).WillReturnRows(pgxmock.NewRows([]string{"id", "author_id", "comment_text", "created_at"}).AddRow(int64(8), int64(2), "second", time.Now()))
+	pool.ExpectQuery("SELECT cm.comment_id").WithArgs([]int64{8}).WillReturnRows(pgxmock.NewRows([]string{"comment_id", "uid", "file_name", "file_size"}))
 	next, err := repo.ListComments(ctx, "post", result.NextCursor, 1)
 	if err != nil || len(next.Comments) != 1 || next.Comments[0].Text != "second" || next.HasMore {
 		t.Fatalf("unexpected next page: %+v, %v", next, err)

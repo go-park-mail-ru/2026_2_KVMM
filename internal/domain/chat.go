@@ -15,31 +15,34 @@ type Chat struct {
 
 // Message описывает текстовое сообщение в чате
 type Message struct {
-	ID            int64      `json:"-"`
-	UID           string     `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
-	ChatID        int64      `json:"-"`
-	ChatUID       string     `json:"chat_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	AuthorID      int64      `json:"-"`
-	AuthorUID     string     `json:"author_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	MessageText   *string    `json:"message_text" example:"Привет!"`
-	RepostFrom    *int64     `json:"-"`
-	RepostFromUID *string    `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	ReplyFrom     *int64     `json:"-"`
-	ReplyFromUID  *string    `json:"reply_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	CreatedAt     time.Time  `json:"created_at" example:"2026-01-01T12:00:00Z"`
-	UpdatedAt     *time.Time `json:"updated_at,omitempty" example:"2026-01-01T12:05:00Z"`
-	DeletedAt     *time.Time `json:"deleted_at,omitempty"`
+	AttachmentUIDs []string     `json:"attachment_uids,omitempty"`
+	Attachments    []Attachment `json:"attachments,omitempty"`
+	ID             int64        `json:"-"`
+	UID            string       `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	ChatID         int64        `json:"-"`
+	ChatUID        string       `json:"chat_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	AuthorID       int64        `json:"-"`
+	AuthorUID      string       `json:"author_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	MessageText    *string      `json:"message_text" example:"Привет!"`
+	RepostFrom     *int64       `json:"-"`
+	RepostFromUID  *string      `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	ReplyFrom      *int64       `json:"-"`
+	ReplyFromUID   *string      `json:"reply_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	CreatedAt      time.Time    `json:"created_at" example:"2026-01-01T12:00:00Z"`
+	UpdatedAt      *time.Time   `json:"updated_at,omitempty" example:"2026-01-01T12:05:00Z"`
+	DeletedAt      *time.Time   `json:"deleted_at,omitempty"`
 }
 
 // SendMessageRequest содержит текст нового сообщения
 type SendMessageRequest struct {
-	ChatID        int64   `json:"-"`
-	ChatUID       string  `json:"chat_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
-	MessageText   *string `json:"message_text" example:"Привет!" validate:"required,max=256"`
-	RepostFrom    *int64  `json:"-"`
-	RepostFromUID *string `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	ReplyFrom     *int64  `json:"-"`
-	ReplyFromUID  *string `json:"reply_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	ChatID         int64    `json:"-"`
+	ChatUID        string   `json:"chat_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
+	MessageText    *string  `json:"message_text" example:"Привет!" validate:"required,max=256"`
+	RepostFrom     *int64   `json:"-"`
+	RepostFromUID  *string  `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	ReplyFrom      *int64   `json:"-"`
+	ReplyFromUID   *string  `json:"reply_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
 }
 
 // ChatWebSocketAuthRequest описывает первое WebSocket-сообщение авторизации

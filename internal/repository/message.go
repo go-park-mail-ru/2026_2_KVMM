@@ -162,11 +162,12 @@ type CreateMessageParams struct {
 
 // CreateMessageByUUIDParams содержит внешние UUID чата и родительских сообщений.
 type CreateMessageByUUIDParams struct {
-	ChatUID       string
-	AuthorID      int64
-	MessageText   *string
-	RepostFromUID string
-	ReplyFromUID  string
+	AttachmentUIDs []string
+	ChatUID        string
+	AuthorID       int64
+	MessageText    *string
+	RepostFromUID  string
+	ReplyFromUID   string
 }
 
 // CreateByUUID создаёт сообщение, используя UUID непосредственно в SQL.
@@ -204,6 +205,12 @@ func (r *MessageRepository) CreateByUUID(ctx context.Context, params CreateMessa
 	message, err := scanMessage(tx.QueryRow(ctx, createMessageByUUIDQuery, params.ChatUID, params.AuthorID, nullableString(params.MessageText), params.RepostFromUID, params.ReplyFromUID))
 	if err != nil {
 		return domain.Message{}, normalizeMessageError(err)
+	}
+	if len(params.AttachmentUIDs) > 0 {
+		message.Attachments, err = claimAttachments(ctx, tx, "message", message.ID, params.AuthorID, params.AttachmentUIDs)
+		if err != nil {
+			return domain.Message{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.Message{}, err

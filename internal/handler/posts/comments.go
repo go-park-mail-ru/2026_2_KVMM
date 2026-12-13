@@ -71,7 +71,7 @@ func (h *PostHandler) CreateComment(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	err := h.useCase.CreateComment(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), uid, req.Text)
+	err := h.useCase.CreateCommentWithAttachments(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), uid, req.Text, req.AttachmentUIDs)
 	if errors.Is(err, postusecase.ErrInvalidComment) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return

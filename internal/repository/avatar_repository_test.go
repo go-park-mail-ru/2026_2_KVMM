@@ -90,7 +90,7 @@ func TestAvatarRepositoryValidationAndErrors(t *testing.T) {
 	}
 }
 
-// gomockAnyString implements pgxmock.Argument without introducing a mock framework in repository tests.
+// gomockAnyString реализует pgxmock.Argument без дополнительного фреймворка моков в тестах репозитория.
 type gomockAnyString struct{}
 
 func (gomockAnyString) Match(value any) bool { _, ok := value.(string); return ok }

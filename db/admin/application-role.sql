@@ -19,12 +19,13 @@ GRANT USAGE ON SCHEMA public TO kvmm_app;
 -- Доступ к справочнику и таблицам, используемым запросами приложения
 GRANT SELECT ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_avatar, community_member, community_topic,
-    post, comment, media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
+    post, comment, media, attachment, post_media, comment_media, message_media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
     onlineconf_flag_target TO kvmm_app;
 GRANT INSERT ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_avatar, community_member, community_topic,
-    post, comment, media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
+    post, comment, media, attachment, post_media, comment_media, message_media, chat, chat_profile, message, onlineconf_admin, onlineconf_entry,
     onlineconf_flag_target TO kvmm_app;
+GRANT UPDATE (claimed) ON attachment TO kvmm_app;
 GRANT UPDATE ON profile, profile_avatar, profile_interest, profile_relationship,
     profile_like, community, community_member, community_topic, post, media, chat_profile,
     onlineconf_entry TO kvmm_app;

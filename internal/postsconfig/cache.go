@@ -59,7 +59,7 @@ func (current *snapshot) values(userID int64) Values {
 	}
 }
 
-// Runtime exposes product settings and the current viewer's resolved feature flags.
+// Runtime возвращает настройки продукта и значения флагов для текущего пользователя.
 func (c *Cache) Runtime(userID int64) map[string]any {
 	current := c.current.Load()
 	values := current.values(userID)

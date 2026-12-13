@@ -161,8 +161,9 @@ func (u *UseCase) Create(
 		postText = &text
 	}
 	post, err := u.posts.Create(ctx, repository.CreatePostParams{
-		PostText:        postText,
-		AuthorProfileID: &userID,
+		PostText:          postText,
+		AuthorProfileID:   &userID,
+		AttachmentOwnerID: userID, AttachmentUIDs: req.AttachmentUIDs,
 	})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "create post", err)
@@ -260,15 +261,16 @@ func (u *UseCase) UpdateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := u.validatePostText(text, userID); err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, repository.UpdatePostParams{PostText: &text})
+	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, repository.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: userID})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "update post", err)
 		return domain.Post{}, err
 	}
-	if err := u.attachLikeStats(ctx, []domain.Post{post}, userID); err != nil {
+	posts := []domain.Post{post}
+	if err := u.attachLikeStats(ctx, posts, userID); err != nil {
 		return domain.Post{}, err
 	}
-	return post, nil
+	return posts[0], nil
 }
 
 // Delete удаляет собственную публикацию
@@ -377,7 +379,7 @@ func (u *UseCase) CreateCommunityPost(ctx context.Context, session, csrf string,
 			text = &clean
 		}
 	}
-	post, err := u.communityPosts.Create(ctx, repository.CreatePostParams{PostText: text, AuthorCommunityID: &communityID})
+	post, err := u.communityPosts.Create(ctx, repository.CreatePostParams{PostText: text, AuthorCommunityID: &communityID, AttachmentOwnerID: profileID, AttachmentUIDs: req.AttachmentUIDs})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "create community post", err)
 		return domain.Post{}, err
@@ -400,7 +402,7 @@ func (u *UseCase) SuggestCommunityPost(ctx context.Context, session, csrf string
 	if req.PostText != nil {
 		text = strings.TrimSpace(*req.PostText)
 	}
-	if text == "" || len([]rune(text)) > u.runtimeValues(profileID).MaxTextLength {
+	if (text == "" && len(req.AttachmentUIDs) == 0) || len([]rune(text)) > u.runtimeValues(profileID).MaxTextLength {
 		return domain.Post{}, ErrInvalidPost
 	}
 	communityID, err := u.communities.CommunityIDByUID(ctx, req.CommunityUID)
@@ -411,6 +413,7 @@ func (u *UseCase) SuggestCommunityPost(ctx context.Context, session, csrf string
 		PostText:             &text,
 		AuthorProfileID:      profileID,
 		SuggestedCommunityID: communityID,
+		AttachmentUIDs:       req.AttachmentUIDs,
 	})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "suggest community post", err)
@@ -438,16 +441,18 @@ func (u *UseCase) UpdateCommunityPost(ctx context.Context, session, csrf string,
 	if err := u.validatePostText(text, profileID); err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, repository.UpdatePostParams{PostText: &text})
+	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, repository.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: profileID})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "update community post", err)
 	}
 	if err == nil {
 		post.Author = domain.Author{Name: name, Type: domain.AuthorCommunity}
 		post.AuthorCommunityUID = &req.CommunityUID
-		if err = u.attachLikeStats(ctx, []domain.Post{post}, profileID); err != nil {
+		posts := []domain.Post{post}
+		if err = u.attachLikeStats(ctx, posts, profileID); err != nil {
 			return domain.Post{}, err
 		}
+		post = posts[0]
 	}
 	return post, err
 }
@@ -629,6 +634,13 @@ func (u *UseCase) optionalViewerID(sessionToken []string) int64 {
 }
 
 func (u *UseCase) attachLikeStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if files, ok := u.posts.(interface {
+		AttachPostAttachments(context.Context, []domain.Post) error
+	}); ok {
+		if err := files.AttachPostAttachments(ctx, posts); err != nil {
+			return err
+		}
+	}
 	if comments, ok := u.posts.(interface {
 		AttachCommentStats(context.Context, []domain.Post) error
 	}); ok {

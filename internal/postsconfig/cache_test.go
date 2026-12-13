@@ -11,7 +11,7 @@ import (
 
 func TestLikesPercentage(t *testing.T) {
 	likes := domain.OnlineConfFlagSnapshot{Rollout: 50}
-	// The specified hash puts user 3 in bucket 49 and user 1 in bucket 86.
+	// Указанный хеш помещает пользователя 3 в группу 49, а пользователя 1 — в группу 86.
 	if !flagEnabled(likes, 3, domain.OnlineConfScopePosts, "likes_enabled") ||
 		flagEnabled(likes, 1, domain.OnlineConfScopePosts, "likes_enabled") {
 		t.Fatal("unexpected assignment at 50% rollout")

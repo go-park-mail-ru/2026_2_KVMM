@@ -10,6 +10,7 @@ import (
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/logging"
+	"kvmm/internal/repository"
 	chusecase "kvmm/internal/usecase/chat"
 
 	"github.com/gorilla/websocket"
@@ -316,6 +317,7 @@ func (h *ChatHandler) sendMessage(
 		sendRequest.ReplyFrom = request.Message.ReplyFrom
 		sendRequest.RepostFromUID = request.Message.RepostFromUID
 		sendRequest.ReplyFromUID = request.Message.ReplyFromUID
+		sendRequest.AttachmentUIDs = request.Message.AttachmentUIDs
 	}
 	message, err := h.useCase.SendByUID(r.Context(), sessionToken, csrfToken, sendRequest)
 	if err != nil {
@@ -400,7 +402,7 @@ func websocketError(err error) *domain.ErrorResponse {
 		response.Code = "not_chat_participant"
 		response.Message = "user is not a chat participant"
 	case errors.Is(err, chusecase.ErrEmptyMessage), errors.Is(err, chusecase.ErrMessageTooLong),
-		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent):
+		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent), errors.Is(err, repository.ErrInvalidAttachment):
 		return response
 	default:
 		logging.Logger().Error("internal WebSocket error", zap.Error(err))

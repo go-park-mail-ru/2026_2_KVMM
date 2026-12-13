@@ -87,6 +87,7 @@ services:
       - "9091"
     volumes:
       - media_data:/data/media
+      - attachment_data:/data/media-attachments
     restart: unless-stopped
     networks:
       - kvmm
@@ -335,6 +336,7 @@ volumes:
   grafana_data:
   postgres_data:
   media_data:
+  attachment_data:
   prometheus_data:
   redis_data:
 

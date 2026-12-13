@@ -257,6 +257,8 @@ func NewPostRepository(pool dbPool, profiles profileServiceReader, communities .
 
 // CreatePostParams содержит данные для создания поста
 type CreatePostParams struct {
+	AttachmentUIDs    []string
+	AttachmentOwnerID int64
 	PostText          *string
 	AuthorProfileID   *int64
 	AuthorCommunityID *int64
@@ -264,11 +266,15 @@ type CreatePostParams struct {
 
 // UpdatePostParams содержит поля поста, которые нужно изменить
 type UpdatePostParams struct {
-	PostText *string
+	AttachmentUIDs    []string
+	AttachmentOwnerID int64
+	PostText          *string
 }
 
 // CreateSuggestedCommunityPostParams содержит данные предложенной публикации.
 type CreateSuggestedCommunityPostParams struct {
+	AttachmentUIDs []string
+
 	PostText             *string
 	AuthorProfileID      int64
 	SuggestedCommunityID int64
@@ -291,6 +297,34 @@ func (r *PostRepository) Create(
 		)
 		VALUES ($1, $2, $3)
 		RETURNING ` + postReturningColumns
+
+	if len(params.AttachmentUIDs) > 0 {
+		tx, err := r.pool.Begin(ctx)
+		if err != nil {
+			return domain.Post{}, err
+		}
+		defer tx.Rollback(ctx)
+		post, err := scanPost(tx.QueryRow(ctx, createPostQuery, nullableString(params.PostText), nullableInt64(params.AuthorProfileID), nullableInt64(params.AuthorCommunityID)))
+		if err != nil {
+			return domain.Post{}, normalizePostError(err)
+		}
+		post.Attachments, err = claimAttachments(ctx, tx, "post", post.ID, params.AttachmentOwnerID, params.AttachmentUIDs)
+		post.MediaCount = int64(len(post.Attachments))
+		if err != nil {
+			return domain.Post{}, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return domain.Post{}, err
+		}
+		if params.AuthorCommunityID != nil {
+			return post, nil
+		}
+		posts := []domain.Post{post}
+		if err = r.attachPostAuthors(ctx, posts); err != nil {
+			return domain.Post{}, err
+		}
+		return posts[0], nil
+	}
 
 	row := r.pool.QueryRow(
 		ctx,
@@ -343,6 +377,31 @@ func (r *PostRepository) RemoveRepostByUUID(ctx context.Context, authorID int64,
 
 // CreateSuggestedCommunityPost сохраняет публикацию, ожидающую решения администрации сообщества.
 func (r *PostRepository) CreateSuggestedCommunityPost(ctx context.Context, params CreateSuggestedCommunityPostParams) (domain.Post, error) {
+	if len(params.AttachmentUIDs) > 0 {
+		tx, err := r.pool.Begin(ctx)
+		if err != nil {
+			return domain.Post{}, err
+		}
+		defer tx.Rollback(ctx)
+		post, err := scanPost(tx.QueryRow(ctx, createSuggestedCommunityPostQuery, nullableString(params.PostText), params.AuthorProfileID, params.SuggestedCommunityID))
+		if err != nil {
+			return domain.Post{}, normalizePostError(err)
+		}
+		post.Attachments, err = claimAttachments(ctx, tx, "post", post.ID, params.AuthorProfileID, params.AttachmentUIDs)
+		post.MediaCount = int64(len(post.Attachments))
+		if err != nil {
+			return domain.Post{}, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return domain.Post{}, err
+		}
+		posts := []domain.Post{post}
+		if err = r.attachPostAuthors(ctx, posts); err != nil {
+			return domain.Post{}, err
+		}
+		return posts[0], nil
+	}
+
 	post, err := scanPost(r.pool.QueryRow(
 		ctx,
 		createSuggestedCommunityPostQuery,
@@ -380,6 +439,29 @@ func (r *PostRepository) ReadByID(
 
 // UpdateByUUID изменяет пост текущего пользователя напрямую по UUID
 func (r *PostRepository) UpdateByUUID(ctx context.Context, uid string, authorID int64, params UpdatePostParams) (domain.Post, error) {
+	if len(params.AttachmentUIDs) > 0 {
+		tx, err := r.pool.Begin(ctx)
+		if err != nil {
+			return domain.Post{}, err
+		}
+		defer tx.Rollback(ctx)
+		post, err := scanPost(tx.QueryRow(ctx, updatePostByUUIDQuery, nullableString(params.PostText), uid, authorID))
+		if err != nil {
+			return domain.Post{}, normalizePostError(err)
+		}
+		if _, err = claimAttachments(ctx, tx, "post", post.ID, params.AttachmentOwnerID, params.AttachmentUIDs); err != nil {
+			return domain.Post{}, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return domain.Post{}, err
+		}
+		posts := []domain.Post{post}
+		if err = r.attachPostAuthors(ctx, posts); err != nil {
+			return domain.Post{}, err
+		}
+		return posts[0], nil
+	}
+
 	post, err := scanPost(r.pool.QueryRow(ctx, updatePostByUUIDQuery, nullableString(params.PostText), uid, authorID))
 	if err != nil {
 		return domain.Post{}, normalizePostError(err)
@@ -405,6 +487,25 @@ func (r *PostRepository) DeleteByUUID(ctx context.Context, uid string, authorID 
 
 // UpdateCommunityPostByUUID изменяет пост сообщества по UUID
 func (r *PostRepository) UpdateCommunityPostByUUID(ctx context.Context, uid string, communityID int64, params UpdatePostParams) (domain.Post, error) {
+	if len(params.AttachmentUIDs) > 0 {
+		tx, err := r.pool.Begin(ctx)
+		if err != nil {
+			return domain.Post{}, err
+		}
+		defer tx.Rollback(ctx)
+		post, err := scanPost(tx.QueryRow(ctx, updateCommunityPostByUUIDQuery, nullableString(params.PostText), uid, communityID))
+		if err != nil {
+			return domain.Post{}, normalizePostError(err)
+		}
+		if _, err = claimAttachments(ctx, tx, "post", post.ID, params.AttachmentOwnerID, params.AttachmentUIDs); err != nil {
+			return domain.Post{}, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return domain.Post{}, err
+		}
+		return post, nil
+	}
+
 	post, err := scanPost(r.pool.QueryRow(ctx, updateCommunityPostByUUIDQuery, nullableString(params.PostText), uid, communityID))
 	if err != nil {
 		return domain.Post{}, normalizePostError(err)

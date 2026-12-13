@@ -40,6 +40,23 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
+            "domain.Attachment": {
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "size": {
+                        "type": "integer"
+                    },
+                    "uid": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.AuthResponse": {
                 "properties": {
                     "csrf_token": {
@@ -191,6 +208,13 @@ const docTemplate = `{
             },
             "domain.Comment": {
                 "properties": {
+                    "attachments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "author": {
                         "$ref": "#/components/schemas/domain.ShortProfile"
                     },
@@ -385,6 +409,13 @@ const docTemplate = `{
             },
             "domain.CommunityPostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "community_uid": {
                         "type": "string"
                     },
@@ -548,6 +579,13 @@ const docTemplate = `{
             },
             "domain.CreateCommentRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "text": {
                         "type": "string"
                     }
@@ -629,6 +667,13 @@ const docTemplate = `{
             },
             "domain.CreatePostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "media_urls": {
                         "items": {
                             "type": "string"
@@ -863,6 +908,20 @@ const docTemplate = `{
             },
             "domain.Message": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "attachments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "author_uid": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
@@ -1084,6 +1143,13 @@ const docTemplate = `{
             },
             "domain.Post": {
                 "properties": {
+                    "attachments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "author": {
                         "$ref": "#/components/schemas/domain.Author"
                     },
@@ -1580,6 +1646,13 @@ const docTemplate = `{
             },
             "domain.SendMessageRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "chat_uid": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
@@ -1635,6 +1708,13 @@ const docTemplate = `{
             },
             "domain.SuggestCommunityPostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "community_uid": {
                         "type": "string"
                     },
@@ -1649,6 +1729,13 @@ const docTemplate = `{
             },
             "domain.UpdateCommunityPostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "community_uid": {
                         "type": "string"
                     },
@@ -1708,6 +1795,13 @@ const docTemplate = `{
             },
             "domain.UpdatePostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "post_text": {
                         "example": "Обновлённый текст",
                         "type": "string"
@@ -1861,6 +1955,142 @@ const docTemplate = `{
         "url": ""
     },
     "paths": {
+        "/api/attachments": {
+            "post": {
+                "parameters": [
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "file": {
+                                        "description": "Файл до 10 МиБ",
+                                        "format": "binary",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "file"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Файл до 10 МиБ",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.Attachment"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Загрузить вложение",
+                "tags": [
+                    "attachments"
+                ]
+            }
+        },
+        "/api/attachments/{uid}": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID вложения",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "1 — просмотр безопасных изображений и видео",
+                        "in": "query",
+                        "name": "preview",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "file"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Скачать вложение",
+                "tags": [
+                    "attachments"
+                ]
+            }
+        },
         "/api/auth/email/change": {
             "post": {
                 "parameters": [

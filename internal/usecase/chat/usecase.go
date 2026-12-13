@@ -151,6 +151,16 @@ func (u *UseCase) MessagesByUID(ctx context.Context, sessionToken, csrfToken, ch
 	if err != nil {
 		return domain.MessagesResponse{}, err
 	}
+	if files, ok := u.messages.(interface {
+		AttachMessageAttachments(context.Context, []domain.Message, int64) error
+	}); ok {
+		if err := files.AttachMessageAttachments(ctx, response.Messages, userID); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+		if err := files.AttachMessageAttachments(ctx, response.Parents, userID); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+	}
 	return response, nil
 }
 
@@ -190,13 +200,17 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 	if err != nil {
 		return domain.Message{}, err
 	}
-	if req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "" {
+	if (req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "") && len(req.AttachmentUIDs) == 0 {
 		return domain.Message{}, repository.ErrEmptyMessage
 	}
-	if len([]rune(*req.MessageText)) > 256 {
+	if req.MessageText != nil && len([]rune(*req.MessageText)) > 256 {
 		return domain.Message{}, repository.ErrMessageTooLong
 	}
-	params := repository.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText}
+	if req.MessageText == nil {
+		empty := ""
+		req.MessageText = &empty
+	}
+	params := repository.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText, AttachmentUIDs: req.AttachmentUIDs}
 	if req.RepostFromUID != nil {
 		params.RepostFromUID = *req.RepostFromUID
 	}

@@ -47,3 +47,28 @@ func (u *UseCase) Comments(ctx context.Context, uid, cursor string, limit int) (
 	}
 	return r.ListComments(ctx, uid, cursor, limit)
 }
+
+// CreateCommentWithAttachments проверяет и создаёт комментарий с загруженными файлами.
+func (u *UseCase) CreateCommentWithAttachments(ctx context.Context, session, csrf, uid, text string, attachments []string) error {
+	if len(attachments) == 0 {
+		return u.CreateComment(ctx, session, csrf, uid, text)
+	}
+	if u.sessions == nil {
+		return ErrUnauthorized
+	}
+	id, err := u.authorize(session, csrf)
+	if err != nil {
+		return err
+	}
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) > 256 {
+		return ErrInvalidComment
+	}
+	r, ok := u.posts.(interface {
+		CreateCommentWithAttachments(context.Context, string, int64, string, []string) error
+	})
+	if !ok {
+		return ErrCommentsUnavailable
+	}
+	return r.CreateCommentWithAttachments(ctx, uid, id, text, attachments)
+}

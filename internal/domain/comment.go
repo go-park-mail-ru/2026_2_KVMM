@@ -4,11 +4,12 @@ import "time"
 
 // Comment — текстовый комментарий к публикации.
 type Comment struct {
-	ID        int64        `json:"-"`
-	AuthorID  int64        `json:"-"`
-	Text      string       `json:"text"`
-	Author    ShortProfile `json:"author"`
-	CreatedAt time.Time    `json:"created_at"`
+	Attachments []Attachment `json:"attachments,omitempty"`
+	ID          int64        `json:"-"`
+	AuthorID    int64        `json:"-"`
+	Text        string       `json:"text"`
+	Author      ShortProfile `json:"author"`
+	CreatedAt   time.Time    `json:"created_at"`
 }
 
 type CommentsResponse struct {
@@ -18,5 +19,6 @@ type CommentsResponse struct {
 }
 
 type CreateCommentRequest struct {
-	Text string `json:"text"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	Text           string   `json:"text"`
 }
