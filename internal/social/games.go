@@ -85,7 +85,8 @@ func (m match) available(o *options, round int) bool {
 	if round == 0 {
 		return m.Status == "final" && time.Now().Before(*m.Final)
 	}
-	return round <= 6 && round < m.Days && m.Status == "active" && m.Day == round && round >= 1 && round <= m.Days
+	return round >= 1 && round <= 6 && round < m.Days && m.Status == "active" &&
+		m.End != nil && time.Now().Before(*m.End) && m.Day == round
 }
 func (m match) start(ctx context.Context, tx pgx.Tx, round, count int) error {
 	rows, e := tx.Query(ctx, "SELECT prompt FROM weekly_question WHERE match_id=$1", m.ID)

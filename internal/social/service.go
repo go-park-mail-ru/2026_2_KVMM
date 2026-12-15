@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
+	"io"
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/postsconfig"
@@ -25,6 +26,20 @@ type Service struct {
 	sessions *session.UseCase
 	conf     atomic.Pointer[options]
 }
+
+func decodeWeeklyAction(w http.ResponseWriter, r *http.Request, in *input) error {
+	defer r.Body.Close()
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(in); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		return invalid
+	}
+	return nil
+}
+
 type options struct {
 	flags  domain.OnlineConfSnapshot
 	values map[string]int
@@ -171,7 +186,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	} else if strings.HasSuffix(r.URL.Path, "/weekly") {
 		if r.Method == "POST" {
 			var in input
-			if helpers.DecodeJSON(w, r, &in) != nil {
+			if decodeWeeklyAction(w, r, &in) != nil {
 				err = invalid
 			} else {
 				err = s.act(ctx, id, opts, in)

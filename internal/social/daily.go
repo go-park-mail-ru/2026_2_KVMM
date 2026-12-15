@@ -101,7 +101,7 @@ func (m match) answerDay(ctx context.Context, tx pgx.Tx, o *options, in input) e
 			}
 			value = strings.Join(labels, ", ")
 		}
-		if value == "" || len([]rune(value)) > 500 {
+		if value == "" || len([]rune(value)) > 500 || strings.ContainsRune(value, 0) {
 			return invalid
 		}
 	}

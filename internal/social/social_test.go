@@ -5,11 +5,34 @@ import (
 	"fmt"
 	"kvmm/internal/domain"
 	"kvmm/internal/repository"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestDecodeWeeklyAction(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		ok   bool
+	}{
+		{"escaped emoji", `{"action":"answer","text":"` + strings.Repeat(`\ud83d\ude00`, 500) + `"}`, true},
+		{"oversized body", `{"action":"answer","text":"` + strings.Repeat("x", 8192) + `"}`, false},
+		{"oversized trailing whitespace", `{"action":"skip"}` + strings.Repeat(" ", 8192), false},
+		{"second JSON value", `{"action":"skip"} {}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/api/profile/weekly", strings.NewReader(tt.body))
+			var in input
+			if err := decodeWeeklyAction(httptest.NewRecorder(), r, &in); (err == nil) != tt.ok {
+				t.Fatalf("decodeWeeklyAction returned %v, want success=%v", err, tt.ok)
+			}
+		})
+	}
+}
 
 func TestStreakAndBank(t *testing.T) {
 	for _, c := range []struct {
@@ -136,6 +159,16 @@ func TestWeeklyPostgres(t *testing.T) {
 		t.Fatal("lost activity")
 	}
 	answer := input{ID: mid, Action: "answer", Round: 1, Text: "чтение", Answers: []int{1}}
+	get(a)
+	exec("UPDATE weekly_question SET format='text' WHERE match_id=$1 AND round_no=1", mid)
+	for _, invalidText := range []string{" \n ", strings.Repeat("я", 501), "текст\x00"} {
+		badAnswer := answer
+		badAnswer.Text = invalidText
+		if err := s.act(ctx, a, o, badAnswer); err != invalid {
+			t.Fatalf("invalid daily answer accepted or returned unexpected error: %v", err)
+		}
+	}
+	answer.Text = strings.Repeat("я", 500)
 	check(s.act(ctx, a, o, answer))
 	if get(b)["daily"].(object)["peer"] != nil || s.act(ctx, a, o, answer) == nil {
 		t.Fatal("daily leak or replay")
@@ -148,6 +181,9 @@ func TestWeeklyPostgres(t *testing.T) {
 	}
 	exec("UPDATE weekly_match SET started_at=started_at-interval '1 day',ends_at=ends_at-interval '1 day' WHERE id=$1", mid)
 	check(s.act(ctx, a, o, input{Action: "skip", Round: 2, ID: mid}))
+	if get(b)["daily"].(object)["stage"] != "skipped" {
+		t.Fatal("daily skip not visible to the other participant")
+	}
 	check(send(b))
 	if get(a)["xp"] != 10 {
 		t.Fatal("duplicate reward")
@@ -240,7 +276,7 @@ func TestWeeklyPostgres(t *testing.T) {
 		t.Fatal("friendship resurrected")
 	}
 	// Each scenario has an independent pair and does not rely on clock sleeps.
-	for _, scenario := range []string{"pending-block", "decline", "expire", "cancel", "block", "finish", "timeout", "early-friends", "disabled"} {
+	for _, scenario := range []string{"pending-block", "decline", "expire", "cancel", "block", "finish", "timeout", "final-block", "early-friends", "disabled"} {
 		exec("UPDATE matching_settings SET enabled=false WHERE enabled")
 		a, b = create(28), create(29)
 		check(enable(a))
@@ -272,18 +308,39 @@ func TestWeeklyPostgres(t *testing.T) {
 				check(act(a, "cancel"))
 				o.flags.Flags["settings"] = f
 			case "block", "cancel":
+				check(s.act(ctx, a, o, input{ID: mid, Action: "answer", Round: 1, Text: "тест", Answers: []int{1}}))
 				check(act(a, scenario))
+				if err := s.act(ctx, b, o, input{ID: mid, Action: "answer", Round: 1, Text: "тест", Answers: []int{1}}); err == nil {
+					t.Fatal("daily answer accepted after closure", scenario)
+				}
 			default:
 				if scenario == "early-friends" {
 					exec("INSERT INTO profile_relationship(profile_id_master,profile_id_slave,relationships_status,relationships_type) VALUES($1,$2,'accepted','friendship')", a, b)
 				}
 				exec("UPDATE weekly_match SET started_at=now()-interval '7 days',ends_at=now()-interval '1 second' WHERE id=$1", mid)
 				check(s.tick(ctx))
+				if scenario == "timeout" || scenario == "finish" || scenario == "final-block" {
+					check(act(a, "start"))
+					check(submit(a, false))
+					if get(a)["game"].(game).Stage != "wait_self" {
+						t.Fatal("final should wait for the other participant", scenario)
+					}
+				}
 				if scenario == "timeout" {
 					exec("UPDATE weekly_match SET started_at=now()-interval '11 days',ends_at=now()-interval '4 days',final_until=now()-interval '1 hour' WHERE id=$1", mid)
 					check(s.tick(ctx))
+				} else if scenario == "final-block" {
+					check(act(b, "block"))
 				} else {
 					check(act(a, "finish"))
+				}
+				if submit(b, false) == nil {
+					t.Fatal("final answer accepted after closure", scenario)
+				}
+				var finalXP int
+				check(db.QueryRow(ctx, "SELECT count(*) FROM weekly_match_xp WHERE match_id=$1 AND event_key='game:0'", mid).Scan(&finalXP))
+				if finalXP != 0 {
+					t.Fatal("unfinished final awarded XP", scenario)
 				}
 			}
 			if send(a) == nil {
