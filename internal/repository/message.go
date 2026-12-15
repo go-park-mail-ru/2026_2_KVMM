@@ -537,6 +537,9 @@ func collectParentIDs(messages []domain.Message) []int64 {
 }
 
 func normalizeMessageError(err error) error {
+	if privateError(err) {
+		return ErrPrivate
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMessageNotFound
 	}

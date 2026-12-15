@@ -13,6 +13,7 @@ import (
 )
 
 var (
+	ErrPrivate              = errors.New("action restricted by privacy settings")
 	ErrRelationshipNotFound = errors.New("relationship not found")
 	ErrRelationshipConflict = errors.New("profiles already have an active relationship")
 	ErrInvalidRelationship  = errors.New("invalid relationship")
@@ -919,7 +920,14 @@ func paginateSuggestions(
 	return items, items[len(items)-1].Profile.UID, true
 }
 
+func privateError(err error) bool {
+	var e interface{ SQLState() string }
+	return errors.As(err, &e) && e.SQLState() == "P4003"
+}
 func normalizeRelationshipError(err error) error {
+	if privateError(err) {
+		return ErrPrivate
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrRelationshipNotFound
 	}

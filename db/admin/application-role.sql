@@ -7,7 +7,9 @@ BEGIN
         RAISE EXCEPTION 'Role kvmm_app already exists; audit it before granting privileges';
     END IF;
 END $$;
-
+GRANT SELECT, INSERT ON interest, profile_settings, profile_privacy, notification_settings, matching_settings, profile_block, weekly_match, weekly_match_member, weekly_report, weekly_match_activity, weekly_task, weekly_match_xp, weekly_question, weekly_option, weekly_answer TO kvmm_app;
+GRANT UPDATE ON profile_settings,profile_privacy,notification_settings,matching_settings,weekly_match,weekly_match_member TO kvmm_app;
+GRANT DELETE ON profile_block TO kvmm_app;
 CREATE ROLE kvmm_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE kvmm_app SET statement_timeout = '5s';
 ALTER ROLE kvmm_app SET lock_timeout = '1s';

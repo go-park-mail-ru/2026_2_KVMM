@@ -281,7 +281,11 @@ func (r *ChatRepository) CreateByUUID(ctx context.Context, profileID int64, prof
 	}
 	defer tx.Rollback(ctx)
 
-	lockKey := fmt.Sprintf("private-chat:%d:%s", profileID, profileUID)
+	var other int64
+	if err = tx.QueryRow(ctx, "SELECT id FROM profile WHERE uid=$1::uuid AND deleted_at IS NULL", profileUID).Scan(&other); err != nil {
+		return domain.Chat{}, normalizeProfileError(err)
+	}
+	lockKey := fmt.Sprintf("private-chat:%d:%d", min(profileID, other), max(profileID, other))
 	if _, err = tx.Exec(ctx, acquirePrivateChatLockQuery, lockKey); err != nil {
 		return domain.Chat{}, err
 	}
@@ -303,6 +307,13 @@ func (r *ChatRepository) CreateByUUID(ctx context.Context, profileID int64, prof
 		if err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID); err != nil {
 			return domain.Chat{}, err
 		}
+	}
+	var allowed bool
+	if err = tx.QueryRow(ctx, "SELECT permit_message($1,$2,$3)", profileID, other, chatID).Scan(&allowed); err != nil {
+		return domain.Chat{}, err
+	}
+	if !allowed {
+		return domain.Chat{}, ErrPrivate
 	}
 	if _, err = tx.Exec(ctx, upsertParticipantsByUUIDQuery, profileID, chatID, profileUID); err != nil {
 		return domain.Chat{}, err

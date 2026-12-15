@@ -392,6 +392,9 @@ func websocketError(err error) *domain.ErrorResponse {
 		Message: err.Error(),
 	}
 	switch {
+	case errors.Is(err, repository.ErrPrivate):
+		response.Code = "privacy_denied"
+		response.Message = "Отправка запрещена настройками приватности"
 	case errors.Is(err, chusecase.ErrUnauthorized):
 		response.Code = "unauthorized"
 	case errors.Is(err, chusecase.ErrInvalidCSRF):
