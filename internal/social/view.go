@@ -51,7 +51,7 @@ func (s *Service) weekly(ctx context.Context, id int64, o *options, mid string) 
 		if m.Status == "pending" && !m.safe(ctx, tx) {
 			return out, tx.Commit(ctx)
 		}
-		if m.Status != "pending" || o.pair(m.Me, m.Peer, "weekly_match_enabled") {
+		if m.Status != "pending" || o.pair(m.Me, m.Peer, "settings") {
 			card, err := m.view(ctx, tx, o)
 			if err != nil {
 				return nil, err
@@ -65,7 +65,7 @@ func (m match) view(ctx context.Context, tx pgx.Tx, o *options) (object, error) 
 	var peer object
 	var days []int
 	var xp, tasks int
-	var mine, reported, blocked bool
+	var mine, blocked bool
 	e := tx.QueryRow(ctx, `SELECT jsonb_build_object('uid',p.uid,'nickname',p.nickname,
  'avatar_url',(SELECT media_path FROM profile_avatar a JOIN media f ON f.id=a.media_id WHERE a.profile_id=p.id AND a.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY a.created_at DESC LIMIT 1),
  'common',CASE WHEN coalesce(v.interests,'all')='all' AND coalesce(v2.interests,'all')='all' AND NOT is_blocked($1,$2) AND $5
@@ -75,26 +75,28 @@ func (m match) view(ctx context.Context, tx pgx.Tx, o *options) (object, error) 
  (SELECT coalesce(sum(amount),0) FROM weekly_match_xp WHERE match_id=$3),
  (SELECT count(*) FROM weekly_match_xp WHERE match_id=$3 AND event_key LIKE 'task:%'),
  EXISTS(SELECT FROM weekly_task WHERE match_id=$3 AND day_number=$4 AND profile_id=$1),
- EXISTS(SELECT FROM weekly_report WHERE match_id=$3 AND profile_id=$1),
  EXISTS(SELECT FROM profile_block WHERE owner_id=$1 AND target_id=$2)
  FROM profile p LEFT JOIN profile_privacy v ON v.profile_id=p.id LEFT JOIN profile_privacy v2 ON v2.profile_id=$1 WHERE p.id=$2`,
-		m.Me, m.Peer, m.ID, m.Day, o.pair(m.Me, m.Peer, "profile_interests_enabled")).Scan(&peer, &days, &xp, &tasks, &mine, &reported, &blocked)
+		m.Me, m.Peer, m.ID, m.Day, o.pair(m.Me, m.Peer, "settings")).Scan(&peer, &days, &xp, &tasks, &mine, &blocked)
 	if e != nil {
 		return nil, e
 	}
 	run, best := streak(days, min(m.Day, m.Days+1))
 	out := object{"id": m.ID, "status": m.Status, "peer": peer, "chat": m.Chat, "accepted": m.Accepted, "friends": m.Friends,
 		"expires": m.Expires, "ends": m.End, "final_until": m.Final, "day": min(m.Day, m.Days), "duration": m.Days,
-		"days": days, "streak": run, "best": best, "xp": xp, "tasks": tasks, "task_done": mine, "reported": reported, "blocked": blocked, "voted": m.Continue != nil}
+		"days": days, "streak": run, "best": best, "xp": xp, "tasks": tasks, "task_done": mine, "blocked": blocked, "voted": m.Continue != nil}
 	round := 0
 	if m.Status == "active" {
 		round = m.Day
 	}
 	open := m.available(o, round)
 	if open && round > 0 {
-		out["task"] = daily[round-1]
-	}
-	if open || m.Status == "completed" || m.Status == "final" {
+		day, err := m.dayView(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		out["daily"] = day
+	} else if open || m.Status == "completed" || m.Status == "final" {
 		g, e := m.game(ctx, tx, round)
 		if e != nil {
 			return nil, e

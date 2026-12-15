@@ -77,10 +77,10 @@ func subject(node object) string {
 }
 
 type policy struct {
-	owner, friend, blocked bool
-	visibility             map[string]string
-	nickname               string
-	age                    *int
+	owner, friend, blocked, mine bool
+	visibility                   map[string]string
+	nickname                     string
+	age                          *int
 }
 
 func (p policy) visible(key string) bool {
@@ -108,7 +108,7 @@ func project(r *http.Request, data any, db *repository.Pool, sessions *session.U
 			viewer = id
 		}
 	}
-	rows, err := db.Query(r.Context(), `SELECT p.uid::text,p.id=$1,are_friends(p.id,$1),is_blocked(p.id,$1),p.nickname,
+	rows, err := db.Query(r.Context(), `SELECT p.uid::text,p.id=$1,are_friends(p.id,$1),is_blocked(p.id,$1),EXISTS(SELECT FROM profile_block WHERE owner_id=$1 AND target_id=p.id),p.nickname,
  date_part('year',age(current_date,p.birthday))::int,COALESCE(to_jsonb(v)-'profile_id'-'updated_at','{}'::jsonb)
  FROM profile p LEFT JOIN profile_privacy v ON p.id=v.profile_id WHERE p.uid=ANY($2::uuid[]) AND p.deleted_at IS NULL`, viewer, ids)
 	if err != nil {
@@ -119,7 +119,7 @@ func project(r *http.Request, data any, db *repository.Pool, sessions *session.U
 	for rows.Next() {
 		var uid string
 		var p policy
-		if rows.Scan(&uid, &p.owner, &p.friend, &p.blocked, &p.nickname, &p.age, &p.visibility) != nil {
+		if rows.Scan(&uid, &p.owner, &p.friend, &p.blocked, &p.mine, &p.nickname, &p.age, &p.visibility) != nil {
 			return false
 		}
 		if mode := r.URL.Query().Get("preview"); p.owner && (mode == "friend" || mode == "public") {
@@ -150,6 +150,17 @@ func project(r *http.Request, data any, db *repository.Pool, sessions *session.U
 		if !ok {
 			p.blocked = true
 		}
+		if p.blocked {
+			for _, key := range []string{"online", "is_online", "last_seen", "last_active", "age", "common_count"} {
+				delete(o, key)
+			}
+			if _, ok := o["nickname"]; ok {
+				o["interaction_disabled"] = true
+				if p.mine {
+					o["blocked_by_me"] = true
+				}
+			}
+		}
 		if !p.owner {
 			delete(o, "email")
 			delete(o, "phone_number")
@@ -172,6 +183,23 @@ func project(r *http.Request, data any, db *repository.Pool, sessions *session.U
 			delete(o, "common_count")
 		}
 	})
+	if r.URL.Path == "/api/profiles/popular" || r.URL.Path == "/api/relationships/suggestions" || r.URL.Path == "/api/profiles/search" {
+		if o, ok := data.(object); ok {
+			if list, ok := o["profiles"].([]any); ok {
+				keep := list[:0]
+				for _, v := range list {
+					u, _ := v.(object)
+					if nested, ok := u["profile"].(object); ok {
+						u = nested
+					}
+					if !policies[subject(u)].blocked {
+						keep = append(keep, v)
+					}
+				}
+				o["profiles"] = keep
+			}
+		}
+	}
 	if r.URL.Path == "/api/profiles/search" {
 		if o, ok := data.(object); ok {
 			q, _ := o["query"].(string)

@@ -5,6 +5,40 @@ info:
 security:
   - cookie: []
 paths:
+  /api/profile/safety:
+    post:
+      summary: Блокировка от имени владельца сессии
+      parameters: [{ $ref: "#/components/parameters/csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, target, id]
+              properties:
+                action: {type: string, enum: [block]}
+                target: {type: string, enum: [profile, match]}
+                id: {type: string, format: uuid}
+      responses:
+        '200': {description: Действие выполнено}
+  /api/profile/note:
+    post:
+      summary: Сохранить публикацию или изменить сообщение в своём Избранном
+      parameters: [{ $ref: "#/components/parameters/csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, id]
+              properties:
+                action: {type: string, enum: [save, edit, delete]}
+                id: {type: string, format: uuid}
+                text: {type: string, maxLength: 256}
+      responses:
+        '200': {description: Действие выполнено}
   /api/profile/settings:
     get:
       summary: Настройки текущего аккаунта, справочник интересов и блокировки
@@ -74,14 +108,14 @@ paths:
                 id: { type: string, format: uuid, description: UUID знакомства. Для unblock — UUID профиля. Для request не нужен. }
                 action:
                   type: string
-                  enum: [request, accept, decline, cancel, task, start, submit, friend, finish, block, unblock, report]
+                  enum: [request, accept, decline, cancel, answer, skip, start, submit, friend, finish, block, unblock]
                 round: {type: integer, minimum: 0, maximum: 7, description: Номер дня или ноль для финала }
+                text: {type: string, maxLength: 500}
                 guess: {type: boolean, description: Этап предсказаний }
-                reason: {type: string, maxLength: 500}
                 answers:
                   type: array
                   description: Номера вариантов по порядку вопросов. Ноль пропускает вопрос.
-                  items: {type: integer, minimum: 0, maximum: 4}
+                  items: {type: integer, minimum: 0, maximum: 5}
       responses:
         '200': { $ref: "#/components/responses/weekly" }
         '400': {description: Ошибка формата}
@@ -112,6 +146,14 @@ components:
                   peer: {type: object}
                   days: {type: array, items: {type: integer}}
                   xp: {type: integer}
+                  daily:
+                    type: object
+                    properties:
+                      stage: {type: string, enum: [self, waiting, skipped, results]}
+                      question: {type: object}
+                      mine: {type: string}
+                      peer: {type: string}
+                      xp: {type: integer}
                   game:
                     type: object
                     properties:

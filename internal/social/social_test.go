@@ -60,9 +60,7 @@ func TestWeeklyPostgres(t *testing.T) {
 	s := New(db, nil)
 	check(s.refresh(ctx))
 	o := s.conf.Load()
-	for _, k := range []string{"setting", "weekly_match_enabled", "weekly_match_daily_challenges_enabled", "weekly_match_final_game_enabled", "profile_interests_enabled", "profile_privacy_settings_enabled"} {
-		o.flags.Flags[k] = domain.OnlineConfFlagSnapshot{Rollout: 100}
-	}
+	o.flags.Flags["settings"] = domain.OnlineConfFlagSnapshot{Rollout: 100}
 	exec := func(q string, args ...any) { t.Helper(); _, err := db.Exec(ctx, q, args...); check(err) }
 	exec("UPDATE matching_settings SET enabled=false")
 	create := func(age int) int64 {
@@ -137,9 +135,20 @@ func TestWeeklyPostgres(t *testing.T) {
 	if get(a)["streak"] != 1 {
 		t.Fatal("lost activity")
 	}
-	for _, id := range []int64{a, b, b} {
-		check(s.act(ctx, id, o, input{ID: mid, Action: "task", Round: 1}))
+	answer := input{ID: mid, Action: "answer", Round: 1, Text: "чтение", Answers: []int{1}}
+	check(s.act(ctx, a, o, answer))
+	if get(b)["daily"].(object)["peer"] != nil || s.act(ctx, a, o, answer) == nil {
+		t.Fatal("daily leak or replay")
 	}
+	answer.Text = "хоккей"
+	answer.Answers = []int{2}
+	check(s.act(ctx, b, o, answer))
+	if get(a)["daily"].(object)["stage"] != "results" {
+		t.Fatal("daily")
+	}
+	exec("UPDATE weekly_match SET started_at=started_at-interval '1 day',ends_at=ends_at-interval '1 day' WHERE id=$1", mid)
+	check(s.act(ctx, a, o, input{Action: "skip", Round: 2, ID: mid}))
+	check(send(b))
 	if get(a)["xp"] != 10 {
 		t.Fatal("duplicate reward")
 	}
@@ -180,8 +189,58 @@ func TestWeeklyPostgres(t *testing.T) {
 		t.Fatal("friendship")
 	}
 	verifyVisibility(t, s, a, b, kid)
+	var au, bu string
+	check(db.QueryRow(ctx, "SELECT (SELECT uid::text FROM profile WHERE id=$1),(SELECT uid::text FROM profile WHERE id=$2)", a, b).Scan(&au, &bu))
+	chats := repository.NewChatRepository(db)
+	messages := repository.NewMessageRepository(db)
+	results := make(chan domain.Chat, 2)
+	for range 2 {
+		go func() { c, e := chats.CreateByUUID(ctx, a, au); results <- c; done <- e }()
+	}
+	saved, again := <-results, <-results
+	check(<-done)
+	check(<-done)
+	if saved.ID != again.ID || len(saved.Participants) != 1 || chats.IsParticipantByUUID(ctx, saved.UID, b) == nil {
+		t.Fatal("saved isolation")
+	}
+	if _, err := db.Exec(ctx, "INSERT INTO chat_profile(chat_id,profile_id) VALUES($1,$2)", saved.ID, b); err == nil {
+		t.Fatal("joined foreign saved room")
+	}
+	text := "note"
+	msg, err := messages.CreateByUUID(ctx, repository.CreateMessageByUUIDParams{ChatUID: saved.UID, AuthorID: a, MessageText: &text})
+	check(err)
+	note := input{Action: "edit", ID: msg.UID, Text: "edit"}
+	if s.note(ctx, b, note) == nil {
+		t.Fatal("foreign edit")
+	}
+	check(s.note(ctx, a, note))
+	note.Action = "delete"
+	check(s.note(ctx, a, note))
+	var post string
+	check(db.QueryRow(ctx, "INSERT INTO post(author_profile_id,post_text) VALUES($1,'original') RETURNING uid::text", b).Scan(&post))
+	check(s.note(ctx, a, input{ID: post, Action: "save"}))
+	history, err := messages.ListMessagesByUUID(ctx, saved.UID, "", 10)
+	check(err)
+	if len(history.Messages) != 1 || history.Messages[0].SavedPost == nil || history.Messages[0].SavedPost.Text != "original" {
+		t.Fatal("saved post", history)
+	}
+	check(s.safety(ctx, a, o, input{Action: "block", Target: "profile", ID: bu}))
+	if send(a) == nil || send(b) == nil {
+		t.Fatal("blocked messages")
+	}
+	if _, err = chats.CreateByUUID(ctx, b, au); err == nil {
+		t.Fatal("blocked chat")
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO profile_relationship(profile_id_master,profile_id_slave,relationships_status,relationships_type) VALUES($1,$2,'request','friendship')", b, a); err == nil {
+		t.Fatal("blocked request")
+	}
+	check(s.act(ctx, a, o, input{Action: "unblock", ID: bu}))
+	check(db.QueryRow(ctx, "SELECT are_friends($1,$2)", a, b).Scan(&friends))
+	if friends {
+		t.Fatal("friendship resurrected")
+	}
 	// Each scenario has an independent pair and does not rely on clock sleeps.
-	for _, scenario := range []string{"decline", "expire", "cancel", "block", "finish", "timeout", "early-friends", "disabled"} {
+	for _, scenario := range []string{"pending-block", "decline", "expire", "cancel", "block", "finish", "timeout", "early-friends", "disabled"} {
 		exec("UPDATE matching_settings SET enabled=false WHERE enabled")
 		a, b = create(28), create(29)
 		check(enable(a))
@@ -191,6 +250,8 @@ func TestWeeklyPostgres(t *testing.T) {
 		mid = get(a)["id"].(string)
 		check(act(a, "accept"))
 		switch scenario {
+		case "pending-block":
+			check(act(a, "block"))
 		case "decline":
 			check(act(b, "decline"))
 		case "expire":
@@ -203,13 +264,13 @@ func TestWeeklyPostgres(t *testing.T) {
 			check(send(a))
 			switch scenario {
 			case "disabled":
-				f := o.flags.Flags["weekly_match_enabled"]
-				delete(o.flags.Flags, "weekly_match_enabled")
+				f := o.flags.Flags["settings"]
+				delete(o.flags.Flags, "settings")
 				if get(a)["game"] != nil || get(a)["status"] != "active" {
 					t.Fatal("disabled rollout")
 				}
 				check(act(a, "cancel"))
-				o.flags.Flags["weekly_match_enabled"] = f
+				o.flags.Flags["settings"] = f
 			case "block", "cancel":
 				check(act(a, scenario))
 			default:

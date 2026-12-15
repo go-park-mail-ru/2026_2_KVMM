@@ -15,6 +15,7 @@ type Chat struct {
 
 // Message описывает текстовое сообщение в чате
 type Message struct {
+	SavedPost      *SavedPost   `json:"saved_post,omitempty"`
 	StickerUID     string       `json:"sticker_uid,omitempty"`
 	Sticker        *Sticker     `json:"sticker,omitempty"`
 	AttachmentUIDs []string     `json:"attachment_uids,omitempty"`
@@ -41,7 +42,7 @@ type SendMessageRequest struct {
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
 	ChatID         int64    `json:"-"`
 	ChatUID        string   `json:"chat_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
-	MessageText    *string  `json:"message_text" example:"Привет!" validate:"required,max=256"`
+	MessageText    *string  `json:"message_text" example:"Привет!" validate:"omitempty,max=256"`
 	RepostFrom     *int64   `json:"-"`
 	RepostFromUID  *string  `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
 	ReplyFrom      *int64   `json:"-"`
@@ -105,4 +106,12 @@ type MessagesResponse struct {
 	HasMore       bool      `json:"has_more" example:"true"`
 	NextCursor    int64     `json:"-"`
 	NextCursorUID string    `json:"next_cursor,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+}
+
+type SavedPost struct {
+	UID       string       `json:"uid"`
+	Text      string       `json:"text"`
+	Profile   string       `json:"profile"`
+	Community string       `json:"community"`
+	Files     []Attachment `json:"files"`
 }

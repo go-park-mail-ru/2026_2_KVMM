@@ -3,7 +3,7 @@ package social
 import (
 	"context"
 	"errors"
-	"strings"
+
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -76,7 +76,7 @@ func (m match) accept(ctx context.Context, tx pgx.Tx, o *options) error {
 	if m.Status == "active" || m.Accepted {
 		return nil
 	}
-	if m.Status != "pending" || !time.Now().Before(m.Expires) || m.Friends || !m.safe(ctx, tx) || !o.pair(m.Me, m.Peer, "weekly_match_enabled") {
+	if m.Status != "pending" || !time.Now().Before(m.Expires) || m.Friends || !m.safe(ctx, tx) || !o.pair(m.Me, m.Peer, "settings") {
 		return forbidden
 	}
 	if _, e := tx.Exec(ctx, "UPDATE weekly_match_member SET accepted=true WHERE match_id=$1 AND profile_id=$2", m.ID, m.Me); e != nil {
@@ -118,11 +118,16 @@ func (m match) finish(ctx context.Context, tx pgx.Tx, o *options, yes bool) erro
 	return m.close(ctx, tx, "completed", o)
 }
 func (s *Service) act(ctx context.Context, id int64, o *options, in input) error {
+	if in.Action == "block" {
+		in.Target = "match"
+		return s.safety(ctx, id, o, in)
+	}
 	tx, e := s.db.Begin(ctx)
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback(ctx)
+
 	switch in.Action {
 	case "request":
 		e = request(ctx, tx, id, o)
@@ -148,20 +153,9 @@ func (s *Service) act(ctx context.Context, id int64, o *options, in input) error
 				status = "declined"
 			}
 			e = m.close(ctx, tx, status, o)
-		case "block":
-			_, e = tx.Exec(ctx, "INSERT INTO profile_block VALUES($1,$2) ON CONFLICT DO NOTHING", id, m.Peer)
-			if e == nil {
-				e = cancelPair(ctx, tx, id, m.Peer, o)
-			}
-		case "report":
-			reason := strings.TrimSpace(in.Reason)
-			if len([]rune(reason)) < 1 || len([]rune(reason)) > 500 {
-				return invalid
-			}
-			_, e = tx.Exec(ctx, "INSERT INTO weekly_report(match_id,profile_id,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", m.ID, id, reason)
 		case "friend", "finish":
 			e = m.finish(ctx, tx, o, in.Action == "friend")
-		case "task", "start", "submit":
+		case "answer", "skip", "start", "submit":
 			e = m.play(ctx, tx, o, in)
 		default:
 			return invalid

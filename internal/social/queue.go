@@ -74,10 +74,7 @@ func (s *Service) tick(ctx context.Context) error {
 	}
 	pool := []candidate{}
 	for _, c := range queue {
-		if !o.flag(c.ID, "profile_interests_enabled") {
-			c.Interests = nil
-		}
-		if o.flag(c.ID, "weekly_match_enabled") {
+		if o.flag(c.ID, "settings") {
 			pool = append(pool, c)
 		}
 	}
@@ -213,7 +210,7 @@ func cancelOffer(ctx context.Context, tx pgx.Tx, id int64, o *options) error {
 	return m.close(ctx, tx, "declined", o)
 }
 func request(ctx context.Context, tx pgx.Tx, id int64, o *options) error {
-	if !o.flag(id, "weekly_match_enabled") || !adult(ctx, tx, id) {
+	if !o.flag(id, "settings") || !adult(ctx, tx, id) {
 		return forbidden
 	}
 	tag, err := tx.Exec(ctx, `UPDATE matching_settings SET requested_at=now(),next_at=least(next_at,now()),last_active=now()

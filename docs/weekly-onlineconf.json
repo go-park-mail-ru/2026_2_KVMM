@@ -1,7 +1,7 @@
 [
   {
     "scope": "frontend",
-    "name": "setting",
+    "name": "settings",
     "kind": "flag",
     "rollout": 100,
     "include": [],
@@ -9,108 +9,24 @@
   },
   {
     "scope": "frontend",
-    "name": "weekly_match_enabled",
+    "name": "snow_enabled",
     "kind": "flag",
     "rollout": 100,
     "include": [],
     "exclude": []
   },
   {
-    "scope": "frontend",
-    "name": "weekly_match_daily_challenges_enabled",
+    "scope": "posts",
+    "name": "likes_enabled",
     "kind": "flag",
     "rollout": 100,
     "include": [],
     "exclude": []
   },
   {
-    "scope": "frontend",
-    "name": "weekly_match_final_game_enabled",
-    "kind": "flag",
-    "rollout": 100,
-    "include": [],
-    "exclude": []
-  },
-  {
-    "scope": "frontend",
-    "name": "profile_interests_enabled",
-    "kind": "flag",
-    "rollout": 100,
-    "include": [],
-    "exclude": []
-  },
-  {
-    "scope": "frontend",
-    "name": "profile_privacy_settings_enabled",
-    "kind": "flag",
-    "rollout": 100,
-    "include": [],
-    "exclude": []
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_duration_days",
+    "scope": "posts",
+    "name": "max_text_length",
     "kind": "config",
-    "value": 7
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_offer_ttl_hours",
-    "kind": "config",
-    "value": 24
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_max_offers_per_week",
-    "kind": "config",
-    "value": 3
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_rematch_cooldown_hours",
-    "kind": "config",
-    "value": 12
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_repeat_pair_cooldown_days",
-    "kind": "config",
-    "value": 90
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_final_question_count",
-    "kind": "config",
-    "value": 10
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_final_completion_hours",
-    "kind": "config",
-    "value": 72
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_correct_answer_xp",
-    "kind": "config",
-    "value": 5
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_daily_challenge_xp",
-    "kind": "config",
-    "value": 10
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_minigame_xp",
-    "kind": "config",
-    "value": 15
-  },
-  {
-    "scope": "user",
-    "name": "weekly_match_final_completion_xp",
-    "kind": "config",
-    "value": 30
+    "value": 1000
   }
 ]

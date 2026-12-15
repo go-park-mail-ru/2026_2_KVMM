@@ -30,18 +30,17 @@ type options struct {
 	values map[string]int
 }
 
-var limits = map[string][3]int{
-	"duration_days":             {7, 1, 7},
-	"offer_ttl_hours":           {24, 1, 24},
-	"max_offers_per_week":       {3, 1, 3},
-	"rematch_cooldown_hours":    {12, 1, 168},
-	"repeat_pair_cooldown_days": {90, 7, 365},
-	"final_question_count":      {10, 1, 30},
-	"final_completion_hours":    {72, 1, 168},
-	"correct_answer_xp":         {5, 0, 500},
-	"daily_challenge_xp":        {10, 0, 500},
-	"minigame_xp":               {15, 0, 500},
-	"final_completion_xp":       {30, 0, 500},
+var defaults = map[string]int{
+	"duration_days":             7,
+	"offer_ttl_hours":           24,
+	"max_offers_per_week":       3,
+	"rematch_cooldown_hours":    12,
+	"repeat_pair_cooldown_days": 90,
+	"final_question_count":      10,
+	"final_completion_hours":    72,
+	"correct_answer_xp":         5,
+	"daily_challenge_xp":        10,
+	"final_completion_xp":       30,
 }
 
 func (o *options) flag(id int64, name string) bool {
@@ -55,17 +54,9 @@ func (s *Service) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := repo.Snapshot(ctx, domain.OnlineConfScopeUser)
-	if err != nil {
-		return err
-	}
 	o := &options{flags: flags, values: map[string]int{}}
-	for key, bounds := range limits {
-		var n int
-		if json.Unmarshal(cfg.Configs["weekly_match_"+key], &n) != nil || n < bounds[1] || n > bounds[2] {
-			n = bounds[0]
-		}
-		o.values[key] = n
+	for key, value := range defaults {
+		o.values[key] = value
 	}
 	s.conf.Store(o)
 	return nil
@@ -102,12 +93,15 @@ var stale = problem{409, "Состояние изменилось. Обнови�
 var invalid = problem{400, "Проверьте введённые данные"}
 
 type input struct {
-	Action  string `json:"action"`
-	ID      string `json:"id"`
-	Reason  string `json:"reason"`
-	Round   int    `json:"round"`
-	Guess   bool   `json:"guess"`
-	Answers []int  `json:"answers"`
+	Text   string `json:"text"`
+	Target string `json:"target"`
+
+	Action string `json:"action"`
+	ID     string `json:"id"`
+
+	Round   int   `json:"round"`
+	Guess   bool  `json:"guess"`
+	Answers []int `json:"answers"`
 }
 
 func (s *Service) Handler(next http.Handler) http.Handler {
@@ -117,6 +111,8 @@ func (s *Service) Handler(next http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/profiles/{uid}/interests", s.interests(filtered))
 	mux.HandleFunc("GET /api/profile/settings", s.serve)
 	mux.HandleFunc("PATCH /api/profile/settings/{section}", s.serve)
+	mux.HandleFunc("POST /api/profile/note", s.serve)
+	mux.HandleFunc("POST /api/profile/safety", s.serve)
 	mux.HandleFunc("GET /api/profile/weekly", s.serve)
 	mux.HandleFunc("POST /api/profile/weekly", s.serve)
 	mux.HandleFunc("/api/profile/interests", s.interests(next))
@@ -130,7 +126,7 @@ func (s *Service) interests(next http.Handler) http.HandlerFunc {
 		if err != nil {
 			id = 0
 		}
-		if opts == nil || !opts.flag(id, "profile_interests_enabled") {
+		if opts == nil || !opts.flag(id, "settings") {
 			if r.Method == "GET" {
 				helpers.WriteJSON(w, 200, domain.ProfileInterestsResponse{ProfileUID: r.PathValue("uid"), Interests: []domain.Interest{}})
 				return
@@ -162,7 +158,17 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var result any
-	if strings.HasSuffix(r.URL.Path, "/weekly") {
+	if strings.HasSuffix(r.URL.Path, "/safety") || strings.HasSuffix(r.URL.Path, "/note") {
+		var in input
+		if helpers.DecodeJSON(w, r, &in) != nil {
+			err = invalid
+		} else if strings.HasSuffix(r.URL.Path, "/note") {
+			err = s.note(ctx, id, in)
+		} else {
+			err = s.safety(ctx, id, opts, in)
+		}
+		result = object{"ok": err == nil}
+	} else if strings.HasSuffix(r.URL.Path, "/weekly") {
 		if r.Method == "POST" {
 			var in input
 			if helpers.DecodeJSON(w, r, &in) != nil {
@@ -174,6 +180,8 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			result, err = s.weekly(ctx, id, opts, r.URL.Query().Get("id"))
 		}
+	} else if !opts.flag(id, "settings") {
+		err = forbidden
 	} else {
 		if r.Method == "PATCH" {
 			var changes object
@@ -234,13 +242,13 @@ func (s *Service) settings(ctx context.Context, id int64, o *options) (object, e
 	e = tx.QueryRow(ctx, `SELECT jsonb_build_object('general',to_jsonb(g)-'profile_id','privacy',to_jsonb(p)-'profile_id',
  'notifications',to_jsonb(n)-'profile_id','matching',to_jsonb(m)-'profile_id',
  'catalog',ARRAY(SELECT name FROM interest WHERE listed ORDER BY name),
- 'blocks',COALESCE((SELECT jsonb_agg(jsonb_build_object('uid',u.uid,'nickname',u.nickname)) FROM profile_block b JOIN profile u ON b.target_id=u.id WHERE b.owner_id=$1),'[]'))
+ 'blocks',COALESCE((SELECT jsonb_agg(jsonb_build_object('uid',u.uid,'nickname',u.nickname,'avatar_url',(SELECT media_path FROM profile_avatar a JOIN media f ON f.id=a.media_id WHERE a.profile_id=u.id AND a.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY a.created_at DESC LIMIT 1))) FROM profile_block b JOIN profile u ON b.target_id=u.id WHERE b.owner_id=$1),'[]'))
  FROM profile_settings g JOIN profile_privacy p USING(profile_id) JOIN notification_settings n USING(profile_id)
  JOIN matching_settings m USING(profile_id) WHERE profile_id=$1`, id).Scan(&out)
 	if e != nil {
 		return nil, e
 	}
-	if !o.flag(id, "profile_interests_enabled") {
+	if !o.flag(id, "settings") {
 		delete(out, "catalog")
 	}
 	return out, tx.Commit(ctx)
@@ -250,10 +258,7 @@ func (s *Service) save(ctx context.Context, id int64, o *options, key string, ch
 	if !ok || len(changes) == 0 {
 		return invalid
 	}
-	if key == "matching" && !o.flag(id, "weekly_match_enabled") && (len(changes) != 1 || changes["enabled"] != false) {
-		return forbidden
-	}
-	if !o.flag(id, "setting") || key == "privacy" && !o.flag(id, "profile_privacy_settings_enabled") {
+	if !o.flag(id, "settings") {
 		return forbidden
 	}
 	sets := []string{"updated_at=now()"}

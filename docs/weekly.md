@@ -4,11 +4,12 @@
 
 На уже подготовленном локальном стенде откройте [настройки](http://localhost:8088/settings), [друзей](http://localhost:8088/friends) и [OnlineConf](http://localhost:8088/onlineconf/). Доступ к последнему требует прав администратора. Пароли в документации не хранятся.
 
-Для другого локального окружения используйте обычные окружение и Compose из README. На базе с миграциями 001–012 сделайте резервную копию. Примените только новую `db/migrations/013_weekly.up.sql` в транзакции от владельца схемы. Существующей роли kvmm_app миграция выдаёт необходимые права. При создании новой роли после миграций используйте обновлённый `db/admin/application-role.sql`. Если ведётся журнал миграций, применяйте через принятый в проекте мигратор. Не применяйте дважды. Down удаляет данные новых функций и предназначен для тестовой базы.
+Для другого локального окружения используйте обычные окружение и Compose из README. На базе с миграциями 001–012 сделайте резервную копию. Примените 013_weekly и 014_social по порядку, каждую в транзакции от владельца схемы. Существующей роли kvmm_app миграция выдаёт необходимые права. При создании новой роли после миграций используйте обновлённый `db/admin/application-role.sql`. Если ведётся журнал миграций, применяйте через принятый в проекте мигратор. Не применяйте дважды. Down удаляет данные новых функций и предназначен для тестовой базы.
 
 ```sh
 # Для локальной базы без журнала миграций, из back
 docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' < db/migrations/013_weekly.up.sql
+docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' < db/migrations/014_social.up.sql
 # В front
 npm ci
 npm run lint
@@ -17,10 +18,10 @@ npm run build
 docker compose -f compose.yaml -f compose.local.yaml up -d --build
 ```
 
-Существующий nginx уже проксирует `/api/profile/` в user. Обновляйте user, backend, posts и community вместе, так как все четыре формируют пользовательские карточки. На текущем стенде дополнительный локальный override монтирует dist. Его команда после сборки образа `docker build -t nexly-winter-backend:local .` из back
+Существующий nginx уже проксирует `/api/profile/` в user. Обновляйте onlineconf, user, backend, posts и community вместе, так как все четыре формируют пользовательские карточки. На текущем стенде дополнительный локальный override монтирует dist. Его команда после сборки образа `docker build -t nexly-winter-backend:local .` из back
 
 ```sh
-docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm-winter/compose.yaml up -d --no-build --no-deps --force-recreate user posts backend community
+docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm-winter/compose.yaml up -d --no-build --no-deps --force-recreate onlineconf user posts backend community
 ```
 
 ## OnlineConf
@@ -29,29 +30,12 @@ docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm
 
 | Флаг | Назначение |
 |---|---|
-| frontend.setting | Категории настроек и запись значений. Выход из аккаунта остаётся |
+| frontend.settings | Категории настроек и запись значений. Выход из аккаунта остаётся |
 | frontend.snow_enabled | Ранее существующий флаг. Итоговое значение равно флагу И личному seasonal_effects |
-| frontend.weekly_match_enabled | Участие, запросы, новые предложения |
-| frontend.weekly_match_daily_challenges_enabled | Задания и ежедневные игры |
-| frontend.weekly_match_final_game_enabled | Финальная игра |
-| frontend.profile_interests_enabled | Справочник, чтение и изменение интересов, подбор |
-| frontend.profile_privacy_settings_enabled | Изменение видимости |
+| posts.likes_enabled | Лайки |
+| posts.max_text_length | Лимит текста личных постов и постов сообществ |
 
-| Числовой конфиг | По умолчанию | Допустимо |
-|---|---:|---:|
-| user.weekly_match_duration_days | 7 | 1–7 |
-| user.weekly_match_offer_ttl_hours | 24 | 1–24 |
-| user.weekly_match_max_offers_per_week | 3 | 1–3 |
-| user.weekly_match_rematch_cooldown_hours | 12 | 1–168 |
-| user.weekly_match_repeat_pair_cooldown_days | 90 | 7–365 |
-| user.weekly_match_final_question_count | 10 | 1–30 |
-| user.weekly_match_final_completion_hours | 72 | 1–168 |
-| user.weekly_match_correct_answer_xp | 5 | 0–500 |
-| user.weekly_match_daily_challenge_xp | 10 | 0–500 |
-| user.weekly_match_minigame_xp | 15 | 0–500 |
-| user.weekly_match_final_completion_xp | 30 | 0–500 |
-
-При неверном числе используется значение по умолчанию. Сроки и вопросы уже созданной сессии фиксированы, начисления не пересчитываются задним числом.
+Знакомства, приватность и интересы используют frontend.settings. Параметры игры задаются в internal/social/service.go.
 
 ## Контракт
 
@@ -60,9 +44,9 @@ docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm
 * GET /api/profile/settings возвращает настройки, список доступных интересов и свои блокировки. PATCH /api/profile/settings/{general,privacy,notifications,matching} принимает изменённые поля одной секции. Например `{"seasonal_effects":false}`.
 * Прежние POST /api/profile/interests, DELETE /api/profile/interests/{uid}, GET /api/profiles/{uid}/interests работают с теми же записями. У профиля и списка интересов параметр preview=friend или preview=public действует только для владельца.
 * GET /api/profile/weekly возвращает текущую карточку и до 50 последних завершённых знакомств с чатом. Параметр id открывает конкретное своё знакомство. POST на тот же путь возвращает новое состояние.
-* Для ручного подбора отправьте `{"action":"request"}`. Для решений укажите id знакомства и action из accept, decline, cancel, finish, friend, block, report. Для report укажите reason до 500 символов. Для unblock укажите публичный UUID заблокированного аккаунта.
-* Для task, start, submit нужен round. Номер дня от 1 до 7 обозначает совместное задание или короткую игру, 0 обозначает финал. При submit передайте guess и answers. Пример для мини-игры — `{"id":"<uuid>","action":"submit","round":1,"guess":false,"answers":[2]}`.
-* Вопросы и варианты фиксируются при первом start. Роли в короткой игре реализованы симметрично. Сначала оба отвечают за себя, затем оба угадывают. Сервер принимает этап целиком, один раз. До подтверждения черновик остаётся в sessionStorage текущей вкладки. После двух этапов reveal содержит свой ответ, ответ партнёра, свой прогноз и прогноз партнёра. Ноль обозначает пропуск. Такие сравнения не входят в знаменатель. В обычный чат системные сообщения не вставляются.
+* Для ручного подбора отправьте `{"action":"request"}`. Для решений укажите id знакомства и action из accept, decline, cancel, finish, friend, block. Для unblock укажите публичный UUID заблокированного аккаунта.
+* В дни 1–6 первый просмотр фиксирует один вопрос в daily.question. POST с id знакомства, round текущего дня и action=answer принимает text до 500 символов или answers с номерами от 1. Форматы text, single, multi, scale. Пропуск через action=skip закрывает вопрос для обоих без раскрытия. Седьмой день свободен. Прежние варианты и ответы за себя читаются из снимка, угадывания прошлых дней не выдаются.
+* Финал использует round=0 и действия start и submit. Вопросы и варианты фиксируются при первом start. При submit передайте guess и answers. Сначала оба отвечают за себя, затем оба угадывают. Сервер принимает этап целиком, один раз. До подтверждения черновик остаётся в sessionStorage текущей вкладки. После двух этапов reveal содержит свой ответ, ответ партнёра, свой прогноз и прогноз партнёра. Ноль обозначает пропуск. Такие сравнения не входят в знаменатель. В обычный чат системные сообщения не вставляются.
 
 ## Подбор и состояния
 
@@ -131,14 +115,20 @@ erDiagram
 | weekly_option | Ключ вопроса и номер выбора определяют подпись |
 | weekly_answer | Ключ вопроса, участник и этап определяют номер выбора или пропуск |
 
-Жалобы сохраняются в weekly_report. Для обработки модератор с доступом к БД выбирает записи с reviewed_at IS NULL, проверяет пару по match_id и после рассмотрения заполняет reviewed_at. Приложение не даёт пользователям менять этот признак.
+POST /api/profile/safety блокирует пользователя по публичному UUID.
+
+Профиль блокируется через action=block, target=profile, id=UUID. Транзакция завершает знакомство, закрывает связь и добавляет profile_block. Публичный контент остаётся, личные данные фильтруются. Проверки действуют на записи в БД для HTTP и WebSocket. Участники чата получают interaction_disabled, инициатор также blocked_by_me. Для снятия блокировки служит прежний unblock.
+
+Избранное создаётся через POST /api/chats/create с собственным profile_uid. Уникальный chat.saved_owner_id и отложенный внешний ключ на chat_profile фиксируют владельца. Триггер запрещает второго участника. Обычная блокировка пары защищает от дубликатов, API присоединения к чужому чату нет. POST /api/profile/note с action=save и UUID публикации создаёт сообщение со ссылкой message.saved_post_id. История возвращает saved_post с актуальным текстом и файлами. edit и delete принимают UUID сообщения владельца. Редактирование ограничено 256 символами.
+
+Дополнительно изменены comment.uid, weekly_question.format, weekly_option.choice и weekly_answer.response. Секция уведомлений скрыта, записи notification_settings сохранены. Новые ключи OnlineConf не нужны.
 
 ## Демонстрация
 
 1. В двух разных браузерных профилях войдите в два тестовых аккаунта с заполненной датой рождения, 18+, без дружбы, блокировки и прошлого знакомства. Для предсказуемого демо используйте отдельное окружение с двумя добровольными участниками.
 2. У первого выключите снег в основных настройках и обновите страницу. У второго он сохранится. Отключение frontend.snow_enabled скрывает переключатель и эффекты у обоих. После возврата флага личный выбор сохраняется.
 3. Выберите общие интересы. Скройте дату рождения и интересы от посторонних. Проверьте предпросмотр. Ограничьте сообщения и заявки. Включите участие и игры. Для ручного режима нажмите «Запросить подбор» у обоих в разделе друзей.
-4. После прохода worker примите предложение сначала с одного аккаунта. Чат ещё не появляется. Подтвердите со второго. Обменяйтесь сообщениями, выполните задание и пройдите короткую игру. Убедитесь, что дружбы нет.
+4. После прохода worker примите предложение сначала с одного аккаунта. Чат ещё не появляется. Подтвердите со второго. Обменяйтесь сообщениями, ответьте на вопрос дня. Убедитесь, что дружбы нет.
 5. Через семь суток откройте финал. Для ускоренной демонстрации используйте интеграционный тест на отдельной БД. Он переносит временные границы лишь у созданных им тестовых пар. В продуктовом API перемотки нет.
 6. Пройдите оба этапа, пропустите один вопрос, сравните результаты и согласитесь на дружбу с двух сторон. Откройте итоги из истории.
 

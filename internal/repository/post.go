@@ -1351,6 +1351,9 @@ func derefString(value *string) string {
 }
 
 func normalizePostError(err error) error {
+	if privateError(err) {
+		return ErrPrivate
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPostNotFound
 	}
