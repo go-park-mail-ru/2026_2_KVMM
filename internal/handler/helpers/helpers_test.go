@@ -1,9 +1,11 @@
 package helpers
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -113,5 +115,52 @@ func TestInternalErrorAndSameSite(t *testing.T) {
 		if len(w.Result().Cookies()) != 1 {
 			t.Fatalf("cookie was not set for SameSite=%s", value)
 		}
+	}
+}
+
+func TestEasyJSONRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"valid", `{"login":"alice","password":"password1"}`, true},
+		{"unknown", `{"login":"alice","password":"password1","extra":1}`, false},
+		{"unknown null", `{"login":"alice","password":"password1","extra":null}`, false},
+		{"invalid", `{"login":"alice","password":`, false},
+		{"validation", `{"login":"alice","password":"short"}`, false},
+		{"oversized", `{"login":"` + strings.Repeat("a", maxBodySize) + `","password":"password1"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var req domain.LoginRequest
+			err := DecodeJSON(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body)), &req)
+			if (err == nil) != tc.valid {
+				t.Fatalf("DecodeJSON error = %v", err)
+			}
+			if tc.valid && (req.Login != "alice" || req.Password != "password1") {
+				t.Fatalf("decoded = %+v", req)
+			}
+		})
+	}
+}
+
+func TestEasyJSONFeedResponse(t *testing.T) {
+	text := "Привет <мир> & everyone"
+	response := domain.FeedResponse{Posts: []domain.Post{{UID: "post-1", PostText: &text}}, Parents: []domain.Post{}, Limit: 10, HasMore: true, NextCursorUID: "next"}
+	type plainFeed domain.FeedResponse
+	expected, err := json.Marshal(plainFeed(response))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	WriteJSON(w, http.StatusOK, response)
+	var got, want any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(expected, &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %s; want %s", w.Body.String(), expected)
 	}
 }
