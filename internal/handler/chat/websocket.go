@@ -105,6 +105,24 @@ func (h *chatHub) broadcast(chatID int64, event domain.ChatWebSocketEvent) error
 	return broadcastErr
 }
 
+// NotifyMessageEdited отправляет участникам чата обновлённый текст сообщения.
+func (h *ChatHandler) NotifyMessageEdited(chatID int64, chatUID, messageUID, text string, updatedAt time.Time) {
+	err := h.hub.broadcast(chatID, domain.ChatWebSocketEvent{Type: "message_updated", ChatUID: chatUID,
+		Message: &domain.Message{UID: messageUID, MessageText: &text, UpdatedAt: &updatedAt}})
+	if err != nil {
+		logging.Logger().Warn("message update broadcast failed", zap.Error(err))
+	}
+}
+
+// NotifyMessageDeleted уведомляет участников об удалении сообщения.
+func (h *ChatHandler) NotifyMessageDeleted(chatID int64, chatUID, messageUID string, deletedAt time.Time) {
+	err := h.hub.broadcast(chatID, domain.ChatWebSocketEvent{Type: "message_deleted", ChatUID: chatUID,
+		Message: &domain.Message{UID: messageUID, DeletedAt: &deletedAt}})
+	if err != nil {
+		logging.Logger().Warn("message deletion broadcast failed", zap.Error(err))
+	}
+}
+
 // subscribe добавляет чат в список подписок пользователя
 func (c *chatClient) subscribe(chatID int64) {
 	c.chatsMu.Lock()

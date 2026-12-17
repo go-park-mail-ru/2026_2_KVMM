@@ -1,2 +1,2 @@
--- UPDATE на один столбец необходим для SELECT ... FOR UPDATE в запросах сообщений.
-GRANT UPDATE (message_text) ON public.message TO kvmm_app;
+-- Права для блокировки, редактирования и удаления сообщений.
+GRANT UPDATE (message_text, updated_at, deleted_at) ON public.message TO kvmm_app;

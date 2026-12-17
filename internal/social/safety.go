@@ -2,10 +2,13 @@ package social
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/repository"
 	"strings"
+	"time"
 )
 
 func (s *Service) safety(ctx context.Context, id int64, o *options, in input) error {
@@ -60,8 +63,6 @@ func (s *Service) note(ctx context.Context, id int64, in input) error {
 	if !helpers.IsUUID(in.ID) {
 		return invalid
 	}
-	set := "deleted_at=now()"
-	args := []any{in.ID, id}
 	switch in.Action {
 	case "save":
 		room, err := repository.NewChatRepository(s.db).Create(ctx, id, id)
@@ -81,18 +82,51 @@ func (s *Service) note(ctx context.Context, id int64, in input) error {
 		if text == "" || len([]rune(text)) > 256 {
 			return invalid
 		}
-		set = "message_text=$3,updated_at=now()"
-		args = append(args, text)
+		if in.Target != "" && in.Target != "note" && in.Target != "message" {
+			return invalid
+		}
+		var chatID int64
+		var chatUID string
+		var updatedAt time.Time
+		err := s.db.QueryRow(ctx, `UPDATE message m SET message_text=$3, updated_at=now()
+            WHERE m.uid=$1 AND m.author_id=$2 AND m.deleted_at IS NULL
+            AND m.message_text IS NOT NULL AND m.saved_post_id IS NULL
+            AND EXISTS (SELECT FROM chat_profile cp WHERE cp.chat_id=m.chat_id AND cp.profile_id=$2 AND cp.deleted_at IS NULL)
+            AND ($4 <> 'note' OR EXISTS (SELECT FROM chat c WHERE c.id=m.chat_id AND c.saved_owner_id=$2))
+            RETURNING m.chat_id, (SELECT c.uid FROM chat c WHERE c.id=m.chat_id), m.updated_at`, in.ID, id, text, in.Target).Scan(&chatID, &chatUID, &updatedAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return forbidden
+		}
+		if err != nil {
+			return err
+		}
+		if s.messageEdited != nil {
+			s.messageEdited(chatID, chatUID, in.ID, text, updatedAt)
+		}
+		return nil
 	case "delete":
+		if in.Target != "" && in.Target != "note" && in.Target != "message" {
+			return invalid
+		}
+		var chatID int64
+		var chatUID string
+		var deletedAt time.Time
+		err := s.db.QueryRow(ctx, `UPDATE message m SET deleted_at=now()
+            WHERE m.uid=$1 AND m.author_id=$2 AND m.deleted_at IS NULL
+            AND EXISTS (SELECT FROM chat_profile cp WHERE cp.chat_id=m.chat_id AND cp.profile_id=$2 AND cp.deleted_at IS NULL)
+            AND ($3 = 'message' OR EXISTS (SELECT FROM chat c WHERE c.id=m.chat_id AND c.saved_owner_id=$2))
+            RETURNING m.chat_id, (SELECT c.uid FROM chat c WHERE c.id=m.chat_id), m.deleted_at`, in.ID, id, in.Target).Scan(&chatID, &chatUID, &deletedAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return forbidden
+		}
+		if err != nil {
+			return err
+		}
+		if s.messageDeleted != nil {
+			s.messageDeleted(chatID, chatUID, in.ID, deletedAt)
+		}
+		return nil
 	default:
 		return invalid
 	}
-	tag, e := s.db.Exec(ctx, "UPDATE message m SET "+set+" WHERE uid=$1 AND author_id=$2 AND deleted_at IS NULL AND EXISTS (SELECT FROM chat_profile WHERE chat_id=m.chat_id AND profile_id=$2 AND deleted_at IS NULL) AND EXISTS(SELECT FROM chat WHERE id=m.chat_id AND saved_owner_id=$2)", args...)
-	if e != nil {
-		return e
-	}
-	if tag.RowsAffected() != 1 {
-		return forbidden
-	}
-	return nil
 }

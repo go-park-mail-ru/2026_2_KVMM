@@ -126,6 +126,8 @@ func main() {
 	router.Handle("/", userRouter)
 	server := &http.Server{Addr: cfg.User.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
 	features := social.New(db, sessionReader)
+	features.SetMessageEditedNotifier(chatHTTPHandler.NotifyMessageEdited)
+	features.SetMessageDeletedNotifier(chatHTTPHandler.NotifyMessageDeleted)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	go features.Run(workerCtx, logger)
