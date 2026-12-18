@@ -152,6 +152,11 @@ func TestProfileHandlerValidationAndErrors(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("empty update status = %d", w.Code)
 	}
+	w = httptest.NewRecorder()
+	h.Update(w, profileRequest(http.MethodPatch, "/api/profile/update", bytes.NewBufferString(`{"birthday":"1905-01-01"}`)))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "age must be between 14 and 120 years") {
+		t.Fatalf("out-of-range birthday status = %d body = %s", w.Code, w.Body.String())
+	}
 	request := profileRequest(http.MethodDelete, "/api/profile/avatars/bad", nil)
 	request.SetPathValue("uid", "bad")
 	w = httptest.NewRecorder()

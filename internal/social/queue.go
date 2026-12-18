@@ -7,11 +7,31 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const eligibleAge = "birthday BETWEEN current_date-interval '120 years' AND current_date-interval '18 years'"
+const eligibleAge = "extract(year from age(current_date, birthday)) BETWEEN 18 AND 120"
 
 func adult(ctx context.Context, tx pgx.Tx, id int64) bool {
-	var ok bool
-	return tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM profile WHERE id=$1 AND deleted_at IS NULL AND "+eligibleAge+")", id).Scan(&ok) == nil && ok
+	return checkAdult(ctx, tx, id) == nil
+}
+
+func checkAdult(ctx context.Context, tx pgx.Tx, id int64) error {
+	var message string
+	err := tx.QueryRow(ctx, `SELECT CASE
+ WHEN `+eligibleAge+` THEN ''
+ WHEN birthday IS NULL THEN 'Укажите дату рождения в профиле.'
+ WHEN birthday > current_date OR extract(year from age(current_date, birthday)) > 120
+   THEN 'Проверьте дату рождения в профиле: возраст должен быть не больше 120 лет.'
+ ELSE 'Участие доступно с 18 лет.' END
+ FROM profile WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&message)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return forbidden
+	}
+	if err != nil {
+		return err
+	}
+	if message != "" {
+		return problem{400, message}
+	}
+	return nil
 }
 
 const period = `CASE frequency WHEN 'monthly' THEN interval '1 month' WHEN 'fortnight' THEN interval '14 days' ELSE interval '7 days' END`
@@ -210,8 +230,11 @@ func cancelOffer(ctx context.Context, tx pgx.Tx, id int64, o *options) error {
 	return m.close(ctx, tx, "declined", o)
 }
 func request(ctx context.Context, tx pgx.Tx, id int64, o *options) error {
-	if !o.flag(id, "settings") || !adult(ctx, tx, id) {
+	if !o.flag(id, "settings") {
 		return forbidden
+	}
+	if err := checkAdult(ctx, tx, id); err != nil {
+		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE matching_settings SET requested_at=now(),next_at=least(next_at,now()),last_active=now()
  WHERE profile_id=$1 AND enabled AND NOT paused AND next_at<=now()+interval '30 seconds'

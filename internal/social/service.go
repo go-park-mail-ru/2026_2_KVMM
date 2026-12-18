@@ -330,8 +330,10 @@ func (s *Service) save(ctx context.Context, id int64, o *options, key string, ch
 		return e
 	}
 	if key == "matching" {
-		if changes["enabled"] == true && !adult(ctx, tx, id) {
-			return problem{400, "Для участия укажите дату рождения в профиле. Участие доступно с 18 лет."}
+		if changes["enabled"] == true {
+			if err := checkAdult(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		if changes["enabled"] == false || changes["paused"] == true || changes["skip_next"] == true {
 			if e = cancelOffer(ctx, tx, id, o); e != nil {

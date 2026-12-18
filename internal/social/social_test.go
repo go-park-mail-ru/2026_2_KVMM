@@ -103,6 +103,10 @@ func TestWeeklyPostgres(t *testing.T) {
 	if enable(kid) == nil {
 		t.Fatal("minor")
 	}
+	exec("UPDATE profile SET birthday=DATE '1905-01-01' WHERE id=$1", kid)
+	if err := enable(kid); err == nil || !strings.Contains(err.Error(), "не больше 120 лет") {
+		t.Fatalf("out-of-range birthday: %v", err)
+	}
 	check(s.save(ctx, b, o, "privacy", object{"messages": "nobody", "birthday": "self", "requests": "nobody"}))
 	exec("INSERT INTO profile_block VALUES($1,$2)", a, b)
 	check(s.tick(ctx))
