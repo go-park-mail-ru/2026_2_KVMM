@@ -32,6 +32,7 @@ import (
 	"kvmm/internal/repository"
 	chatusecase "kvmm/internal/usecase/chat"
 	profileusecase "kvmm/internal/usecase/profile"
+	searchusecase "kvmm/internal/usecase/search"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -85,10 +86,11 @@ func main() {
 	if err != nil {
 		logger.Fatal("elasticsearch client failed", zap.Error(err))
 	}
-	searchHandler := searchhandler.NewHandler(elasticClient)
-	searchHandler.ReadProfiles = profiles.ReadProfilesByUIDs
+	searchService := searchusecase.New(repository.NewSearchRepository(elasticClient))
+	searchHandler := searchhandler.NewHandler(searchService)
+	searchService.ReadProfiles = profiles.ReadProfilesByUIDs
 	searchCtx, searchCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	if err := searchHandler.ResetIndex(searchCtx, "profiles"); err != nil {
+	if err := searchService.ResetIndex(searchCtx, "profiles"); err != nil {
 		searchCancel()
 		logger.Fatal("profile search index reset failed", zap.Error(err))
 	}
@@ -103,7 +105,7 @@ func main() {
 		if len(profilesForSearch) == 0 {
 			break
 		}
-		if err := searchHandler.IndexProfiles(searchCtx, profilesForSearch); err != nil {
+		if err := searchService.IndexProfiles(searchCtx, profilesForSearch); err != nil {
 			searchCancel()
 			logger.Fatal("profile search index backfill failed", zap.Error(err))
 		}
@@ -116,7 +118,7 @@ func main() {
 	logger.Info("profile search index backfill completed", zap.Int("profiles", profileCount), zap.Int("page_size", searchPageSize))
 	router := http.NewServeMux()
 	profileHTTPHandler := profile.NewProfileHandler(profileUC)
-	profileHTTPHandler.SetSearchClient(searchHandler)
+	profileHTTPHandler.SetSearchClient(searchService)
 	chatHTTPHandler := chat.NewChatHandler(chatUC, sessionReader, cfg.Frontend.Origin)
 	attachments := attachmenthandler.New(repository.NewAttachmentRepository(db, cfg.Media.Dir+"-attachments"), sessionReader)
 	stickers := stickerhandler.New(repository.NewStickerRepository(db), sessionReader)
@@ -124,6 +126,8 @@ func main() {
 	router.Handle("/", userRouter)
 	server := &http.Server{Addr: cfg.User.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
 	features := social.New(db, sessionReader)
+	features.SetMessageEditedNotifier(chatHTTPHandler.NotifyMessageEdited)
+	features.SetMessageDeletedNotifier(chatHTTPHandler.NotifyMessageDeleted)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	go features.Run(workerCtx, logger)

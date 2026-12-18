@@ -1,6 +1,8 @@
 package domain
 
 // FeedResponse — ответ ленты публикаций
+//
+//easyjson:json
 type FeedResponse struct {
 	Posts         []Post `json:"posts"`
 	Parents       []Post `json:"parents"`

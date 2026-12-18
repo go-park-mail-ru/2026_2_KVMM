@@ -1,4 +1,4 @@
-.PHONY: restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
+.PHONY: generate restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
 
 LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
 SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
@@ -62,10 +62,14 @@ proto:
 		api/proto/community/v1/community.proto \
 		api/proto/onlineconf/v1/onlineconf.proto
 
+# Generate serializers for every Go file with //easyjson:json markers
+generate:
+	go run ./tools/easyjson
+
 # Run tests and generate coverage report
 test:
 	go test -coverpkg=./internal/... -coverprofile=coverage.out ./internal/...
-	grep -v -E '/internal/(mocks|docs)/|/doc\\.go:' coverage.out > coverage-app.out
+	grep -v -E '/internal/(mocks|docs)/|/doc\.go:|_easyjson\.go:' coverage.out > coverage-app.out
 	go tool cover -func=coverage-app.out | tail -1
 
 # Generate mocks

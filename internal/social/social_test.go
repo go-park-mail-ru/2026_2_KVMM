@@ -148,6 +148,50 @@ func TestWeeklyPostgres(t *testing.T) {
 		_, err := db.Exec(ctx, "INSERT INTO message(author_id,chat_id,message_text) VALUES($1,$2,'test')", id, room)
 		return err
 	}
+	var editable string
+	check(db.QueryRow(ctx, "INSERT INTO message(author_id,chat_id,message_text) VALUES($1,$2,'original') RETURNING uid::text", a, room).Scan(&editable))
+	if err := s.note(ctx, b, input{Action: "edit", Target: "message", ID: editable, Text: "foreign"}); err != forbidden {
+		t.Fatalf("editing another user's message: %v", err)
+	}
+	if err := s.note(ctx, kid, input{Action: "edit", Target: "message", ID: editable, Text: "foreign"}); err != forbidden {
+		t.Fatalf("editing outside the chat: %v", err)
+	}
+	if err := s.note(ctx, a, input{Action: "edit", Target: "note", ID: editable, Text: "wrong target"}); err != forbidden {
+		t.Fatalf("ordinary message as note: %v", err)
+	}
+	var broadcast bool
+	s.SetMessageEditedNotifier(func(chatID int64, chatUID, messageUID, text string, updatedAt time.Time) {
+		broadcast = chatID == room && chatUID != "" && messageUID == editable && text == "updated" && !updatedAt.IsZero()
+	})
+	check(s.note(ctx, a, input{Action: "edit", Target: "message", ID: editable, Text: "updated"}))
+	if !broadcast {
+		t.Fatal("edit was not broadcast")
+	}
+	if err := s.note(ctx, b, input{Action: "delete", Target: "message", ID: editable}); err != forbidden {
+		t.Fatalf("deleting another user's message: %v", err)
+	}
+	if err := s.note(ctx, kid, input{Action: "delete", Target: "message", ID: editable}); err != forbidden {
+		t.Fatalf("deleting outside the chat: %v", err)
+	}
+	if err := s.note(ctx, a, input{Action: "delete", Target: "note", ID: editable}); err != forbidden {
+		t.Fatalf("deleting ordinary message as note: %v", err)
+	}
+	deletedBroadcast := false
+	s.SetMessageDeletedNotifier(func(chatID int64, chatUID, messageUID string, deletedAt time.Time) {
+		deletedBroadcast = chatID == room && chatUID != "" && messageUID == editable && !deletedAt.IsZero()
+	})
+	check(s.note(ctx, a, input{Action: "delete", Target: "message", ID: editable}))
+	if !deletedBroadcast {
+		t.Fatal("deletion was not broadcast")
+	}
+	var deleted bool
+	check(db.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM message WHERE uid=$1", editable).Scan(&deleted))
+	if !deleted {
+		t.Fatal("message was not deleted")
+	}
+	if err := s.note(ctx, a, input{Action: "delete", Target: "message", ID: editable}); err != forbidden {
+		t.Fatalf("repeated deletion: %v", err)
+	}
 	check(send(a))
 	if get(a)["streak"] != 0 {
 		t.Fatal("early activity")

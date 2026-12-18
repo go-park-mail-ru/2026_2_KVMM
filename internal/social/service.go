@@ -22,9 +22,11 @@ import (
 )
 
 type Service struct {
-	db       *repository.Pool
-	sessions *session.UseCase
-	conf     atomic.Pointer[options]
+	db             *repository.Pool
+	sessions       *session.UseCase
+	conf           atomic.Pointer[options]
+	messageEdited  func(int64, string, string, string, time.Time)
+	messageDeleted func(int64, string, string, time.Time)
 }
 
 func decodeWeeklyAction(w http.ResponseWriter, r *http.Request, in *input) error {
@@ -76,6 +78,17 @@ func (s *Service) refresh(ctx context.Context) error {
 	s.conf.Store(o)
 	return nil
 }
+
+// SetMessageDeletedNotifier подключает уведомление об удалении сообщения.
+func (s *Service) SetMessageDeletedNotifier(notify func(int64, string, string, time.Time)) {
+	s.messageDeleted = notify
+}
+
+// SetMessageEditedNotifier подключает уведомление об изменении сообщения.
+func (s *Service) SetMessageEditedNotifier(notify func(int64, string, string, string, time.Time)) {
+	s.messageEdited = notify
+}
+
 func New(db *repository.Pool, sessions *session.UseCase) *Service {
 	return &Service{db: db, sessions: sessions}
 }
