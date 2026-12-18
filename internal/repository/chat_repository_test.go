@@ -38,7 +38,7 @@ func chatParticipantRows(chatID int64, nickname string) *pgxmock.Rows {
 func chatMessageRows(chatID, messageID int64) *pgxmock.Rows {
 	return pgxmock.NewRows([]string{
 		"id", "uid", "chat_id", "author_id", "message_text", "repost_from", "reply_from",
-		"created_at", "updated_at", "deleted_at", "author_uid", "repost_from_uid", "reply_from_uid",
+		"created_at", "updated_at", "deleted_at", "author_uid", "repost_from_uid", "reply_from_uid", "saved_post",
 	}).AddRow(
 		messageID,
 		pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
@@ -50,7 +50,7 @@ func chatMessageRows(chatID, messageID int64) *pgxmock.Rows {
 		time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
 		nil,
 		nil,
-		pgtype.UUID{Bytes: [16]byte{2}, Valid: true},
+		pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, nil,
 		nil,
 		nil,
 	)
@@ -75,6 +75,7 @@ func TestChatRepositoryCreate(t *testing.T) {
 	mock.ExpectQuery(queryPattern(findPrivateChatQuery)).
 		WithArgs(int64(1), int64(2)).
 		WillReturnRows(pgxmock.NewRows([]string{"chat_id"}).AddRow(7))
+	mock.ExpectQuery("SELECT permit_message").WithArgs(int64(2), int64(1), int64(7)).WillReturnRows(pgxmock.NewRows([]string{"allowed"}).AddRow(true))
 	mock.ExpectExec(queryPattern(upsertParticipantsQuery)).
 		WithArgs(pgxmock.AnyArg(), int64(7)).
 		WillReturnResult(pgxmock.NewResult("INSERT", 1))

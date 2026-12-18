@@ -49,6 +49,15 @@ func TestMessageLocksAsApplicationRole(t *testing.T) {
 		VALUES ($1, $2, 'test') RETURNING id, uid`, chatID, profileID).Scan(&messageID, &messageUID); err != nil {
 		t.Fatal(err)
 	}
+	// Проверяем те же столбцы, которые используются при изменении сообщения.
+	var edited string
+	if err := tx.QueryRow(ctx, `UPDATE message SET message_text = $1, updated_at = now()
+		WHERE id = $2 RETURNING message_text`, "edited", messageID).Scan(&edited); err != nil {
+		t.Fatalf("edit message as kvmm_app: %v", err)
+	}
+	if edited != "edited" {
+		t.Fatalf("edited message = %q", edited)
+	}
 	for _, check := range []struct {
 		name  string
 		query string

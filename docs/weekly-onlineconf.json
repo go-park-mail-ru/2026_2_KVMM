@@ -1,0 +1,32 @@
+[
+  {
+    "scope": "frontend",
+    "name": "settings",
+    "kind": "flag",
+    "rollout": 100,
+    "include": [],
+    "exclude": []
+  },
+  {
+    "scope": "frontend",
+    "name": "snow_enabled",
+    "kind": "flag",
+    "rollout": 100,
+    "include": [],
+    "exclude": []
+  },
+  {
+    "scope": "posts",
+    "name": "likes_enabled",
+    "kind": "flag",
+    "rollout": 100,
+    "include": [],
+    "exclude": []
+  },
+  {
+    "scope": "posts",
+    "name": "max_text_length",
+    "kind": "config",
+    "value": 1000
+  }
+]

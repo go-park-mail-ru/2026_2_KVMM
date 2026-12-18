@@ -57,37 +57,6 @@ const countActiveProfilesQuery = `
 	WHERE id = ANY($1::BIGINT[])
 		AND deleted_at IS NULL`
 
-const countActiveProfilesByUUIDForChatQuery = `
-	SELECT COUNT(*)
-	FROM profile
-	WHERE deleted_at IS NULL
-		AND (id = $1 OR uid = $2::uuid)`
-
-const findPrivateChatByUUIDQuery = `
-	SELECT cp1.chat_id
-	FROM chat_profile cp1
-	JOIN chat_profile cp2 ON cp2.chat_id = cp1.chat_id
-	WHERE cp1.profile_id = $1
-		AND cp2.profile_id = (
-			SELECT id FROM profile WHERE uid = $2::uuid AND deleted_at IS NULL
-		)
-		AND (
-			SELECT COUNT(*)
-			FROM chat_profile cp
-			WHERE cp.chat_id = cp1.chat_id
-		) = 2
-	ORDER BY cp1.chat_id
-	LIMIT 1`
-
-const upsertParticipantsByUUIDQuery = `
-	INSERT INTO chat_profile (profile_id, chat_id, deleted_at)
-	SELECT p.id, $2, NULL
-	FROM profile p
-	WHERE p.deleted_at IS NULL
-		AND (p.id = $1 OR p.uid = $3::uuid)
-	ON CONFLICT (profile_id, chat_id)
-	DO UPDATE SET deleted_at = NULL`
-
 const readChatQuery = `
 	SELECT id, uid, created_at
 	FROM chat
@@ -231,12 +200,25 @@ func (r *ChatRepository) Create(
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID)
+		if firstID == secondID {
+			err = tx.QueryRow(ctx, "INSERT INTO chat(saved_owner_id) VALUES($1) RETURNING id", firstID).Scan(&chatID)
+		} else {
+			err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID)
+		}
 		if err != nil {
 			return domain.Chat{}, err
 		}
 	}
 
+	if firstID != secondID {
+		var allowed bool
+		if err = tx.QueryRow(ctx, "SELECT permit_message($1,$2,$3)", profileID, otherProfileID, chatID).Scan(&allowed); err != nil {
+			return domain.Chat{}, err
+		}
+		if !allowed {
+			return domain.Chat{}, ErrPrivate
+		}
+	}
 	participantIDs := []int64{firstID}
 	if firstID != secondID {
 		participantIDs = append(participantIDs, secondID)
@@ -269,59 +251,13 @@ func (r *ChatRepository) Create(
 	return chat, nil
 }
 
-// CreateByUUID создаёт личный чат с пользователем, указанным внешним UUID
+// CreateByUUID resolves the public ID and shares the same lock as weekly introductions.
 func (r *ChatRepository) CreateByUUID(ctx context.Context, profileID int64, profileUID string) (domain.Chat, error) {
-	if profileID <= 0 || profileUID == "" {
-		return domain.Chat{}, ErrProfileNotFound
+	var other int64
+	if err := r.pool.QueryRow(ctx, "SELECT id FROM profile WHERE uid=$1::uuid AND deleted_at IS NULL", profileUID).Scan(&other); err != nil {
+		return domain.Chat{}, normalizeProfileError(err)
 	}
-
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return domain.Chat{}, err
-	}
-	defer tx.Rollback(ctx)
-
-	lockKey := fmt.Sprintf("private-chat:%d:%s", profileID, profileUID)
-	if _, err = tx.Exec(ctx, acquirePrivateChatLockQuery, lockKey); err != nil {
-		return domain.Chat{}, err
-	}
-
-	var profileCount int
-	if err = tx.QueryRow(ctx, countActiveProfilesByUUIDForChatQuery, profileID, profileUID).Scan(&profileCount); err != nil {
-		return domain.Chat{}, err
-	}
-	if profileCount != 2 {
-		return domain.Chat{}, ErrProfileNotFound
-	}
-
-	var chatID int64
-	err = tx.QueryRow(ctx, findPrivateChatByUUIDQuery, profileID, profileUID).Scan(&chatID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return domain.Chat{}, err
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		if err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID); err != nil {
-			return domain.Chat{}, err
-		}
-	}
-	if _, err = tx.Exec(ctx, upsertParticipantsByUUIDQuery, profileID, chatID, profileUID); err != nil {
-		return domain.Chat{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return domain.Chat{}, err
-	}
-
-	var chat domain.Chat
-	var uid pgtype.UUID
-	if err = r.pool.QueryRow(ctx, readChatQuery, chatID).Scan(&chat.ID, &uid, &chat.CreatedAt); err != nil {
-		return domain.Chat{}, err
-	}
-	chat.UID = uuidString(uid)
-	chat.Participants, err = r.readParticipants(ctx, chatID, profileID)
-	if err != nil {
-		return domain.Chat{}, err
-	}
-	return chat, nil
+	return r.Create(ctx, profileID, other)
 }
 
 // ListChatsByUUID возвращает чаты с UUID-курсором без отдельного чтения ID курсора.

@@ -40,7 +40,12 @@ const messageColumns = `
 	deleted_at,
 	(SELECT p.uid FROM profile p WHERE p.id = message.author_id) AS author_uid,
 	(SELECT parent.uid FROM message parent WHERE parent.id = message.repost_from) AS repost_from_uid,
-	(SELECT parent.uid FROM message parent WHERE parent.id = message.reply_from) AS reply_from_uid`
+	(SELECT parent.uid FROM message parent WHERE parent.id = message.reply_from) AS reply_from_uid,
+    (SELECT jsonb_build_object('uid',p.uid,'text',coalesce(p.post_text,''),'profile',u.uid,'community',c.uid,
+    'files',ARRAY(SELECT jsonb_build_object('uid',m.uid,'name',a.file_name,'size',a.file_size,'url','/api/attachments/'||m.uid)
+    FROM post_media pm JOIN media m ON m.id=pm.media_id JOIN attachment a ON a.media_id=m.id WHERE pm.post_id=p.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL))
+    FROM post p LEFT JOIN profile u ON p.author_profile_id=u.id LEFT JOIN community c ON p.author_community_id=c.id
+    WHERE p.id=message.saved_post_id AND p.deleted_at IS NULL AND (p.suggestion_status IS NULL OR p.suggestion_status='approved')) AS saved_post`
 
 const createMessageQuery = `
 	INSERT INTO message (
@@ -315,7 +320,7 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 		&deletedAt,
 		&authorUID,
 		&repostUID,
-		&replyUID,
+		&replyUID, &message.SavedPost,
 	)
 	if err != nil {
 		return domain.Message{}, err
@@ -537,6 +542,9 @@ func collectParentIDs(messages []domain.Message) []int64 {
 }
 
 func normalizeMessageError(err error) error {
+	if privateError(err) {
+		return ErrPrivate
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMessageNotFound
 	}

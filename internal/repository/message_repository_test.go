@@ -16,7 +16,7 @@ import (
 func messageRows(ids ...int64) *pgxmock.Rows {
 	rows := pgxmock.NewRows([]string{
 		"id", "uid", "chat_id", "author_id", "message_text", "repost_from", "reply_from",
-		"created_at", "updated_at", "deleted_at", "author_uid", "repost_from_uid", "reply_from_uid",
+		"created_at", "updated_at", "deleted_at", "author_uid", "repost_from_uid", "reply_from_uid", "saved_post",
 	})
 	for _, id := range ids {
 		var repost any
@@ -42,7 +42,7 @@ func messageRows(ids ...int64) *pgxmock.Rows {
 			nil,
 			pgtype.UUID{Bytes: [16]byte{2}, Valid: true},
 			repostUID,
-			replyUID,
+			replyUID, nil,
 		)
 	}
 	return rows

@@ -29,6 +29,8 @@ func NewChatHandler(useCase *chusecase.UseCase, sessions *sessionusecase.UseCase
 
 func (h *ChatHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, repository.ErrPrivate):
+		helpers.WriteError(w, 403, "privacy_denied", "Действие ограничено настройками приватности")
 	case errors.Is(err, chusecase.ErrUnauthorized):
 		helpers.WriteError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 	case errors.Is(err, chusecase.ErrInvalidCSRF):

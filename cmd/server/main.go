@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"kvmm/internal/social"
 	"net/http"
 	"os"
 	"os/signal"
@@ -85,6 +86,7 @@ func main() {
 	}
 
 	serverErrors := make(chan error, 1)
+	server.Handler = social.Protect(server.Handler, database, sessionReader)
 	go func() {
 		serverErrors <- server.ListenAndServe()
 	}()
