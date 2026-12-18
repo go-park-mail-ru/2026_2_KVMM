@@ -16,6 +16,20 @@ restart-local:
 	$(LOCAL_COMPOSE) down
 	$(LOCAL_COMPOSE) up -d --build --force-recreate
 
+# Destructive demo import, no dump. Use the same Compose project as the running app.
+SEED_COMPOSE ?= docker compose -f compose.yaml -f compose.seed.yaml
+SEED_RUN = $(SEED_COMPOSE) run --rm --no-deps --build -T $(if $(SEED_DB),-e POSTGRES_DB="$(SEED_DB)") seed
+.PHONY: seed seed-info seed-local
+seed-info:
+	$(SEED_RUN)
+
+seed:
+	$(SEED_RUN) --reset-configured
+	$(SEED_COMPOSE) restart user community
+
+seed-local:
+	pwsh.exe -NoProfile -File ./seed/winter.ps1 -Reset
+
 # Server restart: removes old containers and starts only preloaded images, without build.
 restart-server:
 	docker compose down

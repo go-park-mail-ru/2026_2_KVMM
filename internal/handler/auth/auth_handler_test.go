@@ -70,6 +70,23 @@ func TestAuthHandlers(t *testing.T) {
 	}
 }
 
+func TestMeWithSessionForDeletedProfile(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	profiles := authmock.NewMockprofileRepository(ctrl)
+	sessions := authmock.NewMocksessionRepository(ctrl)
+	h := NewAuthHandler(authusecase.New(profiles, sessions))
+
+	sessions.EXPECT().Read("old-session").Return(int64(1), "csrf", nil)
+	profiles.EXPECT().ReadByID(gomock.Any(), int64(1)).Return(domain.Profile{}, repository.ErrProfileNotFound)
+	req := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	req.AddCookie(&http.Cookie{Name: "session_id", Value: "old-session"})
+	rec := httptest.NewRecorder()
+	h.Me(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("Me() status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
+
 func TestAuthHandlerValidationAndMethod(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	h := NewAuthHandler(authusecase.New(authmock.NewMockprofileRepository(ctrl), authmock.NewMocksessionRepository(ctrl)))
