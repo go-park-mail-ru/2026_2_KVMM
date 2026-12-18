@@ -1262,7 +1262,7 @@ func (r *PostRepository) attachPostAuthors(ctx context.Context, posts []domain.P
 				profileErr = err
 			} else {
 				for _, profile := range profiles {
-					name := strings.TrimSpace(strings.TrimSpace(derefString(profile.Surname)) + " " + strings.TrimSpace(derefString(profile.ProfileName)))
+					name := strings.TrimSpace(strings.TrimSpace(derefString(profile.ProfileName)) + " " + strings.TrimSpace(derefString(profile.Surname)))
 					if name == "" {
 						name = profile.Nickname
 					}
