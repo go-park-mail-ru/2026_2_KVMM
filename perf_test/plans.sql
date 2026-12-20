@@ -14,7 +14,10 @@ SELECT
     post.repost_from,
     post.created_at,
     post.updated_at,
-    post.deleted_at
+    post.deleted_at,
+    post.likes_count,
+    post.comments_count,
+    post.reposts_count
 FROM post
 WHERE post.deleted_at IS NULL
   AND ($1 = '' OR post.id < (

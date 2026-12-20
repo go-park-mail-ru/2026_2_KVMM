@@ -15,9 +15,6 @@ type commentRepository interface {
 	CreateComment(context.Context, string, int64, string) error
 	ListComments(context.Context, string, string, int) (domain.CommentsResponse, error)
 }
-type commentStatsReader interface {
-	AttachCommentStats(context.Context, []domain.Post) error
-}
 
 func (u *UseCase) CreateComment(ctx context.Context, session, csrf, uid, text string) error {
 	if u.sessions == nil {

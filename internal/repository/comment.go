@@ -9,14 +9,22 @@ import (
 	"kvmm/internal/domain"
 )
 
+const (
+	createPostCommentQuery = `INSERT INTO comment (post_id, author_id, comment_text)
+ SELECT id, $2, $3 FROM post WHERE uid = $1::uuid AND deleted_at IS NULL
+ AND (suggested_community_id IS NULL OR suggestion_status = 'approved') RETURNING id`
+	readCommentPostIDQuery            = `SELECT id FROM post WHERE uid=$1::uuid AND deleted_at IS NULL AND (suggested_community_id IS NULL OR suggestion_status='approved')`
+	listPostCommentsQuery             = `SELECT id, author_id, COALESCE(comment_text, ''), created_at FROM comment WHERE post_id=$1 AND deleted_at IS NULL AND ($2::bigint=0 OR id < $2) ORDER BY id DESC LIMIT $3`
+	createCommentWithAttachmentsQuery = `INSERT INTO comment(post_id,author_id,comment_text) SELECT id,$2,$3 FROM post WHERE uid=$1::uuid AND deleted_at IS NULL AND (suggested_community_id IS NULL OR suggestion_status='approved') RETURNING id`
+	listCommentAttachmentsQuery       = `SELECT cm.comment_id,m.uid::text,a.file_name,a.file_size FROM comment_media cm JOIN media m ON m.id=cm.media_id JOIN attachment a ON a.media_id=m.id WHERE cm.comment_id=ANY($1::bigint[]) AND m.deleted_at IS NULL ORDER BY cm.comment_id,m.id`
+)
+
 var ErrInvalidCommentCursor = errors.New("invalid comment cursor")
 
 // CreateComment создаёт комментарий к существующей опубликованной записи.
 func (r *PostRepository) CreateComment(ctx context.Context, postUID string, authorID int64, text string) error {
 	var id int64
-	err := r.pool.QueryRow(ctx, `INSERT INTO comment (post_id, author_id, comment_text)
- SELECT id, $2, $3 FROM post WHERE uid = $1::uuid AND deleted_at IS NULL
- AND (suggested_community_id IS NULL OR suggestion_status = 'approved') RETURNING id`, postUID, authorID, text).Scan(&id)
+	err := r.pool.QueryRow(ctx, createPostCommentQuery, postUID, authorID, text).Scan(&id)
 	return normalizePostError(err)
 }
 
@@ -34,10 +42,10 @@ func (r *PostRepository) ListComments(ctx context.Context, postUID, cursor strin
 		}
 	}
 	var postID int64
-	if err := r.pool.QueryRow(ctx, `SELECT id FROM post WHERE uid=$1::uuid AND deleted_at IS NULL AND (suggested_community_id IS NULL OR suggestion_status='approved')`, postUID).Scan(&postID); err != nil {
+	if err := r.pool.QueryRow(ctx, readCommentPostIDQuery, postUID).Scan(&postID); err != nil {
 		return domain.CommentsResponse{}, normalizePostError(err)
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id, author_id, COALESCE(comment_text, ''), created_at FROM comment WHERE post_id=$1 AND deleted_at IS NULL AND ($2::bigint=0 OR id < $2) ORDER BY id DESC LIMIT $3`, postID, before, limit+1)
+	rows, err := r.pool.Query(ctx, listPostCommentsQuery, postID, before, limit+1)
 	if err != nil {
 		return domain.CommentsResponse{}, err
 	}
@@ -101,35 +109,6 @@ func (r *PostRepository) ListComments(ctx context.Context, postUID, cursor strin
 	return result, nil
 }
 
-// AttachCommentStats загружает количество комментариев для страницы публикаций.
-func (r *PostRepository) AttachCommentStats(ctx context.Context, posts []domain.Post) error {
-	if len(posts) == 0 {
-		return nil
-	}
-	ids := make([]int64, 0, len(posts))
-	indexes := make(map[int64][]int, len(posts))
-	for i := range posts {
-		posts[i].CommentsCount = 0
-		ids = append(ids, posts[i].ID)
-		indexes[posts[i].ID] = append(indexes[posts[i].ID], i)
-	}
-	rows, err := r.pool.Query(ctx, `SELECT post_id, count(*) FROM comment WHERE post_id=ANY($1::bigint[]) AND deleted_at IS NULL GROUP BY post_id`, ids)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, count int64
-		if err := rows.Scan(&id, &count); err != nil {
-			return err
-		}
-		for _, i := range indexes[id] {
-			posts[i].CommentsCount = count
-		}
-	}
-	return rows.Err()
-}
-
 func (r *PostRepository) CreateCommentWithAttachments(ctx context.Context, postUID string, authorID int64, text string, uids []string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -137,7 +116,7 @@ func (r *PostRepository) CreateCommentWithAttachments(ctx context.Context, postU
 	}
 	defer tx.Rollback(ctx)
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO comment(post_id,author_id,comment_text) SELECT id,$2,$3 FROM post WHERE uid=$1::uuid AND deleted_at IS NULL AND (suggested_community_id IS NULL OR suggestion_status='approved') RETURNING id`, postUID, authorID, text).Scan(&id)
+	err = tx.QueryRow(ctx, createCommentWithAttachmentsQuery, postUID, authorID, text).Scan(&id)
 	if err != nil {
 		return normalizePostError(err)
 	}
@@ -157,7 +136,7 @@ func (r *PostRepository) attachCommentAttachments(ctx context.Context, comments 
 		ids = append(ids, c.ID)
 		indexes[c.ID] = i
 	}
-	rows, err := r.pool.Query(ctx, `SELECT cm.comment_id,m.uid::text,a.file_name,a.file_size FROM comment_media cm JOIN media m ON m.id=cm.media_id JOIN attachment a ON a.media_id=m.id WHERE cm.comment_id=ANY($1::bigint[]) AND m.deleted_at IS NULL ORDER BY cm.comment_id,m.id`, ids)
+	rows, err := r.pool.Query(ctx, listCommentAttachmentsQuery, ids)
 	if err != nil {
 		return err
 	}

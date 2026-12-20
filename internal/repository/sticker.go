@@ -8,6 +8,20 @@ import (
 	"kvmm/internal/domain"
 )
 
+const (
+	createStickerPackQuery          = `INSERT INTO sticker_pack(name,cover_position) VALUES($1,$2) RETURNING id,uid::text`
+	createStickerQuery              = `INSERT INTO sticker(sticker_pack,sticker_path,position) VALUES($1,$2,$3) RETURNING uid::text,sticker_path`
+	listStickerPacksQuery           = `SELECT p.id,p.uid::text,p.name,p.published,p.cover_position,EXISTS(SELECT 1 FROM profile_sticker_pack x WHERE x.sticker_pack_id=p.id AND x.profile_id=$1) FROM sticker_pack p WHERE ($2 OR p.published) AND (NOT $3 OR EXISTS(SELECT 1 FROM profile_sticker_pack x WHERE x.sticker_pack_id=p.id AND x.profile_id=$1)) ORDER BY p.id DESC`
+	listStickersByPackIDsQuery      = `SELECT sticker_pack,uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE sticker_pack=ANY($1::bigint[]) AND deleted_at IS NULL ORDER BY sticker_pack,position,id`
+	findPublishedStickerPackIDQuery = `SELECT id FROM sticker_pack WHERE uid=$1::uuid AND published`
+	installStickerPackQuery         = `INSERT INTO profile_sticker_pack(profile_id,sticker_pack_id) VALUES($1,$2) ON CONFLICT DO NOTHING`
+	uninstallStickerPackQuery       = `DELETE FROM profile_sticker_pack WHERE profile_id=$1 AND sticker_pack_id=(SELECT id FROM sticker_pack WHERE uid=$2::uuid)`
+	setStickerPackPublishedQuery    = `UPDATE sticker_pack SET published=$2 WHERE uid=$1::uuid`
+	listMessageStickersQuery        = `SELECT ms.message_id,s.uid::text,s.sticker_path,COALESCE(s.description,'') FROM message_sticker ms JOIN sticker s ON s.id=ms.sticker_id WHERE ms.message_id=ANY($1::bigint[]) ORDER BY ms.message_id,s.id`
+	readPublishedStickerPackQuery   = `SELECT p.id,p.uid::text,p.name,p.published,p.cover_position,EXISTS(SELECT 1 FROM profile_sticker_pack x WHERE x.sticker_pack_id=p.id AND x.profile_id=$1) FROM sticker_pack p WHERE p.uid=$2::uuid AND p.published`
+	listStickersByPackIDQuery       = `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE sticker_pack=$1 AND deleted_at IS NULL ORDER BY position,id`
+)
+
 var ErrStickerNotFound = errors.New("sticker pack or sticker not found")
 var ErrStickerCommitUncertain = errors.New("sticker pack commit outcome unknown")
 
@@ -24,12 +38,12 @@ func (r *StickerRepository) CreatePack(ctx context.Context, name string, paths [
 	defer tx.Rollback(ctx)
 	var id int64
 	out := domain.StickerPack{Name: name, Published: true, Stickers: make([]domain.Sticker, 0, len(paths))}
-	if err = tx.QueryRow(ctx, `INSERT INTO sticker_pack(name,cover_position) VALUES($1,$2) RETURNING id,uid::text`, name, cover).Scan(&id, &out.UID); err != nil {
+	if err = tx.QueryRow(ctx, createStickerPackQuery, name, cover).Scan(&id, &out.UID); err != nil {
 		return domain.StickerPack{}, err
 	}
 	for i, path := range paths {
 		var s domain.Sticker
-		err = tx.QueryRow(ctx, `INSERT INTO sticker(sticker_pack,sticker_path,position) VALUES($1,$2,$3) RETURNING uid::text,sticker_path`, id, path, i).Scan(&s.UID, &s.ImageURL)
+		err = tx.QueryRow(ctx, createStickerQuery, id, path, i).Scan(&s.UID, &s.ImageURL)
 		if err != nil {
 			return domain.StickerPack{}, err
 		}
@@ -44,7 +58,7 @@ func (r *StickerRepository) CreatePack(ctx context.Context, name string, paths [
 
 // Packs возвращает опубликованные или все паки и список стикеров без N+1 запросов.
 func (r *StickerRepository) Packs(ctx context.Context, viewer int64, all, onlyInstalled bool) ([]domain.StickerPack, error) {
-	rows, err := r.pool.Query(ctx, `SELECT p.id,p.uid::text,p.name,p.published,p.cover_position,EXISTS(SELECT 1 FROM profile_sticker_pack x WHERE x.sticker_pack_id=p.id AND x.profile_id=$1) FROM sticker_pack p WHERE ($2 OR p.published) AND (NOT $3 OR EXISTS(SELECT 1 FROM profile_sticker_pack x WHERE x.sticker_pack_id=p.id AND x.profile_id=$1)) ORDER BY p.id DESC`, viewer, all, onlyInstalled)
+	rows, err := r.pool.Query(ctx, listStickerPacksQuery, viewer, all, onlyInstalled)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +88,7 @@ func (r *StickerRepository) Packs(ctx context.Context, viewer int64, all, onlyIn
 	if len(ids) == 0 {
 		return packs, nil
 	}
-	rows, err = r.pool.Query(ctx, `SELECT sticker_pack,uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE sticker_pack=ANY($1::bigint[]) AND deleted_at IS NULL ORDER BY sticker_pack,position,id`, ids)
+	rows, err = r.pool.Query(ctx, listStickersByPackIDsQuery, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -95,22 +109,22 @@ func (r *StickerRepository) Packs(ctx context.Context, viewer int64, all, onlyIn
 }
 func (r *StickerRepository) Install(ctx context.Context, profileID int64, uid string) error {
 	var id int64
-	err := r.pool.QueryRow(ctx, `SELECT id FROM sticker_pack WHERE uid=$1::uuid AND published`, uid).Scan(&id)
+	err := r.pool.QueryRow(ctx, findPublishedStickerPackIDQuery, uid).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrStickerNotFound
 	}
 	if err != nil {
 		return err
 	}
-	_, err = r.pool.Exec(ctx, `INSERT INTO profile_sticker_pack(profile_id,sticker_pack_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, profileID, id)
+	_, err = r.pool.Exec(ctx, installStickerPackQuery, profileID, id)
 	return err
 }
 func (r *StickerRepository) Uninstall(ctx context.Context, profileID int64, uid string) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM profile_sticker_pack WHERE profile_id=$1 AND sticker_pack_id=(SELECT id FROM sticker_pack WHERE uid=$2::uuid)`, profileID, uid)
+	_, err := r.pool.Exec(ctx, uninstallStickerPackQuery, profileID, uid)
 	return err
 }
 func (r *StickerRepository) SetPublished(ctx context.Context, uid string, published bool) error {
-	tag, err := r.pool.Exec(ctx, `UPDATE sticker_pack SET published=$2 WHERE uid=$1::uuid`, uid, published)
+	tag, err := r.pool.Exec(ctx, setStickerPackPublishedQuery, uid, published)
 	if err != nil {
 		return err
 	}
@@ -131,7 +145,7 @@ func (r *MessageRepository) AttachMessageStickers(ctx context.Context, messages 
 		ids = append(ids, messages[i].ID)
 		indexes[messages[i].ID] = append(indexes[messages[i].ID], i)
 	}
-	rows, err := r.pool.Query(ctx, `SELECT ms.message_id,s.uid::text,s.sticker_path,COALESCE(s.description,'') FROM message_sticker ms JOIN sticker s ON s.id=ms.sticker_id WHERE ms.message_id=ANY($1::bigint[]) ORDER BY ms.message_id,s.id`, ids)
+	rows, err := r.pool.Query(ctx, listMessageStickersQuery, ids)
 	if err != nil {
 		return err
 	}
@@ -155,14 +169,14 @@ func (r *StickerRepository) Pack(ctx context.Context, viewer int64, uid string) 
 	var id int64
 	var cover int
 	var p domain.StickerPack
-	err := r.pool.QueryRow(ctx, `SELECT p.id,p.uid::text,p.name,p.published,p.cover_position,EXISTS(SELECT 1 FROM profile_sticker_pack x WHERE x.sticker_pack_id=p.id AND x.profile_id=$1) FROM sticker_pack p WHERE p.uid=$2::uuid AND p.published`, viewer, uid).Scan(&id, &p.UID, &p.Name, &p.Published, &cover, &p.Installed)
+	err := r.pool.QueryRow(ctx, readPublishedStickerPackQuery, viewer, uid).Scan(&id, &p.UID, &p.Name, &p.Published, &cover, &p.Installed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StickerPack{}, ErrStickerNotFound
 	}
 	if err != nil {
 		return domain.StickerPack{}, err
 	}
-	rows, err := r.pool.Query(ctx, `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE sticker_pack=$1 AND deleted_at IS NULL ORDER BY position,id`, id)
+	rows, err := r.pool.Query(ctx, listStickersByPackIDQuery, id)
 	if err != nil {
 		return domain.StickerPack{}, err
 	}
