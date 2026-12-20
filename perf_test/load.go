@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"kvmm/perf_test/progress"
 )
 
 type config struct {
@@ -165,6 +167,11 @@ func run(c config, username, password string) error {
 	statuses := map[string]int{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	label := "Чтение ленты"
+	if c.mode == "create" {
+		label = "Создание постов"
+	}
+	bar := progress.New(label, c.count)
 	for w := 0; w < c.workers; w++ {
 		wg.Add(1)
 		go func() {
@@ -211,15 +218,13 @@ func run(c config, username, password string) error {
 				mu.Lock()
 				times = append(times, elapsed)
 				statuses[status]++
-				done := len(times)
-				if done%10000 == 0 {
-					fmt.Fprintf(os.Stderr, "Завершено %d/%d\n", done, c.count)
-				}
 				mu.Unlock()
+				bar.Add()
 			}
 		}()
 	}
 	wg.Wait()
+	bar.Finish()
 	d := time.Since(started).Seconds()
 	sort.Float64s(times)
 	sum := 0.0
@@ -251,8 +256,11 @@ func main() {
 		os.Exit(2)
 	}
 	username, password := os.Getenv("PERF_LOGIN"), os.Getenv("PERF_PASSWORD")
+	if username == "" && password == "" {
+		username, password = "demo", "demo2026"
+	}
 	if username == "" || password == "" {
-		fmt.Fprintln(os.Stderr, "задайте PERF_LOGIN и PERF_PASSWORD в окружении")
+		fmt.Fprintln(os.Stderr, "задайте обе переменные PERF_LOGIN и PERF_PASSWORD")
 		os.Exit(2)
 	}
 	if e = run(c, username, password); e != nil {
