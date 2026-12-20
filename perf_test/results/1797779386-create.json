@@ -1,0 +1,26 @@
+{
+  "mode": "create",
+  "run_id": "mac1797779386",
+  "started_utc": "2026-12-20T15:11:31.512205Z",
+  "target": "https://nexlysocial.ru/api/posts/create",
+  "profile_uid": "31f7722b-ac31-41f3-99be-4ba70eef4530",
+  "requested": 100000,
+  "completed": 100000,
+  "success": 100000,
+  "errors": 0,
+  "statuses": {
+    "201": 100000
+  },
+  "workers": 10,
+  "target_rps": 20,
+  "duration_seconds": 5000.796,
+  "actual_rps": 19.997,
+  "successful_rps": 19.997,
+  "latency_ms": {
+    "mean": 32.435,
+    "p50": 17.97,
+    "p95": 100.466,
+    "p99": 134.216,
+    "max": 1151.908
+  }
+}
