@@ -64,7 +64,7 @@ func parse(args []string) (config, error) {
 	c.mode = args[0]
 	f := flag.NewFlagSet("load", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
-	f.StringVar(&c.base, "base-url", "http://127.0.0.1", "адрес")
+	f.StringVar(&c.base, "base-url", "https://nexlysocial.ru", "адрес")
 	f.StringVar(&c.runID, "run-id", "", "метка")
 	f.StringVar(&c.output, "output", "", "результат")
 	f.IntVar(&c.count, "count", 100000, "число запросов")
@@ -78,9 +78,8 @@ func parse(args []string) (config, error) {
 	if f.NArg() != 0 {
 		return c, errors.New("лишние аргументы")
 	}
-	u, e := url.Parse(c.base)
-	if e != nil || u.Scheme != "http" || (u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return c, errors.New("допускается только HTTP на localhost тестового стенда")
+	if err := validateTarget(c.base); err != nil {
+		return c, err
 	}
 	if !c.ack {
 		return c, errors.New("требуется --ack-test-database")
@@ -267,4 +266,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
+}
+
+// validateTarget разрешает тестовый HTTPS-сервер и локальные HTTP-адреса.
+func validateTarget(address string) error {
+	u, err := url.Parse(address)
+	if err != nil || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return errors.New("некорректный адрес тестового стенда")
+	}
+	host := u.Hostname()
+	local := u.Scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "::1")
+	remote := u.Scheme == "https" && host == "nexlysocial.ru" && (u.Port() == "" || u.Port() == "443")
+	if !local && !remote {
+		return errors.New("разрешены https://nexlysocial.ru и локальный HTTP-адрес")
+	}
+	return nil
 }
