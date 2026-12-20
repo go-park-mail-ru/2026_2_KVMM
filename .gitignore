@@ -211,3 +211,5 @@ bin/
 *.out
 /deploy/command.md
 /backups
+/seed
+*.seed.*
