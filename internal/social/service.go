@@ -22,7 +22,7 @@ import (
 )
 
 type Service struct {
-	db             *repository.Pool
+	db             database
 	sessions       *session.UseCase
 	conf           atomic.Pointer[options]
 	messageEdited  func(int64, string, string, string, time.Time)
@@ -89,7 +89,7 @@ func (s *Service) SetMessageEditedNotifier(notify func(int64, string, string, st
 	s.messageEdited = notify
 }
 
-func New(db *repository.Pool, sessions *session.UseCase) *Service {
+func New(db database, sessions *session.UseCase) *Service {
 	return &Service{db: db, sessions: sessions}
 }
 func (s *Service) Run(ctx context.Context, log *zap.Logger) {

@@ -1,4 +1,8 @@
-.PHONY: generate restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
+.PHONY: generate restart restart-local restart-server build-server-images load-server-images swagger proto test test-all mocks migrate-up migrate-down
+
+.PHONY: seed-sessions-clear
+seed-sessions-clear:
+	$(SEED_COMPOSE) exec -T redis sh -c 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" --scan --pattern "kvmm:session:*" | while IFS= read -r key; do redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" UNLINK "$$key" >/dev/null; done'
 
 LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
 SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
@@ -25,6 +29,7 @@ seed-info:
 
 seed:
 	$(SEED_RUN) --reset-configured
+	$(MAKE) seed-sessions-clear
 	$(SEED_COMPOSE) restart user community
 
 seed-local:
@@ -70,6 +75,11 @@ generate:
 test:
 	go test -coverpkg=./internal/... -coverprofile=coverage.out ./internal/...
 	grep -v -E '/internal/(mocks|docs)/|/doc\.go:|_easyjson\.go:' coverage.out > coverage-app.out
+	go tool cover -func=coverage-app.out | tail -1
+
+test-all:
+	go test -coverpkg=./... -coverprofile=coverage.out $$(go list ./... | grep -vE '^kvmm/(db|perf_test|api/gen|internal/(mocks|docs))(/|$$)')
+	grep -v -E '/(db|perf_test|api/gen|internal/(mocks|docs))/|/doc\.go:|_easyjson\.go:|\.pb\.go:' coverage.out > coverage-app.out
 	go tool cover -func=coverage-app.out | tail -1
 
 # Generate mocks

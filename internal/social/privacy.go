@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"kvmm/internal/handler/helpers"
-	"kvmm/internal/repository"
 	"kvmm/internal/usecase/session"
 	"net/http"
 	"strings"
@@ -22,7 +21,7 @@ func (b *response) Write(p []byte) (int, error) { return b.body.Write(p) }
 
 // Protect applies one batched policy lookup to nested profiles, including reposts
 // and comments. Never buffer media, upgrades or the account owner's settings.
-func Protect(next http.Handler, db *repository.Pool, sessions *session.UseCase) http.Handler {
+func Protect(next http.Handler, db database, sessions *session.UseCase) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if !strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/api/media/") || strings.HasPrefix(path, "/api/attachments") || path == "/api/chats/ws" || strings.HasPrefix(path, "/api/profile/") || path == "/api/posts/runtime" {
@@ -87,7 +86,7 @@ func (p policy) visible(key string) bool {
 	v := p.visibility[key]
 	return p.owner || (!p.blocked && (v == "" || v == "all" || v == "friends" && p.friend))
 }
-func project(r *http.Request, data any, db *repository.Pool, sessions *session.UseCase) bool {
+func project(r *http.Request, data any, db database, sessions *session.UseCase) bool {
 	var ids []string
 	walk(data, func(o object) {
 		if uid := subject(o); uid != "" {
