@@ -11,6 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	createSavedChatQuery        = "INSERT INTO chat(saved_owner_id) VALUES($1) RETURNING id"
+	checkMessagePermissionQuery = "SELECT permit_message($1,$2,$3)"
+	readChatProfileIDQuery      = "SELECT id FROM profile WHERE uid=$1::uuid AND deleted_at IS NULL"
+)
+
 type ChatRepository struct {
 	pool dbPool
 }
@@ -201,7 +207,7 @@ func (r *ChatRepository) Create(
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		if firstID == secondID {
-			err = tx.QueryRow(ctx, "INSERT INTO chat(saved_owner_id) VALUES($1) RETURNING id", firstID).Scan(&chatID)
+			err = tx.QueryRow(ctx, createSavedChatQuery, firstID).Scan(&chatID)
 		} else {
 			err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID)
 		}
@@ -212,7 +218,7 @@ func (r *ChatRepository) Create(
 
 	if firstID != secondID {
 		var allowed bool
-		if err = tx.QueryRow(ctx, "SELECT permit_message($1,$2,$3)", profileID, otherProfileID, chatID).Scan(&allowed); err != nil {
+		if err = tx.QueryRow(ctx, checkMessagePermissionQuery, profileID, otherProfileID, chatID).Scan(&allowed); err != nil {
 			return domain.Chat{}, err
 		}
 		if !allowed {
@@ -254,7 +260,7 @@ func (r *ChatRepository) Create(
 // CreateByUUID resolves the public ID and shares the same lock as weekly introductions.
 func (r *ChatRepository) CreateByUUID(ctx context.Context, profileID int64, profileUID string) (domain.Chat, error) {
 	var other int64
-	if err := r.pool.QueryRow(ctx, "SELECT id FROM profile WHERE uid=$1::uuid AND deleted_at IS NULL", profileUID).Scan(&other); err != nil {
+	if err := r.pool.QueryRow(ctx, readChatProfileIDQuery, profileUID).Scan(&other); err != nil {
 		return domain.Chat{}, normalizeProfileError(err)
 	}
 	return r.Create(ctx, profileID, other)

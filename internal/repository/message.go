@@ -10,6 +10,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	createMessageStickerQuery = `
+	INSERT INTO message_sticker(message_id,sticker_id) 
+	SELECT $1,s.id FROM sticker s JOIN sticker_pack p ON p.id=s.sticker_pack WHERE s.uid::text=$2 AND s.deleted_at IS NULL AND p.published 
+	RETURNING sticker_id`
+	readMessageStickerQuery = `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE uid::text=$1`
+)
+
 var (
 	ErrMessageNotFound    = errors.New("message not found")
 	ErrNotChatParticipant = errors.New("user is not a chat participant")
@@ -214,14 +222,14 @@ func (r *MessageRepository) CreateByUUID(ctx context.Context, params CreateMessa
 	}
 	if params.StickerUID != "" {
 		var sticker domain.Sticker
-		err = tx.QueryRow(ctx, `INSERT INTO message_sticker(message_id,sticker_id) SELECT $1,s.id FROM sticker s JOIN sticker_pack p ON p.id=s.sticker_pack WHERE s.uid::text=$2 AND s.deleted_at IS NULL AND p.published RETURNING sticker_id`, message.ID, params.StickerUID).Scan(new(int64))
+		err = tx.QueryRow(ctx, createMessageStickerQuery, message.ID, params.StickerUID).Scan(new(int64))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Message{}, ErrStickerNotFound
 		}
 		if err != nil {
 			return domain.Message{}, err
 		}
-		err = tx.QueryRow(ctx, `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE uid::text=$1`, params.StickerUID).Scan(&sticker.UID, &sticker.ImageURL, &sticker.Description)
+		err = tx.QueryRow(ctx, readMessageStickerQuery, params.StickerUID).Scan(&sticker.UID, &sticker.ImageURL, &sticker.Description)
 		if err != nil {
 			return domain.Message{}, err
 		}

@@ -641,13 +641,7 @@ func (u *UseCase) attachLikeStats(ctx context.Context, posts []domain.Post, view
 			return err
 		}
 	}
-	if comments, ok := u.posts.(interface {
-		AttachCommentStats(context.Context, []domain.Post) error
-	}); ok {
-		if err := comments.AttachCommentStats(ctx, posts); err != nil {
-			return err
-		}
-	}
+
 	if u.likes != nil {
 		if err := u.likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
 			logging.LogUseCaseErrorContext(ctx, "post", "attach like stats", err)

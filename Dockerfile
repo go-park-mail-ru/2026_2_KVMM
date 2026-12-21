@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 WORKDIR /src
 
@@ -10,7 +10,7 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG GIT_BRANCH=unknown
 ARG GIT_COMMIT=unknown
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+RUN export CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} && \
     go build -trimpath -ldflags="-s -w -X main.gitBranch=${GIT_BRANCH} -X main.gitCommit=${GIT_COMMIT}" -o /out/kvmm-backend ./cmd/server && \
     go build -trimpath -ldflags="-s -w" -o /out/kvmm-auth ./cmd/auth && \
     go build -trimpath -ldflags="-s -w" -o /out/kvmm-user ./cmd/user && \

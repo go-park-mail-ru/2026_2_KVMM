@@ -33,7 +33,10 @@ const postColumns = `
 	post.repost_from,
 	post.created_at,
 	post.updated_at,
-	post.deleted_at`
+	post.deleted_at,
+	post.likes_count,
+	post.comments_count,
+	post.reposts_count`
 
 const postReturningColumns = `
 	id,
@@ -44,7 +47,10 @@ const postReturningColumns = `
 	repost_from,
 	created_at,
 	updated_at,
-	deleted_at`
+	deleted_at,
+	likes_count,
+	comments_count,
+	reposts_count`
 
 const updatePostByUUIDQuery = `
 	UPDATE post
@@ -171,27 +177,12 @@ const readFeedPostsByUUIDQuery = `
 	LIMIT $2`
 
 const postLikeSummaryQuery = `
-		SELECT post_id, COUNT(*)::BIGINT, COALESCE(BOOL_OR(profile_id = $2), FALSE)
-		FROM profile_like
-		WHERE post_id = ANY($1::BIGINT[]) AND deleted_at IS NULL
-		GROUP BY post_id`
+    SELECT post_id FROM profile_like
+    WHERE post_id = ANY($1::BIGINT[]) AND profile_id = $2 AND deleted_at IS NULL`
 
 const postRepostSummaryQuery = `
-	SELECT source.id,
-		COUNT(repost.id)::BIGINT AS reposts_count,
-		EXISTS (
-			SELECT 1
-			FROM post own_repost
-			WHERE own_repost.author_profile_id = $2
-				AND own_repost.repost_from = source.id
-				AND own_repost.deleted_at IS NULL
-		) AS reposted_by_me
-	FROM post source
-	LEFT JOIN post repost
-		ON repost.repost_from = source.id
-		AND repost.deleted_at IS NULL
-	WHERE source.id = ANY($1::BIGINT[])
-	GROUP BY source.id`
+    SELECT repost_from FROM post
+    WHERE repost_from = ANY($1::BIGINT[]) AND author_profile_id = $2 AND deleted_at IS NULL`
 const likePostByUUIDQuery = `
 		INSERT INTO profile_like (profile_id, post_id)
 		SELECT $1, post.id
@@ -674,18 +665,20 @@ func (r *PostRepository) RejectSuggestedCommunityPost(ctx context.Context, postU
 	return nil
 }
 
-// AttachLikeStats загружает счётчики и состояние лайка текущего пользователя для страницы
+// AttachLikeStats загружает состояние лайка текущего пользователя для публикаций.
 func (r *PostRepository) AttachLikeStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
 	if len(posts) == 0 {
 		return nil
 	}
 	ids := make([]int64, 0, len(posts))
-	indexes := make(map[int64]int, len(posts))
+	indexes := make(map[int64][]int, len(posts))
 	for i := range posts {
-		posts[i].LikesCount = 0
 		posts[i].IsLikedByMe = false
 		ids = append(ids, posts[i].ID)
-		indexes[posts[i].ID] = i
+		indexes[posts[i].ID] = append(indexes[posts[i].ID], i)
+	}
+	if viewerID == 0 {
+		return nil
 	}
 	rows, err := r.pool.Query(ctx, postLikeSummaryQuery, ids, viewerID)
 	if err != nil {
@@ -693,31 +686,31 @@ func (r *PostRepository) AttachLikeStats(ctx context.Context, posts []domain.Pos
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var postID, count int64
-		var likedByMe bool
-		if err := rows.Scan(&postID, &count, &likedByMe); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return err
 		}
-		if index, ok := indexes[postID]; ok {
-			posts[index].LikesCount = count
-			posts[index].IsLikedByMe = likedByMe
+		for _, i := range indexes[id] {
+			posts[i].IsLikedByMe = true
 		}
 	}
 	return rows.Err()
 }
 
-// AttachRepostStats загружает состояние репоста текущего пользователя для страницы публикаций.
+// AttachRepostStats загружает состояние репоста текущего пользователя.
 func (r *PostRepository) AttachRepostStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
 	if len(posts) == 0 {
 		return nil
 	}
 	ids := make([]int64, 0, len(posts))
-	indexes := make(map[int64]int, len(posts))
+	indexes := make(map[int64][]int, len(posts))
 	for i := range posts {
-		posts[i].RepostsCount = 0
 		posts[i].IsRepostedByMe = false
 		ids = append(ids, posts[i].ID)
-		indexes[posts[i].ID] = i
+		indexes[posts[i].ID] = append(indexes[posts[i].ID], i)
+	}
+	if viewerID == 0 {
+		return nil
 	}
 	rows, err := r.pool.Query(ctx, postRepostSummaryQuery, ids, viewerID)
 	if err != nil {
@@ -725,14 +718,12 @@ func (r *PostRepository) AttachRepostStats(ctx context.Context, posts []domain.P
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var postID, repostsCount int64
-		var repostedByMe bool
-		if err := rows.Scan(&postID, &repostsCount, &repostedByMe); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return err
 		}
-		if index, ok := indexes[postID]; ok {
-			posts[index].RepostsCount = repostsCount
-			posts[index].IsRepostedByMe = repostedByMe
+		for _, i := range indexes[id] {
+			posts[i].IsRepostedByMe = true
 		}
 	}
 	return rows.Err()
@@ -1188,15 +1179,16 @@ func (r *PostRepository) Delete(
 // scanPost сериализует ответ базы в domain.Post
 func scanPost(row rowScanner) (domain.Post, error) {
 	var (
-		id                  int64
-		uid                 pgtype.UUID
-		post_text           pgtype.Text
-		author_profile_id   pgtype.Int8
-		author_community_id pgtype.Int8
-		repost_from         pgtype.Int8
-		createdAt           pgtype.Timestamptz
-		updatedAt           pgtype.Timestamptz
-		deletedAt           pgtype.Timestamptz
+		id                                      int64
+		uid                                     pgtype.UUID
+		post_text                               pgtype.Text
+		author_profile_id                       pgtype.Int8
+		author_community_id                     pgtype.Int8
+		repost_from                             pgtype.Int8
+		createdAt                               pgtype.Timestamptz
+		updatedAt                               pgtype.Timestamptz
+		deletedAt                               pgtype.Timestamptz
+		likesCount, commentsCount, repostsCount int64
 	)
 
 	dest := []any{
@@ -1209,6 +1201,7 @@ func scanPost(row rowScanner) (domain.Post, error) {
 		&createdAt,
 		&updatedAt,
 		&deletedAt,
+		&likesCount, &commentsCount, &repostsCount,
 	}
 
 	if err := row.Scan(dest...); err != nil {
@@ -1225,6 +1218,7 @@ func scanPost(row rowScanner) (domain.Post, error) {
 		CreatedAt:         createdAt.Time,
 		UpdatedAt:         timestampPointer(updatedAt),
 		DeletedAt:         timestampPointer(deletedAt),
+		LikesCount:        likesCount, CommentsCount: commentsCount, RepostsCount: repostsCount,
 	}
 
 	return post, nil

@@ -15,6 +15,28 @@ import (
 	"kvmm/internal/domain"
 )
 
+const (
+	createAttachmentMediaQuery    = `INSERT INTO media(media_path) VALUES ($1) RETURNING id,uid::text`
+	createAttachmentQuery         = `INSERT INTO attachment(media_id,owner_profile_id,file_name,file_size,storage_name) VALUES($1,$2,$3,$4,$5)`
+	readAccessibleAttachmentQuery = `SELECT m.uid::text,a.file_name,a.file_size,a.storage_name FROM attachment a JOIN media m ON m.id=a.media_id
+ WHERE m.uid=$1::uuid AND m.deleted_at IS NULL AND (
+ (a.owner_profile_id=$2 AND NOT a.claimed) OR
+ EXISTS (SELECT 1 FROM post_media pm JOIN post p ON p.id=pm.post_id WHERE pm.media_id=m.id AND pm.deleted_at IS NULL AND p.deleted_at IS NULL AND (
+ p.suggested_community_id IS NULL OR p.suggestion_status='approved' OR
+ (p.suggestion_status='pending' AND (p.author_profile_id=$2 OR EXISTS (SELECT 1 FROM community_member cm JOIN community co ON co.id=cm.community_id WHERE cm.community_id=p.suggested_community_id AND cm.profile_id=$2 AND cm.deleted_at IS NULL AND co.deleted_at IS NULL AND cm.role IN ('owner','admin','moderator')))))) OR
+ EXISTS (SELECT 1 FROM comment_media cm JOIN comment c ON c.id=cm.comment_id JOIN post p ON p.id=c.post_id WHERE cm.media_id=m.id AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND (p.suggested_community_id IS NULL OR p.suggestion_status='approved')) OR
+ EXISTS (SELECT 1 FROM message_media mm JOIN message msg ON msg.id=mm.message_id JOIN chat_profile cp ON cp.chat_id=msg.chat_id WHERE mm.media_id=m.id AND msg.deleted_at IS NULL AND cp.profile_id=$2 AND cp.deleted_at IS NULL))`
+	claimAttachmentQuery        = `UPDATE attachment a SET claimed=true FROM media m WHERE m.id=a.media_id AND m.uid::text=$1 AND a.owner_profile_id=$2 AND NOT a.claimed AND m.deleted_at IS NULL RETURNING m.id,m.uid::text,a.file_name,a.file_size`
+	listPostAttachmentsQuery    = `SELECT pm.post_id,m.uid::text,a.file_name,a.file_size FROM post_media pm JOIN media m ON m.id=pm.media_id JOIN attachment a ON a.media_id=m.id WHERE pm.post_id=ANY($1::bigint[]) AND pm.deleted_at IS NULL AND m.deleted_at IS NULL ORDER BY pm.post_id,pm.created_at,m.id`
+	listMessageAttachmentsQuery = `SELECT mm.message_id,m.uid::text,a.file_name,a.file_size FROM message_media mm JOIN media m ON m.id=mm.media_id JOIN attachment a ON a.media_id=m.id JOIN message msg ON msg.id=mm.message_id JOIN chat_profile cp ON cp.chat_id=msg.chat_id AND cp.profile_id=$2 AND cp.deleted_at IS NULL WHERE mm.message_id=ANY($1::bigint[]) AND m.deleted_at IS NULL AND msg.deleted_at IS NULL ORDER BY mm.message_id,m.id`
+	insertPostMediaQuery        = `INSERT INTO post_media(post_id,media_id) VALUES($1,$2)`
+	countPostMediaQuery         = `SELECT count(*) FROM post_media WHERE post_id=$1 AND deleted_at IS NULL`
+	insertCommentMediaQuery     = `INSERT INTO comment_media(comment_id,media_id) VALUES($1,$2)`
+	countCommentMediaQuery      = `SELECT count(*) FROM comment_media WHERE comment_id=$1`
+	insertMessageMediaQuery     = `INSERT INTO message_media(message_id,media_id) VALUES($1,$2)`
+	countMessageMediaQuery      = `SELECT count(*) FROM message_media WHERE message_id=$1`
+)
+
 const MaxAttachmentSize int64 = 10 << 20
 
 var ErrInvalidAttachment = errors.New("invalid attachment")
@@ -72,10 +94,10 @@ func (r *AttachmentRepository) Create(ctx context.Context, owner int64, name str
 	defer tx.Rollback(ctx)
 	var id int64
 	var uid string
-	if err := tx.QueryRow(ctx, `INSERT INTO media(media_path) VALUES ($1) RETURNING id,uid::text`, "private/"+storage).Scan(&id, &uid); err != nil {
+	if err := tx.QueryRow(ctx, createAttachmentMediaQuery, "private/"+storage).Scan(&id, &uid); err != nil {
 		return domain.Attachment{}, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO attachment(media_id,owner_profile_id,file_name,file_size,storage_name) VALUES($1,$2,$3,$4,$5)`, id, owner, name, n, storage); err != nil {
+	if _, err := tx.Exec(ctx, createAttachmentQuery, id, owner, name, n, storage); err != nil {
 		return domain.Attachment{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -89,14 +111,7 @@ func (r *AttachmentRepository) Create(ctx context.Context, owner int64, name str
 func (r *AttachmentRepository) Open(ctx context.Context, uid string, viewer int64) (*os.File, domain.Attachment, error) {
 	var a domain.Attachment
 	var storage string
-	err := r.pool.QueryRow(ctx, `SELECT m.uid::text,a.file_name,a.file_size,a.storage_name FROM attachment a JOIN media m ON m.id=a.media_id
- WHERE m.uid=$1::uuid AND m.deleted_at IS NULL AND (
- (a.owner_profile_id=$2 AND NOT a.claimed) OR
- EXISTS (SELECT 1 FROM post_media pm JOIN post p ON p.id=pm.post_id WHERE pm.media_id=m.id AND pm.deleted_at IS NULL AND p.deleted_at IS NULL AND (
- p.suggested_community_id IS NULL OR p.suggestion_status='approved' OR
- (p.suggestion_status='pending' AND (p.author_profile_id=$2 OR EXISTS (SELECT 1 FROM community_member cm JOIN community co ON co.id=cm.community_id WHERE cm.community_id=p.suggested_community_id AND cm.profile_id=$2 AND cm.deleted_at IS NULL AND co.deleted_at IS NULL AND cm.role IN ('owner','admin','moderator')))))) OR
- EXISTS (SELECT 1 FROM comment_media cm JOIN comment c ON c.id=cm.comment_id JOIN post p ON p.id=c.post_id WHERE cm.media_id=m.id AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND (p.suggested_community_id IS NULL OR p.suggestion_status='approved')) OR
- EXISTS (SELECT 1 FROM message_media mm JOIN message msg ON msg.id=mm.message_id JOIN chat_profile cp ON cp.chat_id=msg.chat_id WHERE mm.media_id=m.id AND msg.deleted_at IS NULL AND cp.profile_id=$2 AND cp.deleted_at IS NULL))`, uid, viewer).Scan(&a.UID, &a.Name, &a.Size, &storage)
+	err := r.pool.QueryRow(ctx, readAccessibleAttachmentQuery, uid, viewer).Scan(&a.UID, &a.Name, &a.Size, &storage)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.Attachment{}, ErrAttachmentNotFound
 	}
@@ -125,14 +140,14 @@ func claimAttachments(ctx context.Context, tx pgx.Tx, kind string, targetID, own
 	var insert, countQuery string
 	switch kind {
 	case "post":
-		insert = `INSERT INTO post_media(post_id,media_id) VALUES($1,$2)`
-		countQuery = `SELECT count(*) FROM post_media WHERE post_id=$1 AND deleted_at IS NULL`
+		insert = insertPostMediaQuery
+		countQuery = countPostMediaQuery
 	case "comment":
-		insert = `INSERT INTO comment_media(comment_id,media_id) VALUES($1,$2)`
-		countQuery = `SELECT count(*) FROM comment_media WHERE comment_id=$1`
+		insert = insertCommentMediaQuery
+		countQuery = countCommentMediaQuery
 	case "message":
-		insert = `INSERT INTO message_media(message_id,media_id) VALUES($1,$2)`
-		countQuery = `SELECT count(*) FROM message_media WHERE message_id=$1`
+		insert = insertMessageMediaQuery
+		countQuery = countMessageMediaQuery
 	default:
 		return nil, ErrInvalidAttachment
 	}
@@ -147,7 +162,7 @@ func claimAttachments(ctx context.Context, tx pgx.Tx, kind string, targetID, own
 	for _, uid := range uids {
 		var id int64
 		var a domain.Attachment
-		err := tx.QueryRow(ctx, `UPDATE attachment a SET claimed=true FROM media m WHERE m.id=a.media_id AND m.uid::text=$1 AND a.owner_profile_id=$2 AND NOT a.claimed AND m.deleted_at IS NULL RETURNING m.id,m.uid::text,a.file_name,a.file_size`, uid, ownerID).Scan(&id, &a.UID, &a.Name, &a.Size)
+		err := tx.QueryRow(ctx, claimAttachmentQuery, uid, ownerID).Scan(&id, &a.UID, &a.Name, &a.Size)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrInvalidAttachment
 		}
@@ -174,7 +189,7 @@ func (r *PostRepository) AttachPostAttachments(ctx context.Context, posts []doma
 		indexes[posts[i].ID] = append(indexes[posts[i].ID], i)
 		posts[i].Attachments = nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT pm.post_id,m.uid::text,a.file_name,a.file_size FROM post_media pm JOIN media m ON m.id=pm.media_id JOIN attachment a ON a.media_id=m.id WHERE pm.post_id=ANY($1::bigint[]) AND pm.deleted_at IS NULL AND m.deleted_at IS NULL ORDER BY pm.post_id,pm.created_at,m.id`, ids)
+	rows, err := r.pool.Query(ctx, listPostAttachmentsQuery, ids)
 	if err != nil {
 		return err
 	}
@@ -205,7 +220,7 @@ func (r *MessageRepository) AttachMessageAttachments(ctx context.Context, messag
 		indexes[messages[i].ID] = append(indexes[messages[i].ID], i)
 		messages[i].Attachments = nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT mm.message_id,m.uid::text,a.file_name,a.file_size FROM message_media mm JOIN media m ON m.id=mm.media_id JOIN attachment a ON a.media_id=m.id JOIN message msg ON msg.id=mm.message_id JOIN chat_profile cp ON cp.chat_id=msg.chat_id AND cp.profile_id=$2 AND cp.deleted_at IS NULL WHERE mm.message_id=ANY($1::bigint[]) AND m.deleted_at IS NULL AND msg.deleted_at IS NULL ORDER BY mm.message_id,m.id`, ids, viewerID)
+	rows, err := r.pool.Query(ctx, listMessageAttachmentsQuery, ids, viewerID)
 	if err != nil {
 		return err
 	}
