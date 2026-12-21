@@ -50,6 +50,14 @@ func TestWebSocketAuthenticationSubscriptionAndMessage(t *testing.T) {
 	if err := connection.ReadJSON(&event); err != nil || event.Type != "message" || event.Message == nil {
 		t.Fatalf("message event = %+v, %v", event, err)
 	}
+
+	stickerUID := "770e8400-e29b-41d4-a716-446655440000"
+	if err := connection.WriteJSON(domain.ChatWebSocketRequest{Type: "message", ChatUID: "550e8400-e29b-41d4-a716-446655440000", Message: &domain.Message{StickerUID: stickerUID}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := connection.ReadJSON(&event); err != nil || event.Type != "message" || event.Message == nil || event.Message.Sticker == nil || event.Message.Sticker.UID != stickerUID {
+		t.Fatalf("sticker event = %+v, %v", event, err)
+	}
 }
 
 func TestWebSocketHelpers(t *testing.T) {

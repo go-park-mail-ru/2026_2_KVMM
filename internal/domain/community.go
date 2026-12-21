@@ -118,14 +118,16 @@ type CommunityPostsResponse struct {
 
 // CommunityPostRequest содержит данные публикации сообщества
 type CommunityPostRequest struct {
-	CommunityUID string  `json:"community_uid" validate:"required"`
-	PostText     *string `json:"post_text,omitempty"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	CommunityUID   string   `json:"community_uid" validate:"required"`
+	PostText       *string  `json:"post_text,omitempty"`
 }
 
 // SuggestCommunityPostRequest содержит публикацию, предложенную пользователем сообществу.
 type SuggestCommunityPostRequest struct {
-	CommunityUID string  `json:"community_uid" validate:"required"`
-	PostText     *string `json:"post_text,omitempty"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	CommunityUID   string   `json:"community_uid" validate:"required"`
+	PostText       *string  `json:"post_text,omitempty"`
 }
 
 // CommunityPostSuggestionsResponse содержит ожидающие решения публикации сообщества.
@@ -140,7 +142,8 @@ type CommunityPostSuggestionsResponse struct {
 
 // UpdateCommunityPostRequest содержит UUID публикации и её новый текст
 type UpdateCommunityPostRequest struct {
-	CommunityUID string  `json:"community_uid" validate:"required"`
-	PostUID      string  `json:"post_uid" validate:"required"`
-	PostText     *string `json:"post_text" validate:"required"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	CommunityUID   string   `json:"community_uid" validate:"required"`
+	PostUID        string   `json:"post_uid" validate:"required"`
+	PostText       *string  `json:"post_text" validate:"required"`
 }

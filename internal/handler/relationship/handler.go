@@ -2,6 +2,7 @@ package relationship
 
 import (
 	"errors"
+	"kvmm/internal/repository"
 	"net/http"
 
 	"kvmm/internal/handler/helpers"
@@ -19,6 +20,8 @@ func NewRelationshipHandler(useCase *relusecase.UseCase) *FriendsHandler {
 
 func (h *FriendsHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, repository.ErrPrivate):
+		helpers.WriteError(w, 403, "privacy_denied", "Действие ограничено настройками приватности")
 	case errors.Is(err, relusecase.ErrUnauthorized):
 		helpers.WriteError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 	case errors.Is(err, relusecase.ErrInvalidCSRF):

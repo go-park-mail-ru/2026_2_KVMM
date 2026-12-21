@@ -2,6 +2,11 @@ package helpers
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"reflect"
+
+	"github.com/mailru/easyjson"
 	"net/http"
 	"strings"
 	"time"
@@ -81,6 +86,16 @@ func cookieSameSite(value string) http.SameSite {
 func WriteJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
+	if value, ok := value.(easyjson.Marshaler); ok {
+		_, err := easyjson.MarshalToWriter(value, w)
+		if err == nil {
+			_, err = w.Write([]byte("\n"))
+		}
+		if err != nil {
+			logging.Logger().Error("json response encoding failed", zap.Error(err))
+		}
+		return
+	}
 	if err := json.NewEncoder(w).Encode(value); err != nil {
 		logging.Logger().Error("json response encoding failed", zap.Error(err))
 	}
@@ -109,10 +124,61 @@ func WriteInternalError(w http.ResponseWriter, component string, err error) {
 // decodeJSON читает JSON из тела запроса с ограничением размера и проверяет его структуру
 func DecodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	defer r.Body.Close()
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodySize))
+	body := http.MaxBytesReader(w, r.Body, maxBodySize)
+	if target, ok := target.(easyjson.Unmarshaler); ok {
+		data, err := io.ReadAll(body)
+		if err != nil {
+			return err
+		}
+		if err := rejectUnknownEasyJSONFields(data, target); err != nil {
+			return err
+		}
+		if err := easyjson.Unmarshal(data, target); err != nil {
+			return err
+		}
+		return validate.Struct(target)
+	}
+	decoder := json.NewDecoder(body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return err
 	}
 	return validate.Struct(target)
+}
+
+// rejectUnknownEasyJSONFields сохраняет строгую проверку даже для полей со значением null.
+func rejectUnknownEasyJSONFields(data []byte, target easyjson.Unmarshaler) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	typ := reflect.TypeOf(target)
+	if typ.Kind() != reflect.Ptr || typ.Elem().Kind() != reflect.Struct {
+		return nil
+	}
+	typ = typ.Elem()
+	for name := range fields {
+		found := false
+		for i := 0; i < typ.NumField(); i++ {
+			field := typ.Field(i)
+			if !field.IsExported() {
+				continue
+			}
+			tag := strings.Split(field.Tag.Get("json"), ",")[0]
+			if tag == "-" {
+				continue
+			}
+			if tag == "" {
+				tag = field.Name
+			}
+			if tag == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("json: unknown field %q", name)
+		}
+	}
+	return nil
 }

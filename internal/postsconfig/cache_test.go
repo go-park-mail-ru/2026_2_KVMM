@@ -11,26 +11,26 @@ import (
 
 func TestLikesPercentage(t *testing.T) {
 	likes := domain.OnlineConfFlagSnapshot{Rollout: 50}
-	// The specified hash puts user 3 in bucket 49 and user 1 in bucket 86.
-	if !flagEnabled(likes, 3, domain.OnlineConfScopePosts, "likes_enabled") ||
-		flagEnabled(likes, 1, domain.OnlineConfScopePosts, "likes_enabled") {
+	// Указанный хеш помещает пользователя 3 в группу 49, а пользователя 1 — в группу 86.
+	if !FlagEnabled(likes, 3, domain.OnlineConfScopePosts, "likes_enabled") ||
+		FlagEnabled(likes, 1, domain.OnlineConfScopePosts, "likes_enabled") {
 		t.Fatal("unexpected assignment at 50% rollout")
 	}
 	likes.Rollout = 49
-	if flagEnabled(likes, 3, domain.OnlineConfScopePosts, "likes_enabled") {
+	if FlagEnabled(likes, 3, domain.OnlineConfScopePosts, "likes_enabled") {
 		t.Fatal("a bucket equal to rollout must be disabled")
 	}
 }
 
 func TestLikesPriority(t *testing.T) {
-	if !flagEnabled(domain.OnlineConfFlagSnapshot{
+	if !FlagEnabled(domain.OnlineConfFlagSnapshot{
 		Rollout:    0,
 		IncludeIDs: []int64{1},
 	}, 1, domain.OnlineConfScopeFrontend, "demo_banner") {
 		t.Fatal("include must enable a flag even with zero rollout")
 	}
 
-	if flagEnabled(domain.OnlineConfFlagSnapshot{
+	if FlagEnabled(domain.OnlineConfFlagSnapshot{
 		Rollout:    100,
 		IncludeIDs: []int64{1},
 		ExcludeIDs: []int64{1},

@@ -20,6 +20,7 @@ import (
 	"kvmm/internal/repository"
 	onlineconfusecase "kvmm/internal/usecase/onlineconf"
 	sessionusecase "kvmm/internal/usecase/session"
+	stickerusecase "kvmm/internal/usecase/sticker"
 	"kvmm/internal/usergrpc"
 
 	"go.uber.org/zap"
@@ -112,9 +113,12 @@ func main() {
 		}
 	}()
 
+	stickerRepo := repository.NewStickerRepository(database)
+	adminHandler := onlineconfhandler.NewHandler(adminUseCase)
+	adminHandler.SetStickers(stickerusecase.NewAdmin(stickerRepo, cfg.Media.Dir), stickerRepo)
 	server := &http.Server{
 		Addr:              cfg.OnlineConf.HTTPAddr,
-		Handler:           onlineconfhandler.NewRouter(onlineconfhandler.NewHandler(adminUseCase)),
+		Handler:           onlineconfhandler.NewRouter(adminHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

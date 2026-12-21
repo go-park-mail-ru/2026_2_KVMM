@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"kvmm/internal/social"
 	"net"
 	"net/http"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"kvmm/internal/logging"
 	"kvmm/internal/repository"
 	communityusecase "kvmm/internal/usecase/community"
+	searchusecase "kvmm/internal/usecase/search"
 	sessionusecase "kvmm/internal/usecase/session"
 	"kvmm/internal/usergrpc"
 
@@ -71,9 +73,10 @@ func main() {
 	if err != nil {
 		logger.Fatal("elasticsearch client failed", zap.Error(err))
 	}
-	searchHandler := searchhandler.NewHandler(elasticClient)
+	searchService := searchusecase.New(repository.NewSearchRepository(elasticClient))
+	searchHandler := searchhandler.NewHandler(searchService)
 	searchCtx, searchCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	if err := searchHandler.ResetIndex(searchCtx, "communities"); err != nil {
+	if err := searchService.ResetIndex(searchCtx, "communities"); err != nil {
 		searchCancel()
 		logger.Fatal("community search index reset failed", zap.Error(err))
 	}
@@ -88,7 +91,7 @@ func main() {
 		if len(communitiesForSearch) == 0 {
 			break
 		}
-		if err := searchHandler.IndexCommunities(searchCtx, communitiesForSearch); err != nil {
+		if err := searchService.IndexCommunities(searchCtx, communitiesForSearch); err != nil {
 			searchCancel()
 			logger.Fatal("community search index backfill failed", zap.Error(err))
 		}
@@ -111,8 +114,9 @@ func main() {
 		}
 	}()
 	communityHTTPHandler := communityhandler.NewHandler(uc)
-	communityHTTPHandler.SetSearchClient(searchHandler)
+	communityHTTPHandler.SetSearchClient(searchService)
 	server := &http.Server{Addr: cfg.Community.HTTPAddr, Handler: httpapi.NewRouter(httpapi.Dependencies{Config: cfg, ServiceName: "community", Communities: communityHTTPHandler, Search: searchHandler}), ReadHeaderTimeout: 5 * time.Second}
+	server.Handler = social.Protect(server.Handler, db, sessionUC)
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("community HTTP service failed", zap.Error(err))

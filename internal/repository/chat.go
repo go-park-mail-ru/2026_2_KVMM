@@ -11,6 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	createSavedChatQuery        = "INSERT INTO chat(saved_owner_id) VALUES($1) RETURNING id"
+	checkMessagePermissionQuery = "SELECT permit_message($1,$2,$3)"
+	readChatProfileIDQuery      = "SELECT id FROM profile WHERE uid=$1::uuid AND deleted_at IS NULL"
+)
+
 type ChatRepository struct {
 	pool dbPool
 }
@@ -56,37 +62,6 @@ const countActiveProfilesQuery = `
 	FROM profile
 	WHERE id = ANY($1::BIGINT[])
 		AND deleted_at IS NULL`
-
-const countActiveProfilesByUUIDForChatQuery = `
-	SELECT COUNT(*)
-	FROM profile
-	WHERE deleted_at IS NULL
-		AND (id = $1 OR uid = $2::uuid)`
-
-const findPrivateChatByUUIDQuery = `
-	SELECT cp1.chat_id
-	FROM chat_profile cp1
-	JOIN chat_profile cp2 ON cp2.chat_id = cp1.chat_id
-	WHERE cp1.profile_id = $1
-		AND cp2.profile_id = (
-			SELECT id FROM profile WHERE uid = $2::uuid AND deleted_at IS NULL
-		)
-		AND (
-			SELECT COUNT(*)
-			FROM chat_profile cp
-			WHERE cp.chat_id = cp1.chat_id
-		) = 2
-	ORDER BY cp1.chat_id
-	LIMIT 1`
-
-const upsertParticipantsByUUIDQuery = `
-	INSERT INTO chat_profile (profile_id, chat_id, deleted_at)
-	SELECT p.id, $2, NULL
-	FROM profile p
-	WHERE p.deleted_at IS NULL
-		AND (p.id = $1 OR p.uid = $3::uuid)
-	ON CONFLICT (profile_id, chat_id)
-	DO UPDATE SET deleted_at = NULL`
 
 const readChatQuery = `
 	SELECT id, uid, created_at
@@ -134,38 +109,14 @@ const checkParticipantByUUIDQuery = `
 			AND cp.deleted_at IS NULL
 	)`
 
-const readParticipantsQuery = `
-	SELECT ` + profileColumns + `
-	FROM profile
-	WHERE id IN (
-		SELECT profile_id
-		FROM chat_profile
-		WHERE chat_id = $1
-			AND deleted_at IS NULL
-	)
-	AND deleted_at IS NULL
-	ORDER BY id`
-
 const readParticipantsBatchQuery = `
 	SELECT
 		cp.chat_id,
-		p.id,
+		p.uid,
 		p.nickname,
-		p.email,
-		p.phone_number,
 		p.profile_name,
 		p.surname,
 		p.patronymic,
-		p.gender,
-		p.birthday,
-		p.bio,
-		p.city,
-		p.education,
-		p.workplace,
-		p.created_at,
-		p.updated_at,
-		p.deleted_at,
-		p.uid,
 		avatar.media_path AS avatar_url
 	FROM chat_profile cp
 	JOIN profile p ON p.id = cp.profile_id
@@ -182,6 +133,12 @@ const readParticipantsBatchQuery = `
 	WHERE cp.chat_id = ANY($1::BIGINT[])
 		AND cp.deleted_at IS NULL
 		AND p.deleted_at IS NULL
+		AND (p.id <> $2 OR NOT EXISTS (
+			SELECT 1 FROM chat_profile other
+			WHERE other.chat_id = cp.chat_id
+				AND other.profile_id <> $2
+				AND other.deleted_at IS NULL
+		))
 	ORDER BY cp.chat_id, p.id`
 
 const readLastMessagesBatchQuery = `
@@ -249,12 +206,25 @@ func (r *ChatRepository) Create(
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID)
+		if firstID == secondID {
+			err = tx.QueryRow(ctx, createSavedChatQuery, firstID).Scan(&chatID)
+		} else {
+			err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID)
+		}
 		if err != nil {
 			return domain.Chat{}, err
 		}
 	}
 
+	if firstID != secondID {
+		var allowed bool
+		if err = tx.QueryRow(ctx, checkMessagePermissionQuery, profileID, otherProfileID, chatID).Scan(&allowed); err != nil {
+			return domain.Chat{}, err
+		}
+		if !allowed {
+			return domain.Chat{}, ErrPrivate
+		}
+	}
 	participantIDs := []int64{firstID}
 	if firstID != secondID {
 		participantIDs = append(participantIDs, secondID)
@@ -279,7 +249,7 @@ func (r *ChatRepository) Create(
 	}
 	chat.UID = uuidString(uid)
 
-	chat.Participants, err = r.readParticipants(ctx, chatID)
+	chat.Participants, err = r.readParticipants(ctx, chatID, profileID)
 	if err != nil {
 		return domain.Chat{}, err
 	}
@@ -287,59 +257,13 @@ func (r *ChatRepository) Create(
 	return chat, nil
 }
 
-// CreateByUUID создаёт личный чат с пользователем, указанным внешним UUID
+// CreateByUUID resolves the public ID and shares the same lock as weekly introductions.
 func (r *ChatRepository) CreateByUUID(ctx context.Context, profileID int64, profileUID string) (domain.Chat, error) {
-	if profileID <= 0 || profileUID == "" {
-		return domain.Chat{}, ErrProfileNotFound
+	var other int64
+	if err := r.pool.QueryRow(ctx, readChatProfileIDQuery, profileUID).Scan(&other); err != nil {
+		return domain.Chat{}, normalizeProfileError(err)
 	}
-
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return domain.Chat{}, err
-	}
-	defer tx.Rollback(ctx)
-
-	lockKey := fmt.Sprintf("private-chat:%d:%s", profileID, profileUID)
-	if _, err = tx.Exec(ctx, acquirePrivateChatLockQuery, lockKey); err != nil {
-		return domain.Chat{}, err
-	}
-
-	var profileCount int
-	if err = tx.QueryRow(ctx, countActiveProfilesByUUIDForChatQuery, profileID, profileUID).Scan(&profileCount); err != nil {
-		return domain.Chat{}, err
-	}
-	if profileCount != 2 {
-		return domain.Chat{}, ErrProfileNotFound
-	}
-
-	var chatID int64
-	err = tx.QueryRow(ctx, findPrivateChatByUUIDQuery, profileID, profileUID).Scan(&chatID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return domain.Chat{}, err
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		if err = tx.QueryRow(ctx, createChatQuery).Scan(&chatID); err != nil {
-			return domain.Chat{}, err
-		}
-	}
-	if _, err = tx.Exec(ctx, upsertParticipantsByUUIDQuery, profileID, chatID, profileUID); err != nil {
-		return domain.Chat{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return domain.Chat{}, err
-	}
-
-	var chat domain.Chat
-	var uid pgtype.UUID
-	if err = r.pool.QueryRow(ctx, readChatQuery, chatID).Scan(&chat.ID, &uid, &chat.CreatedAt); err != nil {
-		return domain.Chat{}, err
-	}
-	chat.UID = uuidString(uid)
-	chat.Participants, err = r.readParticipants(ctx, chatID)
-	if err != nil {
-		return domain.Chat{}, err
-	}
-	return chat, nil
+	return r.Create(ctx, profileID, other)
 }
 
 // ListChatsByUUID возвращает чаты с UUID-курсором без отдельного чтения ID курсора.
@@ -376,7 +300,7 @@ func (r *ChatRepository) ListChatsByUUID(ctx context.Context, profileID int64, c
 	for _, chat := range response.Chats {
 		chatIDs = append(chatIDs, chat.ID)
 	}
-	participants, err := r.readParticipantsBatch(ctx, chatIDs)
+	participants, err := r.readParticipantsBatch(ctx, chatIDs, profileID)
 	if err != nil {
 		return response, err
 	}
@@ -463,7 +387,7 @@ func (r *ChatRepository) ListChats(
 		chatIDs = append(chatIDs, chat.ID)
 	}
 
-	participants, err := r.readParticipantsBatch(ctx, chatIDs)
+	participants, err := r.readParticipantsBatch(ctx, chatIDs, profileID)
 	if err != nil {
 		return response, err
 	}
@@ -510,41 +434,27 @@ func (r *ChatRepository) IsParticipant(
 func (r *ChatRepository) readParticipants(
 	ctx context.Context,
 	chatID int64,
-) ([]domain.Profile, error) {
-	rows, err := r.pool.Query(ctx, readParticipantsQuery, chatID)
+	profileID int64,
+) ([]domain.ShortProfile, error) {
+	participants, err := r.readParticipantsBatch(ctx, []int64{chatID}, profileID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	profiles := make([]domain.Profile, 0, 2)
-
-	for rows.Next() {
-		profile, _, scanErr := scanProfile(rows, false)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		profiles = append(profiles, profile)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return profiles, nil
+	return participants[chatID], nil
 }
 
 // readParticipantsBatch загружает участников всех чатов одним запросом
 func (r *ChatRepository) readParticipantsBatch(
 	ctx context.Context,
 	chatIDs []int64,
-) (map[int64][]domain.Profile, error) {
-	participants := make(map[int64][]domain.Profile, len(chatIDs))
+	profileID int64,
+) (map[int64][]domain.ShortProfile, error) {
+	participants := make(map[int64][]domain.ShortProfile, len(chatIDs))
 	if len(chatIDs) == 0 {
 		return participants, nil
 	}
 
-	rows, err := r.pool.Query(ctx, readParticipantsBatchQuery, chatIDs)
+	rows, err := r.pool.Query(ctx, readParticipantsBatchQuery, chatIDs, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -552,14 +462,17 @@ func (r *ChatRepository) readParticipantsBatch(
 
 	for rows.Next() {
 		var chatID int64
-		var avatarURL pgtype.Text
-		profile, _, scanErr := scanProfileWithLeadingAvatar(rows, &chatID, &avatarURL)
-		if scanErr != nil {
-			return nil, scanErr
+		var uid pgtype.UUID
+		var name, surname, patronymic, avatarURL pgtype.Text
+		var profile domain.ShortProfile
+		if err := rows.Scan(&chatID, &uid, &profile.Nickname, &name, &surname, &patronymic, &avatarURL); err != nil {
+			return nil, err
 		}
-		if avatarURL.Valid {
-			profile.AvatarURLs = []string{avatarURL.String}
-		}
+		profile.UID = uuidString(uid)
+		profile.ProfileName = textPointer(name)
+		profile.Surname = textPointer(surname)
+		profile.Patronymic = textPointer(patronymic)
+		profile.AvatarURL = textPointer(avatarURL)
 		participants[chatID] = append(participants[chatID], profile)
 	}
 	if err := rows.Err(); err != nil {

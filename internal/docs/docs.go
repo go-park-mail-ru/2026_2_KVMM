@@ -40,6 +40,23 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
+            "domain.Attachment": {
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "size": {
+                        "type": "integer"
+                    },
+                    "uid": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.AuthResponse": {
                 "properties": {
                     "csrf_token": {
@@ -143,8 +160,9 @@ const docTemplate = `{
                         "$ref": "#/components/schemas/domain.Message"
                     },
                     "participants": {
+                        "description": "Participants содержит собеседников; в чате с собой — текущего пользователя.",
                         "items": {
-                            "$ref": "#/components/schemas/domain.Profile"
+                            "$ref": "#/components/schemas/domain.ShortProfile"
                         },
                         "type": "array",
                         "uniqueItems": false
@@ -183,6 +201,45 @@ const docTemplate = `{
                     },
                     "next_cursor": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.Comment": {
+                "properties": {
+                    "attachments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "author": {
+                        "$ref": "#/components/schemas/domain.ShortProfile"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.CommentsResponse": {
+                "properties": {
+                    "comments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Comment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "has_more": {
+                        "type": "boolean"
+                    },
+                    "next_cursor": {
                         "type": "string"
                     }
                 },
@@ -352,6 +409,13 @@ const docTemplate = `{
             },
             "domain.CommunityPostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "community_uid": {
                         "type": "string"
                     },
@@ -513,6 +577,21 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
+            "domain.CreateCommentRequest": {
+                "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.CreateCommunityRequest": {
                 "properties": {
                     "bio": {
@@ -588,6 +667,13 @@ const docTemplate = `{
             },
             "domain.CreatePostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "media_urls": {
                         "items": {
                             "type": "string"
@@ -822,6 +908,20 @@ const docTemplate = `{
             },
             "domain.Message": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "attachments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "author_uid": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
@@ -847,6 +947,12 @@ const docTemplate = `{
                     },
                     "repost_from": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
+                        "type": "string"
+                    },
+                    "sticker": {
+                        "$ref": "#/components/schemas/domain.Sticker"
+                    },
+                    "sticker_uid": {
                         "type": "string"
                     },
                     "uid": {
@@ -1043,6 +1149,13 @@ const docTemplate = `{
             },
             "domain.Post": {
                 "properties": {
+                    "attachments": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "author": {
                         "$ref": "#/components/schemas/domain.Author"
                     },
@@ -1539,6 +1652,13 @@ const docTemplate = `{
             },
             "domain.SendMessageRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "chat_uid": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
@@ -1555,12 +1675,23 @@ const docTemplate = `{
                     "repost_from": {
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
+                    },
+                    "sticker_uid": {
+                        "type": "string"
                     }
                 },
                 "required": [
                     "chat_uid",
                     "message_text"
                 ],
+                "type": "object"
+            },
+            "domain.SetStickerPackPublishedRequest": {
+                "properties": {
+                    "published": {
+                        "type": "boolean"
+                    }
+                },
                 "type": "object"
             },
             "domain.ShortProfile": {
@@ -1592,8 +1723,56 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "domain.Sticker": {
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "image_url": {
+                        "type": "string"
+                    },
+                    "uid": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "domain.StickerPack": {
+                "properties": {
+                    "cover_url": {
+                        "type": "string"
+                    },
+                    "installed": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "published": {
+                        "type": "boolean"
+                    },
+                    "stickers": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Sticker"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "uid": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.SuggestCommunityPostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "community_uid": {
                         "type": "string"
                     },
@@ -1608,6 +1787,13 @@ const docTemplate = `{
             },
             "domain.UpdateCommunityPostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "community_uid": {
                         "type": "string"
                     },
@@ -1667,6 +1853,13 @@ const docTemplate = `{
             },
             "domain.UpdatePostRequest": {
                 "properties": {
+                    "attachment_uids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "post_text": {
                         "example": "Обновлённый текст",
                         "type": "string"
@@ -1820,6 +2013,142 @@ const docTemplate = `{
         "url": ""
     },
     "paths": {
+        "/api/attachments": {
+            "post": {
+                "parameters": [
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "file": {
+                                        "description": "Файл до 10 МиБ",
+                                        "format": "binary",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "file"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Файл до 10 МиБ",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.Attachment"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Загрузить вложение",
+                "tags": [
+                    "attachments"
+                ]
+            }
+        },
+        "/api/attachments/{uid}": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID вложения",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "1 — просмотр безопасных изображений и видео",
+                        "in": "query",
+                        "name": "preview",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "file"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Скачать вложение",
+                "tags": [
+                    "attachments"
+                ]
+            }
+        },
         "/api/auth/email/change": {
             "post": {
                 "parameters": [
@@ -5602,6 +5931,167 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/onlineconf/admin/sticker-packs": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Список стикерпаков",
+                "tags": [
+                    "onlineconf"
+                ]
+            },
+            "post": {
+                "parameters": [
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "cover_index": {
+                                        "description": "Номер обложки с нуля",
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "description": "Название",
+                                        "type": "string"
+                                    },
+                                    "stickers": {
+                                        "description": "PNG или WebP",
+                                        "format": "binary",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "cover_index",
+                                    "stickers"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Название",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.StickerPack"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Создать стикерпак",
+                "tags": [
+                    "onlineconf"
+                ]
+            }
+        },
+        "/api/onlineconf/admin/sticker-packs/{uid}": {
+            "patch": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/domain.SetStickerPackPublishedRequest",
+                                "summary": "request",
+                                "description": "Новый статус"
+                            }
+                        }
+                    },
+                    "description": "Новый статус",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Изменить видимость стикерпака",
+                "tags": [
+                    "onlineconf"
+                ]
+            }
+        },
         "/api/posts/create": {
             "post": {
                 "description": "Создаёт публикацию текущего пользователя. Автор определяется по сессии",
@@ -6177,6 +6667,162 @@ const docTemplate = `{
                     }
                 },
                 "summary": "Получить публикации пользователя",
+                "tags": [
+                    "posts"
+                ]
+            }
+        },
+        "/api/posts/{uid}/comments": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID публикации",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Курсор предыдущей страницы",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Размер страницы (максимум 50)",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.CommentsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "summary": "Получить комментарии публикации",
+                "tags": [
+                    "posts"
+                ]
+            },
+            "post": {
+                "parameters": [
+                    {
+                        "description": "UUID публикации",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/domain.CreateCommentRequest",
+                                "summary": "request",
+                                "description": "Текст комментария (до 256 символов)"
+                            }
+                        }
+                    },
+                    "description": "Текст комментария (до 256 символов)",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Комментарий создан"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Прокомментировать публикацию",
                 "tags": [
                     "posts"
                 ]
@@ -7874,6 +8520,186 @@ const docTemplate = `{
                 "summary": "Получить список связей по типам",
                 "tags": [
                     "relationships"
+                ]
+            }
+        },
+        "/api/sticker-packs": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "1 — только установленные паки",
+                        "in": "query",
+                        "name": "mine",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Каталог стикерпаков",
+                "tags": [
+                    "stickers"
+                ]
+            }
+        },
+        "/api/sticker-packs/mine": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Получить свои стикерпаки",
+                "tags": [
+                    "stickers"
+                ]
+            }
+        },
+        "/api/sticker-packs/{uid}": {
+            "get": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/domain.StickerPack"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Получить стикерпак",
+                "tags": [
+                    "stickers"
+                ]
+            }
+        },
+        "/api/sticker-packs/{uid}/install": {
+            "delete": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Установить стикерпак",
+                "tags": [
+                    "stickers"
+                ]
+            },
+            "put": {
+                "parameters": [
+                    {
+                        "description": "UUID пака",
+                        "in": "path",
+                        "name": "uid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "CSRF-токен",
+                        "in": "header",
+                        "name": "X-CSRF-Token",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Установить стикерпак",
+                "tags": [
+                    "stickers"
                 ]
             }
         },

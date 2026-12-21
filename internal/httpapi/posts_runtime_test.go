@@ -199,14 +199,14 @@ func TestPostsRuntimeIntegration(t *testing.T) {
 	over := exact + "🙂"
 	profileID := int64(42)
 	repo.EXPECT().Create(gomock.Any(), repository.CreatePostParams{
-		PostText: &exact, AuthorProfileID: &profileID,
+		PostText: &exact, AuthorProfileID: &profileID, AttachmentOwnerID: profileID,
 	}).Return(domain.Post{}, nil)
 	request(http.MethodPost, "/api/posts/create", `{"post_text":"  `+exact+`  "}`, http.StatusCreated)
 	assertCode(request(http.MethodPost, "/api/posts/create", `{"post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")
 	assertCode(request(http.MethodPatch, "/api/posts/update", `{"post_uid":"`+uid+`","post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")
 	communityID := int64(11)
 	repo.EXPECT().Create(gomock.Any(), repository.CreatePostParams{
-		PostText: &exact, AuthorCommunityID: &communityID,
+		PostText: &exact, AuthorCommunityID: &communityID, AttachmentOwnerID: profileID,
 	}).Return(domain.Post{}, nil)
 	request(http.MethodPost, "/api/community-posts/create", `{"community_uid":"`+uid+`","post_text":"`+exact+`"}`, http.StatusCreated)
 	assertCode(request(http.MethodPost, "/api/community-posts/create", `{"community_uid":"`+uid+`","post_text":"`+over+`"}`, http.StatusBadRequest), "post_text_too_long")

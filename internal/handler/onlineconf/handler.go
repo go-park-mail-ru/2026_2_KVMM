@@ -10,8 +10,10 @@ import (
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/metrics"
+	"kvmm/internal/repository"
 	onlineconfusecase "kvmm/internal/usecase/onlineconf"
 	sessionusecase "kvmm/internal/usecase/session"
+	stickerusecase "kvmm/internal/usecase/sticker"
 
 	"github.com/gorilla/mux"
 )
@@ -30,7 +32,9 @@ type adminUseCase interface {
 
 // Handler обрабатывает HTTP-запросы административной панели OnlineConf.
 type Handler struct {
-	useCase adminUseCase
+	useCase      adminUseCase
+	stickerAdmin *stickerusecase.Admin
+	stickerRepo  *repository.StickerRepository
 }
 
 // NewHandler создаёт HTTP-обработчик административного API OnlineConf.
@@ -41,9 +45,13 @@ func NewHandler(useCase adminUseCase) *Handler {
 // NewRouter создаёт маршруты HTTP API OnlineConf.
 func NewRouter(handler *Handler) http.Handler {
 	router := mux.NewRouter()
+	router.Use(metrics.RouteMiddleware)
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/health", Health).Methods(http.MethodGet)
 	router.HandleFunc("/internal/onlineconf/admin/access", handler.Access).Methods(http.MethodGet)
+	router.HandleFunc("/api/onlineconf/admin/sticker-packs", handler.StickerPacks).Methods(http.MethodGet)
+	router.HandleFunc("/api/onlineconf/admin/sticker-packs", handler.CreateStickerPack).Methods(http.MethodPost)
+	router.HandleFunc("/api/onlineconf/admin/sticker-packs/{uid}", handler.SetStickerPackPublished).Methods(http.MethodPatch)
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.ListEntries).Methods(http.MethodGet)
 	router.HandleFunc("/api/onlineconf/admin/entries", handler.CreateEntry).Methods(http.MethodPost)
 	router.HandleFunc("/api/onlineconf/admin/entries/{uid}", handler.UpdateEntry).Methods(http.MethodPatch)

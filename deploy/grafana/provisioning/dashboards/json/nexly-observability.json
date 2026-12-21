@@ -199,6 +199,36 @@
       ],
       "title": "Machine disk usage",
       "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 24},
+      "id": 8,
+      "targets": [{"expr": "pg_stat_database_numbackends{datname!~\"template.*|postgres\"}", "legendFormat": "{{datname}}", "refId": "A"}],
+      "title": "PostgreSQL connections",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "ops", "min": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 24},
+      "id": 9,
+      "targets": [
+        {"expr": "rate(pg_stat_database_xact_commit{datname!~\"template.*|postgres\"}[5m])", "legendFormat": "{{datname}} commit", "refId": "A"},
+        {"expr": "rate(pg_stat_database_xact_rollback{datname!~\"template.*|postgres\"}[5m])", "legendFormat": "{{datname}} rollback", "refId": "B"}
+      ],
+      "title": "PostgreSQL transactions per second",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 24},
+      "id": 10,
+      "targets": [{"expr": "pg_up", "legendFormat": "PostgreSQL", "refId": "A"}],
+      "title": "PostgreSQL availability (1 = up)",
+      "type": "timeseries"
     }
   ],
   "refresh": "15s",

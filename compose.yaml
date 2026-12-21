@@ -36,6 +36,7 @@ services:
     restart: unless-stopped
     networks:
       - kvmm
+      - database
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,9 +58,12 @@ services:
     expose:
       - "8085"
       - "9093"
+    volumes:
+      - media_data:/data/media
     restart: unless-stopped
     networks:
       - kvmm
+      - database
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,9 +89,11 @@ services:
       - "9091"
     volumes:
       - media_data:/data/media
+      - attachment_data:/data/media-attachments
     restart: unless-stopped
     networks:
       - kvmm
+      - database
     depends_on:
       postgres:
         condition: service_healthy
@@ -113,6 +119,7 @@ services:
     restart: unless-stopped
     networks:
       - kvmm
+      - database
     depends_on:
       postgres:
         condition: service_healthy
@@ -143,6 +150,7 @@ services:
     restart: unless-stopped
     networks:
       - kvmm
+      - database
     depends_on:
       postgres:
         condition: service_healthy
@@ -171,6 +179,7 @@ services:
     restart: unless-stopped
     networks:
       - kvmm
+      - database
     depends_on:
       postgres:
         condition: service_healthy
@@ -264,18 +273,38 @@ services:
     networks:
       - kvmm
 
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    container_name: kvmm-postgres-exporter
+    env_file:
+      - path: ./deploy/postgres-exporter.env
+        required: false
+    expose:
+      - "9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - kvmm
+      - database
+
   postgres:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "config_file=/etc/postgresql/main.conf", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     container_name: kvmm-postgres
     env_file:
-      - ./deploy/.env
+      - ./deploy/.env.postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./db/admin/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./db/admin/main.conf:/etc/postgresql/main.conf:ro
+      - ./db/admin/diagnostics.conf:/etc/postgresql/diagnostics.conf:ro
     ports:
     - "127.0.0.1:5432:5432"
     restart: unless-stopped
     networks:
-      - kvmm
+      - database
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -309,9 +338,12 @@ volumes:
   grafana_data:
   postgres_data:
   media_data:
+  attachment_data:
   prometheus_data:
   redis_data:
 
 networks:
   kvmm:
+    driver: bridge
+  database:
     driver: bridge

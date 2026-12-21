@@ -1,0 +1,26 @@
+{
+  "mode": "read",
+  "run_id": "before1797784644",
+  "started_utc": "2026-12-20T16:37:25.264164Z",
+  "target": "https://nexlysocial.ru/api/feed?limit=10",
+  "profile_uid": "31f7722b-ac31-41f3-99be-4ba70eef4530",
+  "requested": 10000,
+  "completed": 10000,
+  "success": 10000,
+  "errors": 0,
+  "statuses": {
+    "200": 10000
+  },
+  "workers": 5,
+  "target_rps": 20,
+  "duration_seconds": 513.566,
+  "actual_rps": 19.472,
+  "successful_rps": 19.472,
+  "latency_ms": {
+    "mean": 88.53,
+    "p50": 51.788,
+    "p95": 195.589,
+    "p99": 424.321,
+    "max": 1404.225
+  }
+}

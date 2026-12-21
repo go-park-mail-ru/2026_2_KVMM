@@ -1,4 +1,8 @@
-.PHONY: restart restart-local restart-server build-server-images load-server-images swagger proto test mocks migrate-up migrate-down
+.PHONY: generate restart restart-local restart-server build-server-images load-server-images swagger proto test test-all mocks migrate-up migrate-down
+
+.PHONY: seed-sessions-clear
+seed-sessions-clear:
+	$(SEED_COMPOSE) exec -T redis sh -c 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" --scan --pattern "kvmm:session:*" | while IFS= read -r key; do redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" UNLINK "$$key" >/dev/null; done'
 
 LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
 SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
@@ -9,20 +13,37 @@ SERVER_IMAGES := \
 	nexly/posts:latest \
 	nexly/community:latest \
 	nexly/onlineconf:latest \
-	nexly/frontend:latest
+	nexly/frontend:latest \
+	prometheuscommunity/postgres-exporter:v0.16.0
 
 restart-local:
 	$(LOCAL_COMPOSE) down
 	$(LOCAL_COMPOSE) up -d --build --force-recreate
+
+# Destructive demo import, no dump. Use the same Compose project as the running app.
+SEED_COMPOSE ?= docker compose -f compose.yaml -f compose.seed.yaml
+SEED_RUN = $(SEED_COMPOSE) run --rm --no-deps --build -T $(if $(SEED_DB),-e POSTGRES_DB="$(SEED_DB)") seed
+.PHONY: seed seed-info seed-local
+seed-info:
+	$(SEED_RUN)
+
+seed:
+	$(SEED_RUN) --reset-configured
+	$(MAKE) seed-sessions-clear
+	$(SEED_COMPOSE) restart user community
+
+seed-local:
+	pwsh.exe -NoProfile -File ./seed/winter.ps1 -Reset
 
 # Server restart: removes old containers and starts only preloaded images, without build.
 restart-server:
 	docker compose down
 	docker compose up -d --no-build --force-recreate
 
-# Builds linux/amd64 images for the server and saves only Nexly images into one archive.
+# Builds linux/amd64 application images and includes monitoring images in the archive.
 build-server-images:
 	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build backend auth user posts community onlineconf frontend
+	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose pull postgres-exporter
 	mkdir -p $$(dirname "$(SERVER_IMAGE_ARCHIVE)")
 	docker save $(SERVER_IMAGES) | gzip > "$(SERVER_IMAGE_ARCHIVE)"
 	@echo "Server archive created: $(SERVER_IMAGE_ARCHIVE)"
@@ -46,10 +67,19 @@ proto:
 		api/proto/community/v1/community.proto \
 		api/proto/onlineconf/v1/onlineconf.proto
 
+# Generate serializers for every Go file with //easyjson:json markers
+generate:
+	go run ./tools/easyjson
+
 # Run tests and generate coverage report
 test:
 	go test -coverpkg=./internal/... -coverprofile=coverage.out ./internal/...
-	grep -v -E '/internal/(mocks|docs)/|/doc\\.go:' coverage.out > coverage-app.out
+	grep -v -E '/internal/(mocks|docs)/|/doc\.go:|_easyjson\.go:' coverage.out > coverage-app.out
+	go tool cover -func=coverage-app.out | tail -1
+
+test-all:
+	go test -coverpkg=./... -coverprofile=coverage.out $$(go list ./... | grep -vE '^kvmm/(db|perf_test|api/gen|internal/(mocks|docs))(/|$$)')
+	grep -v -E '/(db|perf_test|api/gen|internal/(mocks|docs))/|/doc\.go:|_easyjson\.go:|\.pb\.go:' coverage.out > coverage-app.out
 	go tool cover -func=coverage-app.out | tail -1
 
 # Generate mocks
@@ -99,6 +129,7 @@ mocks:
 
 # Run database migrations
 -include deploy/.env
+-include deploy/.env.postgres
 MIGRATIONS_PATH ?= ./db/migrations
 
 DATABASE_LOCAL_HOST_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=disable

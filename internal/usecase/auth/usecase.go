@@ -134,6 +134,9 @@ func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.MeRe
 		return domain.MeResponse{}, err
 	}
 	profile, err := u.profiles.ReadByID(ctx, userID)
+	if errors.Is(err, repository.ErrProfileNotFound) {
+		return domain.MeResponse{}, ErrUnauthorized
+	}
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "auth", "read current profile", err)
 		return domain.MeResponse{}, err

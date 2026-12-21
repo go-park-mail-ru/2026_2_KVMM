@@ -17,11 +17,12 @@ import (
 	"kvmm/internal/authgrpc"
 	"kvmm/internal/config"
 	authHandler "kvmm/internal/handler/auth"
-	searchhandler "kvmm/internal/handler/search"
+
 	"kvmm/internal/logging"
 	"kvmm/internal/mailer"
 	"kvmm/internal/repository"
 	authusecase "kvmm/internal/usecase/auth"
+	searchusecase "kvmm/internal/usecase/search"
 )
 
 func main() {
@@ -65,7 +66,7 @@ func main() {
 		logger.Fatal("elasticsearch client failed", zap.Error(err))
 	}
 	authHTTPHandler := authHandler.NewAuthHandler(uc)
-	authSearch := searchhandler.NewHandler(elasticClient)
+	authSearch := searchusecase.New(repository.NewSearchRepository(elasticClient))
 	authHTTPHandler.SetSearchClient(authSearch)
 	httpServer := &http.Server{Addr: cfg.Auth.HTTPAddr, Handler: authHandler.NewRouter(authHTTPHandler), ReadHeaderTimeout: 5 * time.Second}
 	listener, err := net.Listen("tcp", cfg.Auth.GRPCAddr)

@@ -1,0 +1,32 @@
+{
+  "target": "https://nexlysocial.ru",
+  "start": 1,
+  "count": 10000,
+  "target_posts": [
+    "5ad22445-873f-44b1-8988-7c4c8e3efaa2",
+    "a705eaa8-f689-4985-ab3c-2dca2d28d693",
+    "fc643912-e1e5-4b7f-aadd-e7b9f7d61dbe",
+    "8bf592ec-d3dd-4b6f-9b1f-0901d5e63eed",
+    "3365872f-0e8d-4883-b1d5-4630280922f0",
+    "d78dfa69-e079-4b47-bde4-c8d7c6f65bcb",
+    "274772c2-4308-4731-96ce-c20e6a69c924",
+    "8349fe06-71b3-45a5-899b-234b0ab80c38",
+    "c9eb9103-a942-404c-96b3-9e7fc7e75201",
+    "270a50fb-5ea3-4d4e-80ca-8ebccec40a00"
+  ],
+  "registered": {
+    "success": 9551,
+    "errors": {
+      "ошибка сети или ответа": 449
+    }
+  },
+  "likes": {
+    "success": 9551,
+    "errors": {}
+  },
+  "comments": {
+    "success": 9551,
+    "errors": {}
+  },
+  "duration_seconds": 3023.025013291
+}

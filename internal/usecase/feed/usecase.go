@@ -103,6 +103,14 @@ func (u *UseCase) readPostParents(ctx context.Context, posts []domain.Post, view
 
 // attachPostStats добавляет пакетные состояния лайков и репостов для зрителя.
 func (u *UseCase) attachPostStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if files, ok := u.posts.(interface {
+		AttachPostAttachments(context.Context, []domain.Post) error
+	}); ok {
+		if err := files.AttachPostAttachments(ctx, posts); err != nil {
+			return err
+		}
+	}
+
 	if likes, ok := u.posts.(likeStatsReader); ok {
 		if err := likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
 			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)

@@ -457,3 +457,9 @@ func containsUID(values []string, value string) bool {
 	}
 	return false
 }
+
+// AuthorizeStickerWrite проверяет права администратора и CSRF перед изменением стикерпаков.
+func (u *AdminUseCase) AuthorizeStickerWrite(ctx context.Context, sessionToken, csrfToken string) error {
+	_, err := u.authorizeWrite(ctx, sessionToken, csrfToken)
+	return err
+}

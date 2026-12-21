@@ -92,6 +92,9 @@ func (u *UseCase) Find(
 		logging.LogUseCaseErrorContext(ctx, "profile", "search profile", err)
 		return domain.Profile{}, err
 	}
+	if !strings.EqualFold(profile.Nickname, strings.TrimSpace(login)) && !strings.EqualFold(profile.UID, strings.TrimSpace(login)) {
+		return domain.Profile{}, ErrProfileNotFound
+	}
 	return u.attachAvatars(ctx, profile)
 }
 

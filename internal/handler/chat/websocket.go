@@ -10,6 +10,7 @@ import (
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/logging"
+	"kvmm/internal/repository"
 	chusecase "kvmm/internal/usecase/chat"
 
 	"github.com/gorilla/websocket"
@@ -102,6 +103,24 @@ func (h *chatHub) broadcast(chatID int64, event domain.ChatWebSocketEvent) error
 		}
 	}
 	return broadcastErr
+}
+
+// NotifyMessageEdited отправляет участникам чата обновлённый текст сообщения.
+func (h *ChatHandler) NotifyMessageEdited(chatID int64, chatUID, messageUID, text string, updatedAt time.Time) {
+	err := h.hub.broadcast(chatID, domain.ChatWebSocketEvent{Type: "message_updated", ChatUID: chatUID,
+		Message: &domain.Message{UID: messageUID, MessageText: &text, UpdatedAt: &updatedAt}})
+	if err != nil {
+		logging.Logger().Warn("message update broadcast failed", zap.Error(err))
+	}
+}
+
+// NotifyMessageDeleted уведомляет участников об удалении сообщения.
+func (h *ChatHandler) NotifyMessageDeleted(chatID int64, chatUID, messageUID string, deletedAt time.Time) {
+	err := h.hub.broadcast(chatID, domain.ChatWebSocketEvent{Type: "message_deleted", ChatUID: chatUID,
+		Message: &domain.Message{UID: messageUID, DeletedAt: &deletedAt}})
+	if err != nil {
+		logging.Logger().Warn("message deletion broadcast failed", zap.Error(err))
+	}
 }
 
 // subscribe добавляет чат в список подписок пользователя
@@ -316,6 +335,8 @@ func (h *ChatHandler) sendMessage(
 		sendRequest.ReplyFrom = request.Message.ReplyFrom
 		sendRequest.RepostFromUID = request.Message.RepostFromUID
 		sendRequest.ReplyFromUID = request.Message.ReplyFromUID
+		sendRequest.AttachmentUIDs = request.Message.AttachmentUIDs
+		sendRequest.StickerUID = request.Message.StickerUID
 	}
 	message, err := h.useCase.SendByUID(r.Context(), sessionToken, csrfToken, sendRequest)
 	if err != nil {
@@ -389,6 +410,9 @@ func websocketError(err error) *domain.ErrorResponse {
 		Message: err.Error(),
 	}
 	switch {
+	case errors.Is(err, repository.ErrPrivate):
+		response.Code = "privacy_denied"
+		response.Message = "Отправка запрещена настройками приватности"
 	case errors.Is(err, chusecase.ErrUnauthorized):
 		response.Code = "unauthorized"
 	case errors.Is(err, chusecase.ErrInvalidCSRF):
@@ -400,7 +424,7 @@ func websocketError(err error) *domain.ErrorResponse {
 		response.Code = "not_chat_participant"
 		response.Message = "user is not a chat participant"
 	case errors.Is(err, chusecase.ErrEmptyMessage), errors.Is(err, chusecase.ErrMessageTooLong),
-		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent):
+		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent), errors.Is(err, repository.ErrInvalidAttachment), errors.Is(err, repository.ErrStickerNotFound):
 		return response
 	default:
 		logging.Logger().Error("internal WebSocket error", zap.Error(err))

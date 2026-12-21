@@ -13,26 +13,27 @@ const (
 
 // Post — публикация пользователя в ленте
 type Post struct {
-	ID                 int64      `json:"-"`
-	UID                string     `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
-	PostText           *string    `json:"post_text,omitempty" example:"Привет, мир!"`
-	AuthorProfileID    *int64     `json:"-"`
-	AuthorProfileUID   *string    `json:"author_profile_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	AuthorCommunityID  *int64     `json:"-"`
-	AuthorCommunityUID *string    `json:"author_community_uid,omitempty"`
-	RepostFrom         *int64     `json:"-"`
-	RepostFromUID      *string    `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	Author             Author     `json:"author"`
-	CreatedAt          time.Time  `json:"created_at" example:"2026-01-01T12:00:00Z"`
-	UpdatedAt          *time.Time `json:"updated_at,omitempty"`
-	DeletedAt          *time.Time `json:"deleted_at,omitempty"`
-	CommentsCount      int64      `json:"comments_count" example:"0"`
-	RepostsCount       int64      `json:"reposts_count" example:"0"`
-	IsRepostedByMe     bool       `json:"is_reposted_by_me" example:"false"`
-	LikesCount         int64      `json:"likes_count" example:"0"`
-	IsLikedByMe        bool       `json:"is_liked_by_me" example:"false"`
-	MediaCount         int64      `json:"media_count" example:"1"`
-	MediaURLs          []string   `json:"media_urls,omitempty"`
+	ID                 int64        `json:"-"`
+	UID                string       `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
+	PostText           *string      `json:"post_text,omitempty" example:"Привет, мир!"`
+	AuthorProfileID    *int64       `json:"-"`
+	AuthorProfileUID   *string      `json:"author_profile_uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	AuthorCommunityID  *int64       `json:"-"`
+	AuthorCommunityUID *string      `json:"author_community_uid,omitempty"`
+	RepostFrom         *int64       `json:"-"`
+	RepostFromUID      *string      `json:"repost_from,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Author             Author       `json:"author"`
+	CreatedAt          time.Time    `json:"created_at" example:"2026-01-01T12:00:00Z"`
+	UpdatedAt          *time.Time   `json:"updated_at,omitempty"`
+	DeletedAt          *time.Time   `json:"deleted_at,omitempty"`
+	CommentsCount      int64        `json:"comments_count" example:"0"`
+	RepostsCount       int64        `json:"reposts_count" example:"0"`
+	IsRepostedByMe     bool         `json:"is_reposted_by_me" example:"false"`
+	LikesCount         int64        `json:"likes_count" example:"0"`
+	IsLikedByMe        bool         `json:"is_liked_by_me" example:"false"`
+	MediaCount         int64        `json:"media_count" example:"1"`
+	Attachments        []Attachment `json:"attachments,omitempty"`
+	MediaURLs          []string     `json:"media_urls,omitempty"`
 }
 
 // PostLikersResponse содержит страницу друзей, поставивших лайк публикации.
@@ -63,8 +64,9 @@ type Author struct {
 
 // CreatePostRequest содержит данные для создания публикации
 type CreatePostRequest struct {
-	PostText  string   `json:"post_text,omitempty" example:"Привет, мир!"`
-	MediaURLs []string `json:"media_urls,omitempty"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	PostText       string   `json:"post_text,omitempty" example:"Привет, мир!"`
+	MediaURLs      []string `json:"media_urls,omitempty"`
 }
 
 // RepostPostRequest содержит UUID исходной публикации для репоста.
@@ -85,9 +87,10 @@ type RemoveRepostResponse struct {
 
 // UpdatePostRequest новый текст публикации.
 type UpdatePostRequest struct {
-	PostID   int64   `json:"-"`
-	PostUID  string  `json:"post_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
-	PostText *string `json:"post_text" example:"Обновлённый текст" validate:"required"`
+	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
+	PostID         int64    `json:"-"`
+	PostUID        string   `json:"post_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
+	PostText       *string  `json:"post_text" example:"Обновлённый текст" validate:"required"`
 }
 
 // UserPostsResponse страница публикаций конкретного пользователя
