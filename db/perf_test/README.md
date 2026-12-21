@@ -25,7 +25,7 @@
 
 Ранее счётчики лайков, комментариев и репостов вычислялись отдельными запросами при чтении ленты. В [планах запросов](results/counter-plans.txt), снятых после миграции повторным запуском прежнего SQL, самое дорогое действие — подсчёт репостов: PostgreSQL просканировал **100 701 пост**, время выполнения — **278,506 мс**. Подсчёт лайков занял 22,459 мс, комментариев — 10,992 мс.
 
-Миграция [016](../db/migrations/016_post_counters.up.sql) добавляет в `post` поля `likes_count`, `comments_count`, `reposts_count` и заполняет их по существующим данным. Триггеры обновляют счётчики в транзакции изменения взаимодействий. При чтении числа берутся из поста; признаки личного лайка и репоста проверяются отдельными запросами по индексам. В снятом плане чтение страницы со счётчиками заняло 0,080 мс.
+Миграция [016](../migrations/016_post_counters.up.sql) добавляет в `post` поля `likes_count`, `comments_count`, `reposts_count` и заполняет их по существующим данным. Триггеры обновляют счётчики в транзакции изменения взаимодействий. При чтении числа берутся из поста; признаки личного лайка и репоста проверяются отдельными запросами по индексам. В снятом плане чтение страницы со счётчиками заняло 0,080 мс.
 
 После денормализации средняя задержка ленты снизилась с **91,052 до 43,889 мс** (−51,8%), p95 — с **190,806 до 100,321 мс** (−47,4%). Замеры выполнены при лимите 20 RPS. Планы получены после миграции последовательным запуском прежнего и текущего SQL.
 
@@ -34,13 +34,13 @@
 Сохраните SQL для планов и перейдите на версию до денормализации:
 
 ```sh
-cp perf_test/counter_plans.sql /tmp/kvmm-counter-plans.sql
+cp db/perf_test/counter_plans.sql /tmp/kvmm-counter-plans.sql
 git switch --detach f3409a5
 ```
 
-Настройте `.env`-файлы, PostgreSQL, миграции и роли, затем запустите сервисы по [инструкции настройки БД](../db/admin/README.md). На этой версии миграции заканчиваются `015`. Для локальной сборки фронтенда нужен соседний репозиторий `FRONT_2026_2_KVMM`. Исходную схему `init.sql` используйте как справку: не импортируйте её поверх базы с теми же миграциями.
+Настройте `.env`-файлы, PostgreSQL, миграции и роли, затем запустите сервисы по [инструкции настройки БД](../admin/README.md). На этой версии миграции заканчиваются `015`. Для локальной сборки фронтенда нужен соседний репозиторий `FRONT_2026_2_KVMM`. Исходную схему `init.sql` используйте как справку: не импортируйте её поверх базы с теми же миграциями.
 
-Команды ниже выполняются из корня проекта
+Команды ниже выполняются из корня проекта. В исторических коммитах `f3409a5` и `0c76f92` каталог ещё находился в корне: при запуске на этих версиях замените `db/perf_test` на `perf_test` во всех командах и путях.
 
 ### 1. Создать тестового пользователя
 
@@ -49,7 +49,7 @@ export PERF_BASE_URL=http://127.0.0.1
 export PERF_LOGIN="bench$(date +%s)"
 export PERF_PASSWORD="${PERF_LOGIN}pass1"
 export PERF_RUN_ID="run$(date +%s)"
-mkdir -p perf_test/results
+mkdir -p db/perf_test/results
 
 curl -fsS -X POST "$PERF_BASE_URL/api/auth/register" \
   -H 'Content-Type: application/json' \
@@ -61,13 +61,13 @@ curl -fsS -X POST "$PERF_BASE_URL/api/auth/register" \
 ### 2. Создать посты и измерить ленту
 
 ```sh
-go run ./perf_test create --base-url "$PERF_BASE_URL" \
+go run ./db/perf_test create --base-url "$PERF_BASE_URL" \
   --run-id "$PERF_RUN_ID" --count 100000 --workers 10 --rate 20 \
-  --output "perf_test/results/${PERF_RUN_ID}-create.json" --ack-test-database
+  --output "db/perf_test/results/${PERF_RUN_ID}-create.json" --ack-test-database
 
-go run ./perf_test read --base-url "$PERF_BASE_URL" \
+go run ./db/perf_test read --base-url "$PERF_BASE_URL" \
   --run-id "${PERF_RUN_ID}before" --count 10000 --workers 5 --rate 20 \
-  --output "perf_test/results/${PERF_RUN_ID}-before.json" --ack-test-database
+  --output "db/perf_test/results/${PERF_RUN_ID}-before.json" --ack-test-database
 ```
 
 Проверить количество созданных постов на машине с PostgreSQL:
@@ -75,19 +75,19 @@ go run ./perf_test read --base-url "$PERF_BASE_URL" \
 ```sh
 docker compose exec -T -e PERF_RUN_ID postgres sh -c \
   'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v run_id="$PERF_RUN_ID"' \
-  < perf_test/count.sql
+  < db/perf_test/count.sql
 ```
 
 ### 3. Добавить взаимодействия и повторить чтение
 
 ```sh
-go run ./perf_test/interactions --base-url "$PERF_BASE_URL" \
+go run ./db/perf_test/interactions --base-url "$PERF_BASE_URL" \
   --count 10000 --start 1 --workers 5 --rate 20 --read-count 0 \
-  --output "perf_test/results/${PERF_RUN_ID}-interactions.json" --ack-test-database
+  --output "db/perf_test/results/${PERF_RUN_ID}-interactions.json" --ack-test-database
 
-go run ./perf_test read --base-url "$PERF_BASE_URL" \
+go run ./db/perf_test read --base-url "$PERF_BASE_URL" \
   --run-id "${PERF_RUN_ID}after" --count 10000 --workers 5 --rate 20 \
-  --output "perf_test/results/${PERF_RUN_ID}-after.json" --ack-test-database
+  --output "db/perf_test/results/${PERF_RUN_ID}-after.json" --ack-test-database
 ```
 
 Для повторного прогона используйте свободный диапазон `--start` и новое имя файла.
@@ -101,9 +101,9 @@ git switch --detach 0c76f92
 make -s migrate-up
 docker compose -f compose.yaml -f compose.local.yaml up -d --no-deps --build posts
 
-go run ./perf_test read --base-url "$PERF_BASE_URL" \
+go run ./db/perf_test read --base-url "$PERF_BASE_URL" \
   --run-id "${PERF_RUN_ID}denorm" --count 10000 --workers 5 --rate 20 \
-  --output "perf_test/results/${PERF_RUN_ID}-denorm.json" --ack-test-database
+  --output "db/perf_test/results/${PERF_RUN_ID}-denorm.json" --ack-test-database
 ```
 
 ### 5. Снять планы запросов
@@ -113,5 +113,5 @@ go run ./perf_test read --base-url "$PERF_BASE_URL" \
 ```sh
 docker compose exec -T -e PERF_LOGIN postgres sh -c \
   'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v viewer_login="$PERF_LOGIN"' \
-  < /tmp/kvmm-counter-plans.sql | tee "perf_test/results/${PERF_RUN_ID}-plans.txt"
+  < /tmp/kvmm-counter-plans.sql | tee "db/perf_test/results/${PERF_RUN_ID}-plans.txt"
 ```
