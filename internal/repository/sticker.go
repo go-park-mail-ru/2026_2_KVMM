@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"kvmm/internal/domain"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
