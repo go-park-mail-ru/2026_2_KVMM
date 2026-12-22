@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"kvmm/internal/domain"
 )
 
 const eligibleAge = "extract(year from age(current_date, birthday)) BETWEEN 18 AND 120"
@@ -29,7 +30,7 @@ func checkAdult(ctx context.Context, tx pgx.Tx, id int64) error {
 		return err
 	}
 	if message != "" {
-		return problem{400, message}
+		return problem{Kind: domain.SocialInvalid, Message: message}
 	}
 	return nil
 }
@@ -245,7 +246,7 @@ func request(ctx context.Context, tx pgx.Tx, id int64, o *options) error {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return problem{429, "Пока нельзя запросить новое знакомство. Проверьте участие и срок следующего подбора."}
+		return problem{Kind: domain.SocialRateLimited, Message: "Пока нельзя запросить новое знакомство. Проверьте участие и срок следующего подбора."}
 	}
 	return nil
 }

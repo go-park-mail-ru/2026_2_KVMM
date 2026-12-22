@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"kvmm/internal/social"
+	privacyhandler "kvmm/internal/handler/socialprivacy"
+	privacyusecase "kvmm/internal/usecase/socialprivacy"
 	"net/http"
 	"os"
 	"os/signal"
@@ -86,7 +87,7 @@ func main() {
 	}
 
 	serverErrors := make(chan error, 1)
-	server.Handler = social.Protect(server.Handler, database, sessionReader)
+	server.Handler = privacyhandler.Protect(server.Handler, privacyusecase.New(repository.NewSocialPrivacyRepository(database)), sessionReader)
 	go func() {
 		serverErrors <- server.ListenAndServe()
 	}()

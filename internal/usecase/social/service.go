@@ -3,43 +3,34 @@ package social
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
-	"io"
 	"kvmm/internal/domain"
-	"kvmm/internal/handler/helpers"
 	"kvmm/internal/postsconfig"
-	"kvmm/internal/repository"
-	"kvmm/internal/usecase/session"
-	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
 	_ "time/tzdata"
 )
 
+type messageRepository interface {
+	SavePost(context.Context, int64, string) (bool, error)
+	Edit(context.Context, int64, string, string, string) (domain.SocialMessageChange, error)
+	Delete(context.Context, int64, string, string) (domain.SocialMessageChange, error)
+}
+
+type flagReader interface {
+	Snapshot(context.Context, domain.OnlineConfScope) (domain.OnlineConfSnapshot, error)
+}
+
 type Service struct {
 	db             database
-	sessions       *session.UseCase
+	flags          flagReader
+	messages       messageRepository
 	conf           atomic.Pointer[options]
 	messageEdited  func(int64, string, string, string, time.Time)
 	messageDeleted func(int64, string, string, time.Time)
-}
-
-func decodeWeeklyAction(w http.ResponseWriter, r *http.Request, in *input) error {
-	defer r.Body.Close()
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(in); err != nil {
-		return err
-	}
-	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
-		return invalid
-	}
-	return nil
 }
 
 type options struct {
@@ -66,8 +57,7 @@ func (o *options) flag(id int64, name string) bool {
 }
 func (o *options) pair(a, b int64, name string) bool { return o.flag(a, name) && o.flag(b, name) }
 func (s *Service) refresh(ctx context.Context) error {
-	repo := repository.NewOnlineConfRepository(s.db)
-	flags, err := repo.Snapshot(ctx, domain.OnlineConfScopeFrontend)
+	flags, err := s.flags.Snapshot(ctx, domain.OnlineConfScopeFrontend)
 	if err != nil {
 		return err
 	}
@@ -89,8 +79,8 @@ func (s *Service) SetMessageEditedNotifier(notify func(int64, string, string, st
 	s.messageEdited = notify
 }
 
-func New(db database, sessions *session.UseCase) *Service {
-	return &Service{db: db, sessions: sessions}
+func New(db database, flags flagReader, messages messageRepository) *Service {
+	return &Service{db: db, flags: flags, messages: messages}
 }
 func (s *Service) Run(ctx context.Context, log *zap.Logger) {
 	ticker := time.NewTicker(15 * time.Second)
@@ -109,133 +99,16 @@ func (s *Service) Run(ctx context.Context, log *zap.Logger) {
 	}
 }
 
-type problem struct {
-	status  int
-	message string
-}
+type problem = domain.SocialError
 
-func (p problem) Error() string { return p.message }
+type input = domain.SocialAction
 
-var forbidden = problem{403, "Действие недоступно"}
-var stale = problem{409, "Состояние изменилось. Обновите страницу."}
-var invalid = problem{400, "Проверьте введённые данные"}
+var forbidden = problem{Kind: domain.SocialForbidden, Message: "Действие недоступно"}
+var stale = problem{Kind: domain.SocialStale, Message: "Состояние изменилось. Обновите страницу."}
+var invalid = problem{Kind: domain.SocialInvalid, Message: "Проверьте введённые данные"}
 
-type input struct {
-	Text   string `json:"text"`
-	Target string `json:"target"`
-
-	Action string `json:"action"`
-	ID     string `json:"id"`
-
-	Round   int   `json:"round"`
-	Guess   bool  `json:"guess"`
-	Answers []int `json:"answers"`
-}
-
-func (s *Service) Handler(next http.Handler) http.Handler {
-	mux := http.NewServeMux()
-	filtered := Protect(next, s.db, s.sessions)
-	mux.Handle("/", filtered)
-	mux.HandleFunc("GET /api/profiles/{uid}/interests", s.interests(filtered))
-	mux.HandleFunc("GET /api/profile/settings", s.serve)
-	mux.HandleFunc("PATCH /api/profile/settings/{section}", s.serve)
-	mux.HandleFunc("POST /api/profile/note", s.serve)
-	mux.HandleFunc("POST /api/profile/safety", s.serve)
-	mux.HandleFunc("GET /api/profile/weekly", s.serve)
-	mux.HandleFunc("POST /api/profile/weekly", s.serve)
-	mux.HandleFunc("/api/profile/interests", s.interests(next))
-	mux.HandleFunc("/api/profile/interests/", s.interests(next))
-	return mux
-}
-func (s *Service) interests(next http.Handler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id, _, err := s.sessions.Read(helpers.SessionCookie(r))
-		opts := s.conf.Load()
-		if err != nil {
-			id = 0
-		}
-		if opts == nil || !opts.flag(id, "settings") {
-			if r.Method == "GET" {
-				helpers.WriteJSON(w, 200, domain.ProfileInterestsResponse{ProfileUID: r.PathValue("uid"), Interests: []domain.Interest{}})
-				return
-			}
-			helpers.WriteError(w, 403, "feature_disabled", "Интересы отключены")
-			return
-		}
-		next.ServeHTTP(w, r)
-	}
-}
-func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	cookie := helpers.SessionCookie(r)
-	id, _, err := s.sessions.Read(cookie)
-	if err != nil {
-		helpers.WriteError(w, 401, "unauthorized", "Войдите в аккаунт")
-		return
-	}
-	if r.Method != "GET" {
-		if _, err = s.sessions.Authorize(cookie, r.Header.Get("X-CSRF-Token")); err != nil {
-			helpers.WriteError(w, 403, "csrf_failed", "Обновите страницу")
-			return
-		}
-	}
-	opts := s.conf.Load()
-	if opts == nil {
-		helpers.WriteError(w, 503, "unavailable", "Сервис запускается")
-		return
-	}
-	ctx := r.Context()
-	var result any
-	if strings.HasSuffix(r.URL.Path, "/safety") || strings.HasSuffix(r.URL.Path, "/note") {
-		var in input
-		if helpers.DecodeJSON(w, r, &in) != nil {
-			err = invalid
-		} else if strings.HasSuffix(r.URL.Path, "/note") {
-			err = s.note(ctx, id, in)
-		} else {
-			err = s.safety(ctx, id, opts, in)
-		}
-		result = object{"ok": err == nil}
-	} else if strings.HasSuffix(r.URL.Path, "/weekly") {
-		if r.Method == "POST" {
-			var in input
-			if decodeWeeklyAction(w, r, &in) != nil {
-				err = invalid
-			} else {
-				err = s.act(ctx, id, opts, in)
-			}
-		}
-		if err == nil {
-			result, err = s.weekly(ctx, id, opts, r.URL.Query().Get("id"))
-		}
-	} else if !opts.flag(id, "settings") {
-		err = forbidden
-	} else {
-		if r.Method == "PATCH" {
-			var changes object
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&changes) != nil {
-				err = invalid
-			} else {
-				err = s.save(ctx, id, opts, r.PathValue("section"), changes)
-			}
-		}
-		if err == nil {
-			result, err = s.settings(ctx, id, opts)
-		}
-	}
-	if err != nil {
-		var p problem
-		if errors.As(err, &p) {
-			helpers.WriteError(w, p.status, "social_error", p.message)
-		} else if errors.Is(err, pgx.ErrNoRows) {
-			helpers.WriteError(w, 404, "not_found", "Запись недоступна")
-		} else {
-			helpers.WriteInternalError(w, "social", err)
-		}
-		return
-	}
-	helpers.WriteJSON(w, 200, result)
-}
+var ErrInvalid error = invalid
+var ErrForbidden error = forbidden
 
 type section struct {
 	table  string

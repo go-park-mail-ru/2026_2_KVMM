@@ -42,11 +42,11 @@ func TestWeeklyEligibilityAndRequests(t *testing.T) {
 	pool.ExpectQuery("SELECT CASE").WithArgs(int64(1)).WillReturnRows(pgxmock.NewRows([]string{"message"}).AddRow(""))
 	pool.ExpectExec("UPDATE matching_settings SET requested_at").WithArgs(int64(1), 3).WillReturnResult(pgxmock.NewResult("UPDATE", 0))
 	var p problem
-	if err := request(ctx, tx, 1, opts); !errors.As(err, &p) || p.status != 429 {
+	if err := request(ctx, tx, 1, opts); !errors.As(err, &p) || p.Kind != domain.SocialRateLimited {
 		t.Fatalf("rate limit: %v", err)
 	}
 	pool.ExpectQuery("SELECT CASE").WithArgs(int64(2)).WillReturnRows(pgxmock.NewRows([]string{"message"}).AddRow("Участие доступно с 18 лет."))
-	if err := request(ctx, tx, 2, opts); !errors.As(err, &p) || p.status != 400 {
+	if err := request(ctx, tx, 2, opts); !errors.As(err, &p) || p.Kind != domain.SocialInvalid {
 		t.Fatalf("minor: %v", err)
 	}
 	pool.ExpectQuery("SELECT CASE").WithArgs(int64(3)).WillReturnError(pgx.ErrNoRows)

@@ -1,13 +1,14 @@
-package social
+package socialprivacy
 
 import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/pashagolub/pgxmock/v4"
+	"kvmm/internal/handler/helpers"
+	"kvmm/internal/repository"
 	"kvmm/internal/usecase/session"
 )
 
@@ -54,37 +55,6 @@ func TestPrivacyProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestSocialFeatureGatesAndAuthorization(t *testing.T) {
-	s := New(nil, session.New(privacySession{}))
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(202) })
-	h := s.Handler(next)
-	run := func(method, path, cookie, csrf, body string) int {
-		r := httptest.NewRequest(method, path, strings.NewReader(body))
-		if cookie != "" {
-			r.AddCookie(&http.Cookie{Name: "session_id", Value: cookie})
-		}
-		r.Header.Set("X-CSRF-Token", csrf)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w.Code
-	}
-	if got := run("GET", "/api/profile/settings", "", "", ""); got != 401 {
-		t.Fatalf("no session=%d", got)
-	}
-	if got := run("GET", "/api/profile/settings", "valid", "", ""); got != 503 {
-		t.Fatalf("no configuration=%d", got)
-	}
-	if got := run("PATCH", "/api/profile/settings/general", "valid", "bad", `{}`); got != 403 {
-		t.Fatalf("csrf=%d", got)
-	}
-	if got := run("GET", "/api/profiles/abc/interests", "valid", "", ""); got != 200 {
-		t.Fatalf("disabled interests=%d", got)
-	}
-	if got := run("POST", "/api/profile/interests", "valid", "csrf", `{}`); got != 403 {
-		t.Fatalf("disabled mutation=%d", got)
-	}
-}
-
 func TestPrivacySearchAndSubscriptions(t *testing.T) {
 	pool, err := pgxmock.NewPool()
 	if err != nil {
@@ -117,24 +87,13 @@ func TestPrivacySearchAndSubscriptions(t *testing.T) {
 	}
 }
 
-func TestProtectHTTPResponses(t *testing.T) {
-	sessions := session.New(privacySession{})
-	for _, tc := range []struct {
-		name, path, contentType, body string
-		status, want                  int
-		cache                         string
-	}{{"media passthrough", "/api/media/a", "image/png", "image", 200, 200, ""}, {"json success", "/api/feed", "application/json", `{"posts":[]}`, 200, 200, "private, no-store"}, {"json created", "/api/posts", "application/json", `{"ok":true}`, 201, 201, "private, no-store"}, {"malformed", "/api/feed", "application/json", `{`, 200, 500, ""}, {"upstream error", "/api/feed", "application/json", `{"error":"x"}`, 404, 404, ""}, {"other content", "/api/feed", "text/plain", "text", 200, 200, ""}} {
-		t.Run(tc.name, func(t *testing.T) {
-			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", tc.contentType)
-				w.WriteHeader(tc.status)
-				_, _ = w.Write([]byte(tc.body))
-			})
-			w := httptest.NewRecorder()
-			Protect(next, nil, sessions).ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
-			if w.Code != tc.want || w.Header().Get("Cache-Control") != tc.cache {
-				t.Fatalf("status=%d cache=%q body=%s", w.Code, w.Header().Get("Cache-Control"), w.Body.String())
+func project(r *http.Request, data any, db pgxmock.PgxPoolIface, sessions *session.UseCase) bool {
+	return New(repository.NewSocialPrivacyRepository(db)).Project(r.Context(), r.URL.Path, r.URL.Query().Get("preview"), data, func() int64 {
+		if token := helpers.SessionCookie(r); token != "" {
+			if id, _, err := sessions.Read(token); err == nil {
+				return id
 			}
-		})
-	}
+		}
+		return 0
+	})
 }

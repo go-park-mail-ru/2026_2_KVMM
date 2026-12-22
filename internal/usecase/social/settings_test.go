@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pashagolub/pgxmock/v4"
 	"kvmm/internal/domain"
+	"kvmm/internal/repository"
 )
 
 func enabledSettings() *options {
@@ -26,7 +27,7 @@ func TestSaveSettingsValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil)
+	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	for _, tc := range []struct {
 		section string
@@ -62,7 +63,7 @@ func TestEditAndDeleteMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil)
+	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	now := time.Now()
 	var edited, deleted bool
@@ -101,7 +102,7 @@ func TestSettingsReadAndScheduling(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil)
+	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	o.values["max_offers_per_week"] = 3
 	s.conf.Store(o)
@@ -139,7 +140,7 @@ func TestBlockProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil)
+	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	if err := s.safety(ctx, 1, enabledSettings(), input{Action: "block", Target: "profile", ID: "bad"}); !errors.Is(err, invalid) {
 		t.Fatalf("invalid=%v", err)
@@ -168,7 +169,7 @@ func TestWeeklyActionRequestAndUnblock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil)
+	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	o.values["max_offers_per_week"] = 3
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
@@ -202,7 +203,7 @@ func TestWeeklyActionDeclineAndUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil)
+	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	var cont *bool

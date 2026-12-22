@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
+	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
-	"kvmm/internal/repository"
 	"strings"
-	"time"
 )
 
 func (s *Service) safety(ctx context.Context, id int64, o *options, in input) error {
@@ -65,15 +63,11 @@ func (s *Service) note(ctx context.Context, id int64, in input) error {
 	}
 	switch in.Action {
 	case "save":
-		room, err := repository.NewChatRepository(s.db).Create(ctx, id, id)
+		saved, err := s.messages.SavePost(ctx, id, in.ID)
 		if err != nil {
 			return err
 		}
-		tag, err := s.db.Exec(ctx, "INSERT INTO message(author_id,chat_id,message_text,saved_post_id) SELECT $1,$2,'Публикация',id FROM post WHERE uid=$3 AND deleted_at IS NULL AND (suggestion_status IS NULL OR suggestion_status='approved')", id, room.ID, in.ID)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
+		if !saved {
 			return forbidden
 		}
 		return nil
@@ -85,45 +79,30 @@ func (s *Service) note(ctx context.Context, id int64, in input) error {
 		if in.Target != "" && in.Target != "note" && in.Target != "message" {
 			return invalid
 		}
-		var chatID int64
-		var chatUID string
-		var updatedAt time.Time
-		err := s.db.QueryRow(ctx, `UPDATE message m SET message_text=$3, updated_at=now()
-            WHERE m.uid=$1 AND m.author_id=$2 AND m.deleted_at IS NULL
-            AND m.message_text IS NOT NULL AND m.saved_post_id IS NULL
-            AND EXISTS (SELECT FROM chat_profile cp WHERE cp.chat_id=m.chat_id AND cp.profile_id=$2 AND cp.deleted_at IS NULL)
-            AND ($4 <> 'note' OR EXISTS (SELECT FROM chat c WHERE c.id=m.chat_id AND c.saved_owner_id=$2))
-            RETURNING m.chat_id, (SELECT c.uid FROM chat c WHERE c.id=m.chat_id), m.updated_at`, in.ID, id, text, in.Target).Scan(&chatID, &chatUID, &updatedAt)
-		if errors.Is(err, pgx.ErrNoRows) {
+		change, err := s.messages.Edit(ctx, id, in.ID, text, in.Target)
+		if errors.Is(err, domain.ErrSocialMessageNotFound) {
 			return forbidden
 		}
 		if err != nil {
 			return err
 		}
 		if s.messageEdited != nil {
-			s.messageEdited(chatID, chatUID, in.ID, text, updatedAt)
+			s.messageEdited(change.ChatID, change.ChatUID, in.ID, text, change.ChangedAt)
 		}
 		return nil
 	case "delete":
 		if in.Target != "" && in.Target != "note" && in.Target != "message" {
 			return invalid
 		}
-		var chatID int64
-		var chatUID string
-		var deletedAt time.Time
-		err := s.db.QueryRow(ctx, `UPDATE message m SET deleted_at=now()
-            WHERE m.uid=$1 AND m.author_id=$2 AND m.deleted_at IS NULL
-            AND EXISTS (SELECT FROM chat_profile cp WHERE cp.chat_id=m.chat_id AND cp.profile_id=$2 AND cp.deleted_at IS NULL)
-            AND ($3 = 'message' OR EXISTS (SELECT FROM chat c WHERE c.id=m.chat_id AND c.saved_owner_id=$2))
-            RETURNING m.chat_id, (SELECT c.uid FROM chat c WHERE c.id=m.chat_id), m.deleted_at`, in.ID, id, in.Target).Scan(&chatID, &chatUID, &deletedAt)
-		if errors.Is(err, pgx.ErrNoRows) {
+		change, err := s.messages.Delete(ctx, id, in.ID, in.Target)
+		if errors.Is(err, domain.ErrSocialMessageNotFound) {
 			return forbidden
 		}
 		if err != nil {
 			return err
 		}
 		if s.messageDeleted != nil {
-			s.messageDeleted(chatID, chatUID, in.ID, deletedAt)
+			s.messageDeleted(change.ChatID, change.ChatUID, in.ID, change.ChangedAt)
 		}
 		return nil
 	default:

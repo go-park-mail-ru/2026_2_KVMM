@@ -1,53 +1,20 @@
-package social
+package socialprivacy
 
 import (
-	"bytes"
-	"encoding/json"
-	"kvmm/internal/handler/helpers"
-	"kvmm/internal/usecase/session"
-	"net/http"
+	"context"
+	"kvmm/internal/domain"
 	"strings"
 )
 
 type object = map[string]any
-type response struct {
-	http.ResponseWriter
-	body   bytes.Buffer
-	status int
+
+type policyRepository interface {
+	Policies(context.Context, int64, []string) ([]domain.SocialPrivacyPolicy, error)
 }
 
-func (b *response) WriteHeader(n int)           { b.status = n }
-func (b *response) Write(p []byte) (int, error) { return b.body.Write(p) }
+type UseCase struct{ policies policyRepository }
 
-// Protect applies one batched policy lookup to nested profiles, including reposts
-// and comments. Never buffer media, upgrades or the account owner's settings.
-func Protect(next http.Handler, db database, sessions *session.UseCase) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		if !strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/api/media/") || strings.HasPrefix(path, "/api/attachments") || path == "/api/chats/ws" || strings.HasPrefix(path, "/api/profile/") || path == "/api/posts/runtime" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		b := &response{ResponseWriter: w, status: 200}
-		next.ServeHTTP(b, r)
-		if b.status == 200 || b.status == 201 {
-			if strings.HasPrefix(b.Header().Get("Content-Type"), "application/json") {
-				var data any
-				dec := json.NewDecoder(&b.body)
-				dec.UseNumber()
-				if dec.Decode(&data) != nil || !project(r, data, db, sessions) {
-					helpers.WriteError(w, 500, "privacy_error", "Не удалось проверить доступ")
-					return
-				}
-				w.Header().Set("Cache-Control", "private, no-store")
-				helpers.WriteJSON(w, b.status, data)
-				return
-			}
-		}
-		w.WriteHeader(b.status)
-		_, _ = w.Write(b.body.Bytes())
-	})
-}
+func New(policies policyRepository) *UseCase { return &UseCase{policies: policies} }
 
 func walk(data any, visit func(object)) {
 	switch node := data.(type) {
@@ -86,7 +53,7 @@ func (p policy) visible(key string) bool {
 	v := p.visibility[key]
 	return p.owner || (!p.blocked && (v == "" || v == "all" || v == "friends" && p.friend))
 }
-func project(r *http.Request, data any, db database, sessions *session.UseCase) bool {
+func (u *UseCase) Project(ctx context.Context, path, preview string, data any, viewerID func() int64) bool {
 	var ids []string
 	walk(data, func(o object) {
 		if uid := subject(o); uid != "" {
@@ -94,41 +61,26 @@ func project(r *http.Request, data any, db database, sessions *session.UseCase) 
 		}
 	})
 	var subscriptions string
-	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/communities/subscriptions/"); ok {
+	if rest, ok := strings.CutPrefix(path, "/api/communities/subscriptions/"); ok {
 		subscriptions = strings.ToLower(rest)
 		ids = append(ids, subscriptions)
 	}
 	if len(ids) == 0 {
 		return true
 	}
-	var viewer int64
-	if token := helpers.SessionCookie(r); token != "" {
-		if id, _, err := sessions.Read(token); err == nil {
-			viewer = id
-		}
-	}
-	rows, err := db.Query(r.Context(), `SELECT p.uid::text,p.id=$1,are_friends(p.id,$1),is_blocked(p.id,$1),EXISTS(SELECT FROM profile_block WHERE owner_id=$1 AND target_id=p.id),p.nickname,
- date_part('year',age(current_date,p.birthday))::int,COALESCE(to_jsonb(v)-'profile_id'-'updated_at','{}'::jsonb)
- FROM profile p LEFT JOIN profile_privacy v ON p.id=v.profile_id WHERE p.uid=ANY($2::uuid[]) AND p.deleted_at IS NULL`, viewer, ids)
+	viewer := viewerID()
+	items, err := u.policies.Policies(ctx, viewer, ids)
 	if err != nil {
 		return false
 	}
-	defer rows.Close()
 	policies := map[string]policy{}
-	for rows.Next() {
-		var uid string
-		var p policy
-		if rows.Scan(&uid, &p.owner, &p.friend, &p.blocked, &p.mine, &p.nickname, &p.age, &p.visibility) != nil {
-			return false
-		}
-		if mode := r.URL.Query().Get("preview"); p.owner && (mode == "friend" || mode == "public") {
+	for _, item := range items {
+		p := policy{owner: item.Owner, friend: item.Friend, blocked: item.Blocked, mine: item.Mine, nickname: item.Nickname, age: item.Age, visibility: item.Visibility}
+		if mode := preview; p.owner && (mode == "friend" || mode == "public") {
 			p.owner = false
 			p.friend = mode == "friend"
 		}
-		policies[uid] = p
-	}
-	if rows.Err() != nil {
-		return false
+		policies[item.UID] = p
 	}
 	if subscriptions != "" {
 		p, ok := policies[subscriptions]
@@ -169,7 +121,7 @@ func project(r *http.Request, data any, db database, sessions *session.UseCase) 
 				delete(o, key)
 			}
 		}
-		if _, ok := o["nickname"]; ok && r.URL.Path == "/api/profiles/find" && p.age != nil && p.visible("age") {
+		if _, ok := o["nickname"]; ok && path == "/api/profiles/find" && p.age != nil && p.visible("age") {
 			o["age"] = *p.age
 		}
 		if _, ok := o["interests"]; ok && !p.visible("interests") {
@@ -182,7 +134,7 @@ func project(r *http.Request, data any, db database, sessions *session.UseCase) 
 			delete(o, "common_count")
 		}
 	})
-	if r.URL.Path == "/api/profiles/popular" || r.URL.Path == "/api/relationships/suggestions" || r.URL.Path == "/api/profiles/search" {
+	if path == "/api/profiles/popular" || path == "/api/relationships/suggestions" || path == "/api/profiles/search" {
 		if o, ok := data.(object); ok {
 			if list, ok := o["profiles"].([]any); ok {
 				keep := list[:0]
@@ -199,7 +151,7 @@ func project(r *http.Request, data any, db database, sessions *session.UseCase) 
 			}
 		}
 	}
-	if r.URL.Path == "/api/profiles/search" {
+	if path == "/api/profiles/search" {
 		if o, ok := data.(object); ok {
 			q, _ := o["query"].(string)
 			list, _ := o["profiles"].([]any)

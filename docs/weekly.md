@@ -35,7 +35,7 @@ docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm
 | posts.likes_enabled | Лайки |
 | posts.max_text_length | Лимит текста личных постов и постов сообществ |
 
-Знакомства, приватность и интересы используют frontend.settings. Параметры игры задаются в internal/social/service.go.
+Знакомства, приватность и интересы используют frontend.settings. Параметры игры задаются в internal/usecase/social/service.go.
 
 ## Контракт
 
@@ -144,7 +144,7 @@ POST /api/profile/safety блокирует пользователя по пуб
 
 Тест TestWeeklyPostgres проверяет выключенное по умолчанию участие, исключение несовершеннолетних и заблокированных, повторные запуски планировщика, чужой UUID, конкурентное принятие, временное разрешение и его отзыв, удалённые сообщения, повторные начисления, этапы игры, результат с пропуском, дружбу, отказы, сроки, отмену и выключение флага. Внутри этого же теста verifyVisibility проверяет проекцию профиля, автора публикации и интересов от трёх лиц. TestStreakAndBank проверяет пропущенные дни, структуру банка и базовый рейтинг.
 
-`go test ./...` запускает обычные тесты. Для интеграционных задайте WEEKLY_TEST_URL с подключением к одноразовой базе с именем weekly_test_* после 013 и выполните `go test -count=1 -v ./internal/social`. Тест меняет состояние тестовой очереди и создаёт фикстуры, поэтому не запускайте его на общей базе. В front используйте `npm run lint` и `npm run build`.
+`go test ./...` запускает обычные тесты. Проверки знакомств и приватности: `go test ./internal/usecase/social/... ./internal/usecase/socialprivacy/... ./internal/handler/social/... ./internal/handler/socialprivacy/...`. В front используйте `npm run lint` и `npm run build`.
 
 Есть уведомления внутри страницы о сообщениях и знакомствах, индикатор заявок, без внешнего push. Реакции, комментарии, репосты и события сообществ сохраняют выбор до подключения источника уведомлений. Устройства сохраняют прежний выход на этом устройстве. Статус присутствия и время последнего посещения не публикуются. Язык интерфейса русский. Часовой пояс применяется к срокам знакомства. Публичная публикация итогов не реализована.
 
@@ -172,15 +172,15 @@ POST /api/profile/safety блокирует пользователя по пуб
 - Добавлен `docs/weekly-onlineconf.json`
 - Добавлен `docs/weekly.md`
 - Добавлен `internal/repository/weekly.go`
-- Добавлен `internal/social/games.go`
-- Добавлен `internal/social/match.go`
-- Добавлен `internal/social/privacy.go`
-- Добавлен `internal/social/privacy_test.go`
-- Добавлен `internal/social/questions.txt`
-- Добавлен `internal/social/queue.go`
-- Добавлен `internal/social/service.go`
-- Добавлен `internal/social/social_test.go`
-- Добавлен `internal/social/view.go`
+- Добавлен `internal/usecase/social/games.go`
+- Добавлен `internal/usecase/social/match.go`
+- Добавлен `internal/usecase/socialprivacy/privacy.go`
+- Добавлен `internal/usecase/socialprivacy/privacy_test.go`
+- Добавлен `internal/usecase/social/questions.txt`
+- Добавлен `internal/usecase/social/queue.go`
+- Добавлен `internal/usecase/social/service.go`
+- Добавлен `internal/usecase/social/social_test.go`
+- Добавлен `internal/usecase/social/view.go`
 
 ### Frontend
 

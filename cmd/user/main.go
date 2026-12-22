@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
-	"kvmm/internal/social"
+	socialhandler "kvmm/internal/handler/social"
+	"kvmm/internal/usecase/social"
+	privacyusecase "kvmm/internal/usecase/socialprivacy"
 	"net"
 	"net/http"
 	"os"
@@ -125,13 +127,13 @@ func main() {
 	userRouter := newUserRouter(profileHTTPHandler, chatHTTPHandler, searchHandler, cfg, attachments, stickers)
 	router.Handle("/", userRouter)
 	server := &http.Server{Addr: cfg.User.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
-	features := social.New(db, sessionReader)
+	features := social.New(db, repository.NewOnlineConfRepository(db), repository.NewSocialMessageRepository(db))
 	features.SetMessageEditedNotifier(chatHTTPHandler.NotifyMessageEdited)
 	features.SetMessageDeletedNotifier(chatHTTPHandler.NotifyMessageDeleted)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	go features.Run(workerCtx, logger)
-	server.Handler = features.Handler(server.Handler)
+	server.Handler = socialhandler.New(features, sessionReader, privacyusecase.New(repository.NewSocialPrivacyRepository(db))).Handler(server.Handler)
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("user service failed", zap.Error(err))

@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"kvmm/internal/social"
+	privacyhandler "kvmm/internal/handler/socialprivacy"
+	privacyusecase "kvmm/internal/usecase/socialprivacy"
 	"net/http"
 	"os"
 	"os/signal"
@@ -102,7 +103,7 @@ func main() {
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	server.Handler = social.Protect(server.Handler, db, sessionReader)
+	server.Handler = privacyhandler.Protect(server.Handler, privacyusecase.New(repository.NewSocialPrivacyRepository(db)), sessionReader)
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("posts service failed", zap.Error(err))
