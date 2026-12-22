@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/repository"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -22,8 +21,8 @@ var (
 )
 
 type profileRepository interface {
-	Create(context.Context, repository.CreateProfileParams) (domain.Profile, error)
-	ReadByLoginAuth(context.Context, string) (repository.AuthProfile, error)
+	Create(context.Context, domain.CreateProfileParams) (domain.Profile, error)
+	ReadByLoginAuth(context.Context, string) (domain.AuthProfile, error)
 }
 
 // BootstrapResult содержит профиль единственного bootstrap-администратора.
@@ -68,7 +67,7 @@ func (u *Bootstrapper) EnsureProfile(ctx context.Context, login, password string
 		}
 		return BootstrapResult{Profile: profileIdentity(profile.Profile)}, nil
 	}
-	if !errors.Is(err, repository.ErrProfileNotFound) {
+	if !errors.Is(err, domain.ErrProfileNotFound) {
 		return BootstrapResult{}, fmt.Errorf("read bootstrap profile: %w", err)
 	}
 
@@ -76,11 +75,11 @@ func (u *Bootstrapper) EnsureProfile(ctx context.Context, login, password string
 	if err != nil {
 		return BootstrapResult{}, fmt.Errorf("hash bootstrap password: %w", err)
 	}
-	created, err := u.profiles.Create(ctx, repository.CreateProfileParams{Nickname: login, PasswordHash: string(hash)})
+	created, err := u.profiles.Create(ctx, domain.CreateProfileParams{Nickname: login, PasswordHash: string(hash)})
 	if err == nil {
 		return BootstrapResult{Profile: profileIdentity(created), Created: true}, nil
 	}
-	if !errors.Is(err, repository.ErrProfileConflict) {
+	if !errors.Is(err, domain.ErrProfileConflict) {
 		return BootstrapResult{}, fmt.Errorf("create bootstrap profile: %w", err)
 	}
 

@@ -19,12 +19,12 @@ const (
 )
 
 var (
-	ErrMessageNotFound    = errors.New("message not found")
-	ErrNotChatParticipant = errors.New("user is not a chat participant")
-	ErrRepostForbidden    = errors.New("repost source message is not accessible")
-	ErrReplyForbidden     = errors.New("reply message does not belong to target chat")
-	ErrEmptyMessage       = errors.New("message text is empty")
-	ErrMessageTooLong     = errors.New("message text exceeds 256 characters")
+	ErrMessageNotFound    = domain.ErrMessageNotFound
+	ErrNotChatParticipant = domain.ErrNotChatParticipant
+	ErrRepostForbidden    = domain.ErrRepostForbidden
+	ErrReplyForbidden     = domain.ErrReplyForbidden
+	ErrEmptyMessage       = domain.ErrEmptyMessage
+	ErrMessageTooLong     = domain.ErrMessageTooLong
 )
 
 type MessageRepository struct {
@@ -165,24 +165,10 @@ const createMessageByUUIDQuery = `
 	RETURNING ` + messageColumns
 
 // CreateMessageParams содержит данные для создания сообщения.
-type CreateMessageParams struct {
-	ChatID      int64
-	AuthorID    int64
-	MessageText *string
-	RepostFrom  *int64
-	ReplyFrom   *int64
-}
+type CreateMessageParams = domain.CreateMessageParams
 
 // CreateMessageByUUIDParams содержит внешние UUID чата и родительских сообщений.
-type CreateMessageByUUIDParams struct {
-	StickerUID     string
-	AttachmentUIDs []string
-	ChatUID        string
-	AuthorID       int64
-	MessageText    *string
-	RepostFromUID  string
-	ReplyFromUID   string
-}
+type CreateMessageByUUIDParams = domain.CreateMessageByUUIDParams
 
 // CreateByUUID создаёт сообщение, используя UUID непосредственно в SQL.
 func (r *MessageRepository) CreateByUUID(ctx context.Context, params CreateMessageByUUIDParams) (domain.Message, error) {

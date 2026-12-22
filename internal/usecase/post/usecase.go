@@ -9,7 +9,6 @@ import (
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
 	"kvmm/internal/postsconfig"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -20,34 +19,34 @@ var (
 	ErrInvalidCSRF                 = sessionusecase.ErrInvalidCSRF
 	ErrForbidden                   = errors.New("post belongs to another profile")
 	ErrInvalidPost                 = errors.New("post text must be at most 2048 characters")
-	ErrPostNotFound                = repository.ErrPostNotFound
-	ErrProfileNotFound             = repository.ErrProfileNotFound
-	ErrCommunityNotFound           = repository.ErrCommunityNotFound
-	ErrCommunityForbidden          = repository.ErrCommunityForbidden
-	ErrCommunityServiceUnavailable = repository.ErrCommunityServiceUnavailable
+	ErrPostNotFound                = domain.ErrPostNotFound
+	ErrProfileNotFound             = domain.ErrProfileNotFound
+	ErrCommunityNotFound           = domain.ErrCommunityNotFound
+	ErrCommunityForbidden          = domain.ErrCommunityForbidden
+	ErrCommunityServiceUnavailable = domain.ErrCommunityServiceUnavailable
 	ErrPostLikeUnavailable         = errors.New("post like repository unavailable")
 	ErrPostRepostUnavailable       = errors.New("post repost repository unavailable")
-	ErrPostAlreadyReposted         = repository.ErrPostAlreadyReposted
-	ErrRepostNotFound              = repository.ErrRepostNotFound
+	ErrPostAlreadyReposted         = domain.ErrPostAlreadyReposted
+	ErrRepostNotFound              = domain.ErrRepostNotFound
 )
 
 type postRepository interface {
-	Create(context.Context, repository.CreatePostParams) (domain.Post, error)
+	Create(context.Context, domain.CreatePostParams) (domain.Post, error)
 	ReadByID(context.Context, int64) (domain.Post, error)
-	UpdateByUUID(context.Context, string, int64, repository.UpdatePostParams) (domain.Post, error)
+	UpdateByUUID(context.Context, string, int64, domain.UpdatePostParams) (domain.Post, error)
 	DeleteByUUID(context.Context, string, int64) error
 	ReadProfilePostsByUUID(context.Context, string, string, int) ([]domain.Post, string, bool, error)
 	ReadProfilePosts(context.Context, int64, int64, int) ([]domain.Post, int64, bool, error)
-	Update(context.Context, int64, repository.UpdatePostParams) (domain.Post, error)
+	Update(context.Context, int64, domain.UpdatePostParams) (domain.Post, error)
 	Delete(context.Context, int64) error
 }
 
 type communityPostRepository interface {
-	Create(context.Context, repository.CreatePostParams) (domain.Post, error)
-	UpdateCommunityPostByUUID(context.Context, string, int64, repository.UpdatePostParams) (domain.Post, error)
+	Create(context.Context, domain.CreatePostParams) (domain.Post, error)
+	UpdateCommunityPostByUUID(context.Context, string, int64, domain.UpdatePostParams) (domain.Post, error)
 	DeleteCommunityPostByUUID(context.Context, string, int64) error
 	ReadCommunityPostsByUID(context.Context, string, string, int) ([]domain.Post, string, bool, error)
-	CreateSuggestedCommunityPost(context.Context, repository.CreateSuggestedCommunityPostParams) (domain.Post, error)
+	CreateSuggestedCommunityPost(context.Context, domain.CreateSuggestedCommunityPostParams) (domain.Post, error)
 	ReadSuggestedCommunityPosts(context.Context, int64, string, int) ([]domain.Post, string, bool, error)
 	ApproveSuggestedCommunityPost(context.Context, string, int64) (domain.Post, error)
 	RejectSuggestedCommunityPost(context.Context, string, int64) error
@@ -160,7 +159,7 @@ func (u *UseCase) Create(
 	if text != "" {
 		postText = &text
 	}
-	post, err := u.posts.Create(ctx, repository.CreatePostParams{
+	post, err := u.posts.Create(ctx, domain.CreatePostParams{
 		PostText:          postText,
 		AuthorProfileID:   &userID,
 		AttachmentOwnerID: userID, AttachmentUIDs: req.AttachmentUIDs,
@@ -241,7 +240,7 @@ func (u *UseCase) Update(
 	if post.AuthorProfileID == nil || *post.AuthorProfileID != userID {
 		return domain.Post{}, ErrForbidden
 	}
-	updated, err := u.posts.Update(ctx, req.PostID, repository.UpdatePostParams{PostText: &text})
+	updated, err := u.posts.Update(ctx, req.PostID, domain.UpdatePostParams{PostText: &text})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "update post", err)
 	}
@@ -261,7 +260,7 @@ func (u *UseCase) UpdateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := u.validatePostText(text, userID); err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, repository.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: userID})
+	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, domain.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: userID})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "update post", err)
 		return domain.Post{}, err
@@ -379,7 +378,7 @@ func (u *UseCase) CreateCommunityPost(ctx context.Context, session, csrf string,
 			text = &clean
 		}
 	}
-	post, err := u.communityPosts.Create(ctx, repository.CreatePostParams{PostText: text, AuthorCommunityID: &communityID, AttachmentOwnerID: profileID, AttachmentUIDs: req.AttachmentUIDs})
+	post, err := u.communityPosts.Create(ctx, domain.CreatePostParams{PostText: text, AuthorCommunityID: &communityID, AttachmentOwnerID: profileID, AttachmentUIDs: req.AttachmentUIDs})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "create community post", err)
 		return domain.Post{}, err
@@ -409,7 +408,7 @@ func (u *UseCase) SuggestCommunityPost(ctx context.Context, session, csrf string
 	if err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.communityPosts.CreateSuggestedCommunityPost(ctx, repository.CreateSuggestedCommunityPostParams{
+	post, err := u.communityPosts.CreateSuggestedCommunityPost(ctx, domain.CreateSuggestedCommunityPostParams{
 		PostText:             &text,
 		AuthorProfileID:      profileID,
 		SuggestedCommunityID: communityID,
@@ -441,7 +440,7 @@ func (u *UseCase) UpdateCommunityPost(ctx context.Context, session, csrf string,
 	if err := u.validatePostText(text, profileID); err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, repository.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: profileID})
+	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, domain.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: profileID})
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "post", "update community post", err)
 	}

@@ -5,16 +5,15 @@ import (
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
 	ErrUnauthorized = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF  = sessionusecase.ErrInvalidCSRF
-	ErrConflict     = repository.ErrRelationshipConflict // у пары уже есть активная связь
-	ErrNotFound     = repository.ErrRelationshipNotFound // связь или профиль не найдены
-	ErrInvalid      = repository.ErrInvalidRelationship  // некорректные данные
+	ErrConflict     = domain.ErrRelationshipConflict // у пары уже есть активная связь
+	ErrNotFound     = domain.ErrRelationshipNotFound // связь или профиль не найдены
+	ErrInvalid      = domain.ErrInvalidRelationship  // некорректные данные
 )
 
 type relationshipRepository interface {

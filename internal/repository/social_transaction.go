@@ -35,7 +35,7 @@ func (t *socialTransaction) Match(ctx context.Context, id string, user int64, lo
 		suffix = " FOR UPDATE OF w"
 	}
 	err := t.tx.QueryRow(ctx, socialMatchQuery+suffix, id, user).Scan(&m.Status, &m.Me, &m.Peer, &m.Accepted, &m.Continue, &m.BothGames, &m.Friends, &m.Expires, &m.Start, &m.End, &m.Final, &m.Chat, &m.Day, &m.Days)
-	return m, err
+	return m, normalizeSocialError(err)
 }
 func (t *socialTransaction) CloseMatch(ctx context.Context, id, status string) error {
 	_, err := t.tx.Exec(ctx, socialCloseMatchQuery, id, status)
@@ -52,7 +52,7 @@ func (t *socialTransaction) ScheduleRematch(ctx context.Context, a, b int64, hou
 func (t *socialTransaction) IsUnblocked(ctx context.Context, a, b int64) (bool, error) {
 	var ok bool
 	err := t.tx.QueryRow(ctx, socialIsUnblockedQuery, a, b).Scan(&ok)
-	return ok, err
+	return ok, normalizeSocialError(err)
 }
 func (t *socialTransaction) SetFinal(ctx context.Context, id string) error {
 	_, err := t.tx.Exec(ctx, socialSetFinalQuery, id)
@@ -65,10 +65,11 @@ func (t *socialTransaction) AcceptMatch(ctx context.Context, id string, user int
 func (t *socialTransaction) BothAccepted(ctx context.Context, id string) (bool, error) {
 	var both bool
 	err := t.tx.QueryRow(ctx, socialBothAcceptedQuery, id).Scan(&both)
-	return both, err
+	return both, normalizeSocialError(err)
 }
 func (t *socialTransaction) WeeklyChat(ctx context.Context, a, b int64) (int64, error) {
-	return WeeklyChat(ctx, t.tx, a, b)
+	room, err := WeeklyChat(ctx, t.tx, a, b)
+	return room, normalizeSocialError(err)
 }
 func (t *socialTransaction) ActivateMatch(ctx context.Context, id string, room int64, hours, finalHours int) error {
 	_, err := t.tx.Exec(ctx, socialActivateMatchQuery, id, room, hours, finalHours)
@@ -88,10 +89,10 @@ func (t *socialTransaction) SetContinuation(ctx context.Context, id string, user
 func (t *socialTransaction) BothContinue(ctx context.Context, id string) (bool, error) {
 	var both bool
 	err := t.tx.QueryRow(ctx, socialBothContinueQuery, id).Scan(&both)
-	return both, err
+	return both, normalizeSocialError(err)
 }
 func (t *socialTransaction) WeeklyFriends(ctx context.Context, a, b int64) error {
-	return WeeklyFriends(ctx, t.tx, a, b)
+	return normalizeSocialError(WeeklyFriends(ctx, t.tx, a, b))
 }
 func (t *socialTransaction) Unblock(ctx context.Context, id int64, uid string) error {
 	_, err := t.tx.Exec(ctx, socialUnblockQuery, id, uid)
@@ -112,7 +113,7 @@ func (t *socialTransaction) Award(ctx context.Context, id, key string, n int) er
 func (t *socialTransaction) ProfileID(ctx context.Context, uid string) (int64, error) {
 	var id int64
 	err := t.tx.QueryRow(ctx, socialProfileIDQuery, uid).Scan(&id)
-	return id, err
+	return id, normalizeSocialError(err)
 }
 func (t *socialTransaction) LockScheduler(ctx context.Context) error {
 	_, err := t.tx.Exec(ctx, socialLockSchedulerQuery)
@@ -163,3 +164,10 @@ const (
 	socialBlockProfileQuery       = "INSERT INTO profile_block VALUES($1,$2) ON CONFLICT DO NOTHING"
 	socialCancelRelationshipQuery = "UPDATE profile_relationship SET deleted_at=now(),relationships_status='canceled',updated_at=now() WHERE (profile_id_master,profile_id_slave) IN (($1,$2),($2,$1)) AND deleted_at IS NULL"
 )
+
+func normalizeSocialError(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrSocialNotFound
+	}
+	return err
+}

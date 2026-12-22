@@ -10,7 +10,6 @@ import (
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/logging"
-	"kvmm/internal/repository"
 	chusecase "kvmm/internal/usecase/chat"
 
 	"github.com/gorilla/websocket"
@@ -410,7 +409,7 @@ func websocketError(err error) *domain.ErrorResponse {
 		Message: err.Error(),
 	}
 	switch {
-	case errors.Is(err, repository.ErrPrivate):
+	case errors.Is(err, domain.ErrPrivate):
 		response.Code = "privacy_denied"
 		response.Message = "Отправка запрещена настройками приватности"
 	case errors.Is(err, chusecase.ErrUnauthorized):
@@ -424,7 +423,7 @@ func websocketError(err error) *domain.ErrorResponse {
 		response.Code = "not_chat_participant"
 		response.Message = "user is not a chat participant"
 	case errors.Is(err, chusecase.ErrEmptyMessage), errors.Is(err, chusecase.ErrMessageTooLong),
-		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent), errors.Is(err, repository.ErrInvalidAttachment), errors.Is(err, repository.ErrStickerNotFound):
+		errors.Is(err, errChatNotSubscribed), errors.Is(err, errUnknownEvent), errors.Is(err, domain.ErrInvalidAttachment), errors.Is(err, domain.ErrStickerNotFound):
 		return response
 	default:
 		logging.Logger().Error("internal WebSocket error", zap.Error(err))

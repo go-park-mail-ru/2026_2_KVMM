@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	ErrInterestLimit    = errors.New("profile interest limit reached")
-	ErrInterestNotFound = errors.New("profile interest not found")
-	ErrInterestConflict = errors.New("profile interest already exists")
+	ErrInterestLimit    = domain.ErrInterestLimit
+	ErrInterestNotFound = domain.ErrInterestNotFound
+	ErrInterestConflict = domain.ErrInterestConflict
 )
 
 const interestLockQuery = `

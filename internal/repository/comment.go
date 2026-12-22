@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"strconv"
 
 	"kvmm/internal/domain"
@@ -19,7 +18,7 @@ const (
 	listCommentAttachmentsQuery       = `SELECT cm.comment_id,m.uid::text,a.file_name,a.file_size FROM comment_media cm JOIN media m ON m.id=cm.media_id JOIN attachment a ON a.media_id=m.id WHERE cm.comment_id=ANY($1::bigint[]) AND m.deleted_at IS NULL ORDER BY cm.comment_id,m.id`
 )
 
-var ErrInvalidCommentCursor = errors.New("invalid comment cursor")
+var ErrInvalidCommentCursor = domain.ErrInvalidCommentCursor
 
 // CreateComment создаёт комментарий к существующей опубликованной записи.
 func (r *PostRepository) CreateComment(ctx context.Context, postUID string, authorID int64, text string) error {

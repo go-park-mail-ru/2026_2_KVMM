@@ -26,7 +26,7 @@ func NewChatRepository(pool dbPool) *ChatRepository {
 }
 
 var (
-	ErrChatNotFound = errors.New("chat not found")
+	ErrChatNotFound = domain.ErrChatNotFound
 )
 
 const createChatQuery = `

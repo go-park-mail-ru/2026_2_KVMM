@@ -13,10 +13,10 @@ import (
 )
 
 var (
-	ErrPrivate              = errors.New("action restricted by privacy settings")
-	ErrRelationshipNotFound = errors.New("relationship not found")
-	ErrRelationshipConflict = errors.New("profiles already have an active relationship")
-	ErrInvalidRelationship  = errors.New("invalid relationship")
+	ErrPrivate              = domain.ErrPrivate
+	ErrRelationshipNotFound = domain.ErrRelationshipNotFound
+	ErrRelationshipConflict = domain.ErrRelationshipConflict
+	ErrInvalidRelationship  = domain.ErrInvalidRelationship
 )
 
 // RelationshipRepository выполняет SQL-операции со связями профилей

@@ -9,7 +9,6 @@ import (
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 
 	"golang.org/x/crypto/bcrypt"
@@ -18,25 +17,25 @@ import (
 var (
 	ErrUnauthorized         = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF          = sessionusecase.ErrInvalidCSRF
-	ErrProfileNotFound      = repository.ErrProfileNotFound
-	ErrConflict             = repository.ErrProfileConflict
+	ErrProfileNotFound      = domain.ErrProfileNotFound
+	ErrConflict             = domain.ErrProfileConflict
 	ErrEmailConfirm         = errors.New("email change requires confirmation")
-	ErrAvatarLimit          = repository.ErrAvatarLimit
-	ErrAvatarNotFound       = repository.ErrAvatarNotFound
-	ErrInvalidAvatar        = repository.ErrInvalidAvatar
+	ErrAvatarLimit          = domain.ErrAvatarLimit
+	ErrAvatarNotFound       = domain.ErrAvatarNotFound
+	ErrInvalidAvatar        = domain.ErrInvalidAvatar
 	ErrPopularUnavailable   = errors.New("popular profiles repository unavailable")
 	ErrInterestsUnavailable = errors.New("profile interests repository unavailable")
 	ErrInvalidInterest      = errors.New("interest must contain 1 to 64 characters")
-	ErrInterestLimit        = repository.ErrInterestLimit
-	ErrInterestNotFound     = repository.ErrInterestNotFound
-	ErrInterestConflict     = repository.ErrInterestConflict
+	ErrInterestLimit        = domain.ErrInterestLimit
+	ErrInterestNotFound     = domain.ErrInterestNotFound
+	ErrInterestConflict     = domain.ErrInterestConflict
 )
 
 type profileRepository interface {
 	ReadByID(context.Context, int64) (domain.Profile, error)
 	SearchByUUID(context.Context, string) (domain.Profile, error)
 	ReadByLogin(context.Context, string) (domain.Profile, error)
-	Update(context.Context, int64, repository.UpdateProfileParams) (domain.Profile, error)
+	Update(context.Context, int64, domain.UpdateProfileParams) (domain.Profile, error)
 }
 
 type avatarRepository interface {
@@ -250,7 +249,7 @@ func (u *UseCase) Update(
 		return domain.Profile{}, ErrEmailConfirm
 	}
 
-	params := repository.UpdateProfileParams{
+	params := domain.UpdateProfileParams{
 		Nickname:    req.Nickname,
 		PhoneNumber: req.PhoneNumber,
 		ProfileName: req.ProfileName,

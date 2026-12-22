@@ -27,7 +27,7 @@ func (t *socialTransaction) GameQuestions(ctx context.Context, id string, round 
 func (t *socialTransaction) GameProgress(ctx context.Context, id string, round int, user int64) (domain.SocialGameProgress, error) {
 	var p domain.SocialGameProgress
 	err := t.tx.QueryRow(ctx, socialGameProgressQuery, id, round, user).Scan(&p.Self, &p.Guess, &p.Mine, &p.Predicted)
-	return p, err
+	return p, normalizeSocialError(err)
 }
 func (t *socialTransaction) UsedQuestions(ctx context.Context, id string) ([]string, error) {
 	rows, err := t.tx.Query(ctx, socialUsedQuestionsQuery, id)
@@ -54,7 +54,7 @@ func (t *socialTransaction) InsertDailyQuestion(ctx context.Context, id string, 
 func (t *socialTransaction) DailyAnswers(ctx context.Context, id string, day int, user int64, key string) (domain.SocialDailyAnswers, error) {
 	var a domain.SocialDailyAnswers
 	err := t.tx.QueryRow(ctx, socialDailyAnswersQuery, id, day, user, key).Scan(&a.Mine, &a.Peer, &a.XP)
-	return a, err
+	return a, normalizeSocialError(err)
 }
 func (t *socialTransaction) InsertDailyAnswer(ctx context.Context, id string, user int64, day int, value string) error {
 	_, err := t.tx.Exec(ctx, socialInsertDailyAnswerQuery, id, user, day, value)

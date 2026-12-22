@@ -9,7 +9,6 @@ import (
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 
 	"golang.org/x/crypto/bcrypt"
@@ -19,16 +18,16 @@ var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	ErrUnauthorized       = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF        = sessionusecase.ErrInvalidCSRF
-	ErrConflict           = repository.ErrProfileConflict
+	ErrConflict           = domain.ErrProfileConflict
 	ErrInvalidEmailCode   = errors.New("invalid or expired email code")
 	ErrEmailDelivery      = errors.New("email delivery failed")
 )
 
 type profileRepository interface {
-	Create(context.Context, repository.CreateProfileParams) (domain.Profile, error)
+	Create(context.Context, domain.CreateProfileParams) (domain.Profile, error)
 	ReadByID(context.Context, int64) (domain.Profile, error)
-	ReadByLoginAuth(context.Context, string) (repository.AuthProfile, error)
-	Update(context.Context, int64, repository.UpdateProfileParams) (domain.Profile, error)
+	ReadByLoginAuth(context.Context, string) (domain.AuthProfile, error)
+	Update(context.Context, int64, domain.UpdateProfileParams) (domain.Profile, error)
 }
 
 type sessionRepository interface {
@@ -87,7 +86,7 @@ func (unavailableEmailSender) ReserveAuthCode(string) bool {
 func (u *UseCase) Register(ctx context.Context, req domain.RegisterRequest) (domain.AuthResponse, string, error) {
 	if existing, err := u.profiles.ReadByLoginAuth(ctx, req.Nickname); err == nil && existing.Profile.ID > 0 {
 		return domain.AuthResponse{}, "", ErrConflict
-	} else if err != nil && !errors.Is(err, repository.ErrProfileNotFound) {
+	} else if err != nil && !errors.Is(err, domain.ErrProfileNotFound) {
 		logging.LogUseCaseErrorContext(ctx, "auth", "read profile for registration", err)
 		return domain.AuthResponse{}, "", err
 	}
@@ -98,7 +97,7 @@ func (u *UseCase) Register(ctx context.Context, req domain.RegisterRequest) (dom
 		return domain.AuthResponse{}, "", err
 	}
 
-	profile, err := u.profiles.Create(ctx, repository.CreateProfileParams{
+	profile, err := u.profiles.Create(ctx, domain.CreateProfileParams{
 		Nickname:     strings.TrimSpace(req.Nickname),
 		Email:        nil,
 		PasswordHash: string(hash),
@@ -115,7 +114,7 @@ func (u *UseCase) Register(ctx context.Context, req domain.RegisterRequest) (dom
 func (u *UseCase) Login(ctx context.Context, req domain.LoginRequest) (domain.AuthResponse, string, error) {
 	found, err := u.profiles.ReadByLoginAuth(ctx, strings.TrimSpace(req.Login))
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			return domain.AuthResponse{}, "", ErrInvalidCredentials
 		}
 		logging.LogUseCaseErrorContext(ctx, "auth", "read profile for login", err)
@@ -134,7 +133,7 @@ func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.MeRe
 		return domain.MeResponse{}, err
 	}
 	profile, err := u.profiles.ReadByID(ctx, userID)
-	if errors.Is(err, repository.ErrProfileNotFound) {
+	if errors.Is(err, domain.ErrProfileNotFound) {
 		return domain.MeResponse{}, ErrUnauthorized
 	}
 	if err != nil {

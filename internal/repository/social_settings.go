@@ -19,7 +19,7 @@ func (t *socialTransaction) EnsureSettings(ctx context.Context, id int64) error 
 func (t *socialTransaction) ReadSettings(ctx context.Context, id int64) (map[string]any, error) {
 	var out map[string]any
 	err := t.tx.QueryRow(ctx, socialReadSettingsQuery, id).Scan(&out)
-	return out, err
+	return out, normalizeSocialError(err)
 }
 func (t *socialTransaction) UpdateSettings(ctx context.Context, id int64, section string, updates []domain.SocialSettingUpdate, clear bool) error {
 	tables := map[string]string{"general": "profile_settings", "privacy": "profile_privacy", "notifications": "notification_settings", "matching": "matching_settings"}
@@ -46,17 +46,17 @@ func (t *socialTransaction) MarkActive(ctx context.Context, id int64) error {
 func (t *socialTransaction) MatchHistory(ctx context.Context, id int64) ([]map[string]any, error) {
 	var history []map[string]any
 	err := t.tx.QueryRow(ctx, socialMatchHistoryQuery, id).Scan(&history)
-	return history, err
+	return history, normalizeSocialError(err)
 }
 func (t *socialTransaction) ReservedMatch(ctx context.Context, id int64) (string, error) {
 	var mid string
 	err := t.tx.QueryRow(ctx, socialReservedMatchQuery, id).Scan(&mid)
-	return mid, err
+	return mid, normalizeSocialError(err)
 }
 func (t *socialTransaction) MatchView(ctx context.Context, me, peer int64, id string, day int, interests bool) (domain.SocialMatchView, error) {
 	var out domain.SocialMatchView
 	err := t.tx.QueryRow(ctx, socialMatchViewQuery, me, peer, id, day, interests).Scan(&out.Peer, &out.Days, &out.XP, &out.Tasks, &out.Mine, &out.Blocked)
-	return out, err
+	return out, normalizeSocialError(err)
 }
 
 const (

@@ -8,25 +8,24 @@ import (
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
 	ErrUnauthorized            = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF             = sessionusecase.ErrInvalidCSRF
-	ErrCommunityNotFound       = repository.ErrCommunityNotFound
-	ErrCommunityForbidden      = repository.ErrCommunityForbidden
-	ErrCommunityMemberNotFound = repository.ErrCommunityMemberNotFound
-	ErrCommunityConflict       = repository.ErrCommunityConflict
-	ErrProfileNotFound         = repository.ErrProfileNotFound
+	ErrCommunityNotFound       = domain.ErrCommunityNotFound
+	ErrCommunityForbidden      = domain.ErrCommunityForbidden
+	ErrCommunityMemberNotFound = domain.ErrCommunityMemberNotFound
+	ErrCommunityConflict       = domain.ErrCommunityConflict
+	ErrProfileNotFound         = domain.ErrProfileNotFound
 	ErrInvalidCommunity        = errors.New("invalid community data")
-	ErrInvalidAvatar           = repository.ErrInvalidAvatar
+	ErrInvalidAvatar           = domain.ErrInvalidAvatar
 	ErrPopularUnavailable      = errors.New("popular communities repository unavailable")
 	ErrInvalidCommunityTopic   = errors.New("community topic must contain 1 to 64 characters")
-	ErrCommunityTopicLimit     = repository.ErrCommunityTopicLimit
-	ErrCommunityTopicNotFound  = repository.ErrCommunityTopicNotFound
-	ErrCommunityTopicConflict  = repository.ErrCommunityTopicConflict
+	ErrCommunityTopicLimit     = domain.ErrCommunityTopicLimit
+	ErrCommunityTopicNotFound  = domain.ErrCommunityTopicNotFound
+	ErrCommunityTopicConflict  = domain.ErrCommunityTopicConflict
 )
 
 type communityRepository interface {

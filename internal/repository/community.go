@@ -15,10 +15,10 @@ import (
 )
 
 var (
-	ErrCommunityNotFound       = errors.New("community not found")
-	ErrCommunityForbidden      = errors.New("community permission denied")
-	ErrCommunityMemberNotFound = errors.New("community membership not found")
-	ErrCommunityConflict       = errors.New("community name already exists")
+	ErrCommunityNotFound       = domain.ErrCommunityNotFound
+	ErrCommunityForbidden      = domain.ErrCommunityForbidden
+	ErrCommunityMemberNotFound = domain.ErrCommunityMemberNotFound
+	ErrCommunityConflict       = domain.ErrCommunityConflict
 )
 
 const communitySelectColumns = `

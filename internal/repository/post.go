@@ -16,12 +16,12 @@ import (
 )
 
 var (
-	ErrPostNotFound                = errors.New("post not found")
-	ErrPostAlreadyReposted         = errors.New("post is already reposted by this profile")
-	ErrRepostNotFound              = errors.New("active repost not found")
-	ErrInvalidPostAuthor           = errors.New("exactly one post author is required")
-	ErrProfileServiceUnavailable   = errors.New("profile service is unavailable")
-	ErrCommunityServiceUnavailable = errors.New("community service is unavailable")
+	ErrPostNotFound                = domain.ErrPostNotFound
+	ErrPostAlreadyReposted         = domain.ErrPostAlreadyReposted
+	ErrRepostNotFound              = domain.ErrRepostNotFound
+	ErrInvalidPostAuthor           = domain.ErrInvalidPostAuthor
+	ErrProfileServiceUnavailable   = domain.ErrProfileServiceUnavailable
+	ErrCommunityServiceUnavailable = domain.ErrCommunityServiceUnavailable
 )
 
 const postColumns = `
@@ -247,29 +247,13 @@ func NewPostRepository(pool dbPool, profiles profileServiceReader, communities .
 }
 
 // CreatePostParams содержит данные для создания поста
-type CreatePostParams struct {
-	AttachmentUIDs    []string
-	AttachmentOwnerID int64
-	PostText          *string
-	AuthorProfileID   *int64
-	AuthorCommunityID *int64
-}
+type CreatePostParams = domain.CreatePostParams
 
 // UpdatePostParams содержит поля поста, которые нужно изменить
-type UpdatePostParams struct {
-	AttachmentUIDs    []string
-	AttachmentOwnerID int64
-	PostText          *string
-}
+type UpdatePostParams = domain.UpdatePostParams
 
 // CreateSuggestedCommunityPostParams содержит данные предложенной публикации.
-type CreateSuggestedCommunityPostParams struct {
-	AttachmentUIDs []string
-
-	PostText             *string
-	AuthorProfileID      int64
-	SuggestedCommunityID int64
-}
+type CreateSuggestedCommunityPostParams = domain.CreateSuggestedCommunityPostParams
 
 // Create создаёт пост и возвращает созданную запись
 func (r *PostRepository) Create(

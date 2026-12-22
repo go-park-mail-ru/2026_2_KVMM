@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	privacyhandler "kvmm/internal/handler/socialprivacy"
@@ -146,7 +145,7 @@ func (s *Handler) serve(w http.ResponseWriter, r *http.Request) {
 				code = http.StatusTooManyRequests
 			}
 			helpers.WriteError(w, code, "social_error", message)
-		} else if errors.Is(err, pgx.ErrNoRows) {
+		} else if errors.Is(err, domain.ErrSocialNotFound) {
 			helpers.WriteError(w, 404, "not_found", "Запись недоступна")
 		} else {
 			helpers.WriteInternalError(w, "social", err)

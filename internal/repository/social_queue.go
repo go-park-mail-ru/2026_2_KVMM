@@ -22,7 +22,7 @@ func (t *socialTransaction) AdultMessage(ctx context.Context, id int64) (string,
 func (t *socialTransaction) TrySchedulerLock(ctx context.Context) (bool, error) {
 	var locked bool
 	err := t.tx.QueryRow(ctx, socialTrySchedulerLockQuery).Scan(&locked)
-	return locked, err
+	return locked, normalizeSocialError(err)
 }
 func (t *socialTransaction) ExpiredMatches(ctx context.Context) ([]string, error) {
 	rows, err := t.tx.Query(ctx, socialExpiredMatchesQuery)

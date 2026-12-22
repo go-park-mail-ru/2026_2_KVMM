@@ -4,7 +4,6 @@ import (
 	"errors"
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
-	"kvmm/internal/repository"
 	postusecase "kvmm/internal/usecase/post"
 	"net/http"
 	"strconv"
@@ -36,7 +35,7 @@ func (h *PostHandler) Comments(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	result, err := h.useCase.Comments(r.Context(), uid, r.URL.Query().Get("cursor"), limit)
-	if errors.Is(err, repository.ErrInvalidCommentCursor) {
+	if errors.Is(err, domain.ErrInvalidCommentCursor) {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return
 	}

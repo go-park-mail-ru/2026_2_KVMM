@@ -6,17 +6,16 @@ import (
 
 	"kvmm/internal/domain"
 	"kvmm/internal/logging"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
 	ErrUnauthorized   = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF    = sessionusecase.ErrInvalidCSRF
-	ErrChatNotFound   = repository.ErrChatNotFound
-	ErrNotParticipant = repository.ErrNotChatParticipant
-	ErrEmptyMessage   = repository.ErrEmptyMessage
-	ErrMessageTooLong = repository.ErrMessageTooLong
+	ErrChatNotFound   = domain.ErrChatNotFound
+	ErrNotParticipant = domain.ErrNotChatParticipant
+	ErrEmptyMessage   = domain.ErrEmptyMessage
+	ErrMessageTooLong = domain.ErrMessageTooLong
 )
 
 type chatRepository interface {
@@ -29,10 +28,10 @@ type chatRepository interface {
 }
 
 type messageRepository interface {
-	Create(context.Context, repository.CreateMessageParams) (domain.Message, error)
+	Create(context.Context, domain.CreateMessageParams) (domain.Message, error)
 	ListMessages(context.Context, int64, int64, int) (domain.MessagesResponse, error)
 	ListMessagesByUUID(context.Context, string, string, int) (domain.MessagesResponse, error)
-	CreateByUUID(context.Context, repository.CreateMessageByUUIDParams) (domain.Message, error)
+	CreateByUUID(context.Context, domain.CreateMessageByUUIDParams) (domain.Message, error)
 }
 
 // UseCase содержит бизнес-логику личных чатов и сообщений
@@ -222,12 +221,12 @@ func (u *UseCase) Send(
 		return domain.Message{}, err
 	}
 	if req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "" {
-		return domain.Message{}, repository.ErrEmptyMessage
+		return domain.Message{}, domain.ErrEmptyMessage
 	}
 	if len([]rune(*req.MessageText)) > 256 {
-		return domain.Message{}, repository.ErrMessageTooLong
+		return domain.Message{}, domain.ErrMessageTooLong
 	}
-	message, err := u.messages.Create(ctx, repository.CreateMessageParams{
+	message, err := u.messages.Create(ctx, domain.CreateMessageParams{
 		ChatID:      req.ChatID,
 		AuthorID:    userID,
 		MessageText: req.MessageText,
@@ -247,16 +246,16 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 		return domain.Message{}, err
 	}
 	if (req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "") && len(req.AttachmentUIDs) == 0 && req.StickerUID == "" {
-		return domain.Message{}, repository.ErrEmptyMessage
+		return domain.Message{}, domain.ErrEmptyMessage
 	}
 	if req.MessageText != nil && len([]rune(*req.MessageText)) > 256 {
-		return domain.Message{}, repository.ErrMessageTooLong
+		return domain.Message{}, domain.ErrMessageTooLong
 	}
 	if req.MessageText == nil {
 		empty := ""
 		req.MessageText = &empty
 	}
-	params := repository.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText, AttachmentUIDs: req.AttachmentUIDs, StickerUID: req.StickerUID}
+	params := domain.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText, AttachmentUIDs: req.AttachmentUIDs, StickerUID: req.StickerUID}
 	if req.RepostFromUID != nil {
 		params.RepostFromUID = *req.RepostFromUID
 	}
