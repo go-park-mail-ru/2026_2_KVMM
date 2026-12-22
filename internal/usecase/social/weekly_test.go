@@ -9,9 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pashagolub/pgxmock/v4"
 	"kvmm/internal/domain"
+	"kvmm/internal/repository"
 )
 
-func mockWeeklyTx(t *testing.T) (context.Context, pgxmock.PgxPoolIface, pgx.Tx) {
+func mockWeeklyTx(t *testing.T) (context.Context, pgxmock.PgxPoolIface, domain.SocialTransaction) {
 	t.Helper()
 	pool, err := pgxmock.NewPool()
 	if err != nil {
@@ -19,7 +20,7 @@ func mockWeeklyTx(t *testing.T) (context.Context, pgxmock.PgxPoolIface, pgx.Tx) 
 	}
 	pool.ExpectBegin()
 	ctx := context.Background()
-	tx, err := pool.Begin(ctx)
+	tx, err := repository.NewSocialRepository(pool).Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,5 +219,24 @@ func TestWeeklyActionsAndFinalization(t *testing.T) {
 	expectSafe(pool, 1, 2, true)
 	if err := m.play(ctx, tx, opts, input{Round: 0, Action: "unexpected"}); !errors.Is(err, invalid) {
 		t.Fatalf("invalid action: %v", err)
+	}
+}
+
+func TestAcceptMatchLocksChatBeforeActivation(t *testing.T) {
+	ctx, pool, tx := mockWeeklyTx(t)
+	future := time.Now().Add(time.Hour)
+	opts := &options{flags: domain.OnlineConfSnapshot{Flags: map[string]domain.OnlineConfFlagSnapshot{"settings": {Rollout: 100}}}, values: map[string]int{"duration_days": 7, "final_completion_hours": 72}}
+	m := match{ID: "id", Status: "pending", Me: 1, Peer: 2, Expires: future}
+	expectSafe(pool, 1, 2, true)
+	pool.ExpectExec("UPDATE weekly_match_member SET accepted=true").WithArgs("id", int64(1)).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	pool.ExpectQuery("SELECT bool_and").WithArgs("id").WillReturnRows(pgxmock.NewRows([]string{"both"}).AddRow(true))
+	pool.ExpectExec("SELECT pg_advisory_xact_lock\\(hashtextextended").WithArgs("private-chat:1:2").WillReturnResult(pgxmock.NewResult("SELECT", 1))
+	pool.ExpectQuery("SELECT cp1.chat_id").WithArgs(int64(1), int64(2)).WillReturnError(pgx.ErrNoRows)
+	pool.ExpectQuery("INSERT INTO chat DEFAULT VALUES").WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(15)))
+	pool.ExpectExec("INSERT INTO chat_profile").WithArgs([]int64{1, 2}, int64(15)).WillReturnResult(pgxmock.NewResult("INSERT", 2))
+	pool.ExpectExec("UPDATE weekly_match SET status='active'").WithArgs("id", int64(15), 168, 240).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	pool.ExpectExec("UPDATE matching_settings SET next_at").WithArgs(int64(1), int64(2)).WillReturnResult(pgxmock.NewResult("UPDATE", 2))
+	if err := m.accept(ctx, tx, opts); err != nil {
+		t.Fatal(err)
 	}
 }

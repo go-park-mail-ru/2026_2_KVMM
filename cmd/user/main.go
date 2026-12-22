@@ -127,7 +127,7 @@ func main() {
 	userRouter := newUserRouter(profileHTTPHandler, chatHTTPHandler, searchHandler, cfg, attachments, stickers)
 	router.Handle("/", userRouter)
 	server := &http.Server{Addr: cfg.User.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
-	features := social.New(db, repository.NewOnlineConfRepository(db), repository.NewSocialMessageRepository(db))
+	features := social.New(repository.NewSocialRepository(db), repository.NewOnlineConfRepository(db), repository.NewSocialMessageRepository(db))
 	features.SetMessageEditedNotifier(chatHTTPHandler.NotifyMessageEdited)
 	features.SetMessageDeletedNotifier(chatHTTPHandler.NotifyMessageDeleted)
 	workerCtx, stopWorker := context.WithCancel(context.Background())

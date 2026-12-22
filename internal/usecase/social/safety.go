@@ -27,7 +27,7 @@ func (s *Service) safety(ctx context.Context, id int64, o *options, in input) er
 		}
 		peer = m.Peer
 	case "profile":
-		if e = tx.QueryRow(ctx, "SELECT id FROM profile WHERE uid=$1 AND deleted_at IS NULL", in.ID).Scan(&peer); e != nil {
+		if peer, e = tx.ProfileID(ctx, in.ID); e != nil {
 			return e
 		}
 	default:
@@ -36,7 +36,7 @@ func (s *Service) safety(ctx context.Context, id int64, o *options, in input) er
 	if peer == id || peer == 0 {
 		return invalid
 	}
-	if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(79754,13)"); e != nil {
+	if e = tx.LockScheduler(ctx); e != nil {
 		return e
 	}
 	if e = cancelPair(ctx, tx, id, peer, o); e != nil {
@@ -44,14 +44,14 @@ func (s *Service) safety(ctx context.Context, id int64, o *options, in input) er
 	}
 	for _, prefix := range []string{"profile-relationship", "private-chat"} {
 		key := fmt.Sprintf("%s:%d:%d", prefix, min(id, peer), max(id, peer))
-		if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", key); e != nil {
+		if e = tx.LockPair(ctx, key); e != nil {
 			return e
 		}
 	}
-	if _, e = tx.Exec(ctx, "INSERT INTO profile_block VALUES($1,$2) ON CONFLICT DO NOTHING", id, peer); e != nil {
+	if e = tx.BlockProfile(ctx, id, peer); e != nil {
 		return e
 	}
-	if _, e = tx.Exec(ctx, "UPDATE profile_relationship SET deleted_at=now(),relationships_status='canceled',updated_at=now() WHERE (profile_id_master,profile_id_slave) IN (($1,$2),($2,$1)) AND deleted_at IS NULL", id, peer); e != nil {
+	if e = tx.CancelRelationship(ctx, id, peer); e != nil {
 		return e
 	}
 	return tx.Commit(ctx)

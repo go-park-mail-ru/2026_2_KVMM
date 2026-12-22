@@ -3,8 +3,6 @@ package social
 
 import (
 	"context"
-	"fmt"
-	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 	"kvmm/internal/domain"
 	"kvmm/internal/postsconfig"
@@ -25,7 +23,7 @@ type flagReader interface {
 }
 
 type Service struct {
-	db             database
+	db             domain.SocialRepository
 	flags          flagReader
 	messages       messageRepository
 	conf           atomic.Pointer[options]
@@ -79,7 +77,7 @@ func (s *Service) SetMessageEditedNotifier(notify func(int64, string, string, st
 	s.messageEdited = notify
 }
 
-func New(db database, flags flagReader, messages messageRepository) *Service {
+func New(db domain.SocialRepository, flags flagReader, messages messageRepository) *Service {
 	return &Service{db: db, flags: flags, messages: messages}
 }
 func (s *Service) Run(ctx context.Context, log *zap.Logger) {
@@ -111,41 +109,26 @@ var ErrInvalid error = invalid
 var ErrForbidden error = forbidden
 
 type section struct {
-	table  string
 	fields map[string]string
 }
 
 var sections = map[string]section{
-	"general":       {"profile_settings", map[string]string{"theme": "system light dark", "timezone": "tz", "seasonal_effects": "bool", "animations_enabled": "bool"}},
-	"privacy":       {"profile_privacy", map[string]string{"profile_name": "all friends self", "surname": "all friends self", "patronymic": "all friends self", "gender": "all friends self", "age": "all friends self", "birthday": "all friends self", "bio": "all friends self", "city": "all friends self", "education": "all friends self", "workplace": "all friends self", "interests": "all friends self", "friends": "all friends self", "communities": "all friends self", "messages": "all friends nobody", "requests": "all friends nobody"}},
-	"notifications": {"notification_settings", map[string]string{"messages": "bool", "friend_requests": "bool", "likes": "bool", "comments": "bool", "reposts": "bool", "community": "bool", "matching": "bool", "reminders": "bool", "final": "bool"}},
-	"matching":      {"matching_settings", map[string]string{"enabled": "bool", "frequency": "weekly fortnight monthly manual", "mode": "similar mixed surprise", "goal": "friend interests talk", "pace": "daily slow often", "auto_rematch": "bool", "games_enabled": "bool", "paused": "bool", "skip_next": "bool", "use_interests": "bool"}},
+	"general":       {map[string]string{"theme": "system light dark", "timezone": "tz", "seasonal_effects": "bool", "animations_enabled": "bool"}},
+	"privacy":       {map[string]string{"profile_name": "all friends self", "surname": "all friends self", "patronymic": "all friends self", "gender": "all friends self", "age": "all friends self", "birthday": "all friends self", "bio": "all friends self", "city": "all friends self", "education": "all friends self", "workplace": "all friends self", "interests": "all friends self", "friends": "all friends self", "communities": "all friends self", "messages": "all friends nobody", "requests": "all friends nobody"}},
+	"notifications": {map[string]string{"messages": "bool", "friend_requests": "bool", "likes": "bool", "comments": "bool", "reposts": "bool", "community": "bool", "matching": "bool", "reminders": "bool", "final": "bool"}},
+	"matching":      {map[string]string{"enabled": "bool", "frequency": "weekly fortnight monthly manual", "mode": "similar mixed surprise", "goal": "friend interests talk", "pace": "daily slow often", "auto_rematch": "bool", "games_enabled": "bool", "paused": "bool", "skip_next": "bool", "use_interests": "bool"}},
 }
 
-func ensure(ctx context.Context, tx pgx.Tx, id int64) error {
-	for _, key := range []string{"general", "privacy", "notifications", "matching"} {
-		if _, err := tx.Exec(ctx, "INSERT INTO "+sections[key].table+"(profile_id) VALUES($1) ON CONFLICT DO NOTHING", id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 func (s *Service) settings(ctx context.Context, id int64, o *options) (object, error) {
 	tx, e := s.db.Begin(ctx)
 	if e != nil {
 		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	if e = ensure(ctx, tx, id); e != nil {
+	if e = tx.EnsureSettings(ctx, id); e != nil {
 		return nil, e
 	}
-	var out object
-	e = tx.QueryRow(ctx, `SELECT jsonb_build_object('general',to_jsonb(g)-'profile_id','privacy',to_jsonb(p)-'profile_id',
- 'notifications',to_jsonb(n)-'profile_id','matching',to_jsonb(m)-'profile_id',
- 'catalog',ARRAY(SELECT name FROM interest WHERE listed ORDER BY name),
- 'blocks',COALESCE((SELECT jsonb_agg(jsonb_build_object('uid',u.uid,'nickname',u.nickname,'avatar_url',(SELECT media_path FROM profile_avatar a JOIN media f ON f.id=a.media_id WHERE a.profile_id=u.id AND a.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY a.created_at DESC LIMIT 1))) FROM profile_block b JOIN profile u ON b.target_id=u.id WHERE b.owner_id=$1),'[]'))
- FROM profile_settings g JOIN profile_privacy p USING(profile_id) JOIN notification_settings n USING(profile_id)
- JOIN matching_settings m USING(profile_id) WHERE profile_id=$1`, id).Scan(&out)
+	out, e := tx.ReadSettings(ctx, id)
 	if e != nil {
 		return nil, e
 	}
@@ -162,8 +145,7 @@ func (s *Service) save(ctx context.Context, id int64, o *options, key string, ch
 	if !o.flag(id, "settings") {
 		return forbidden
 	}
-	sets := []string{"updated_at=now()"}
-	args := []any{id}
+	var updates []domain.SocialSettingUpdate
 	for field, val := range changes {
 		kind, ok := spec.fields[field]
 		if !ok {
@@ -191,17 +173,17 @@ func (s *Service) save(ctx context.Context, id int64, o *options, key string, ch
 		if field == "seasonal_effects" && !o.flag(id, "snow_enabled") {
 			return forbidden
 		}
-		args = append(args, val)
-		sets = append(sets, fmt.Sprintf("%s=$%d", field, len(args)))
+		updates = append(updates, domain.SocialSettingUpdate{Name: field, Value: val})
 	}
 	tx, e := s.db.Begin(ctx)
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback(ctx)
-	if e = ensure(ctx, tx, id); e != nil {
+	if e = tx.EnsureSettings(ctx, id); e != nil {
 		return e
 	}
+	clearRequested := false
 	if key == "matching" {
 		if changes["enabled"] == true {
 			if err := checkAdult(ctx, tx, id); err != nil {
@@ -212,10 +194,10 @@ func (s *Service) save(ctx context.Context, id int64, o *options, key string, ch
 			if e = cancelOffer(ctx, tx, id, o); e != nil {
 				return e
 			}
-			sets = append(sets, "requested_at=NULL")
+			clearRequested = true
 		}
 	}
-	if _, e = tx.Exec(ctx, "UPDATE "+spec.table+" SET "+strings.Join(sets, ",")+" WHERE profile_id=$1", args...); e != nil {
+	if e = tx.UpdateSettings(ctx, id, key, updates, clearRequested); e != nil {
 		return e
 	}
 	return tx.Commit(ctx)

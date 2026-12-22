@@ -27,7 +27,7 @@ func TestSaveSettingsValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	for _, tc := range []struct {
 		section string
@@ -63,7 +63,7 @@ func TestEditAndDeleteMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	now := time.Now()
 	var edited, deleted bool
@@ -102,7 +102,7 @@ func TestSettingsReadAndScheduling(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	o.values["max_offers_per_week"] = 3
 	s.conf.Store(o)
@@ -140,7 +140,7 @@ func TestBlockProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	if err := s.safety(ctx, 1, enabledSettings(), input{Action: "block", Target: "profile", ID: "bad"}); !errors.Is(err, invalid) {
 		t.Fatalf("invalid=%v", err)
@@ -169,7 +169,7 @@ func TestWeeklyActionRequestAndUnblock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	o.values["max_offers_per_week"] = 3
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
@@ -203,7 +203,7 @@ func TestWeeklyActionDeclineAndUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(pool, nil, repository.NewSocialMessageRepository(pool))
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
 	o := enabledSettings()
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	var cont *bool
@@ -225,6 +225,33 @@ func TestWeeklyActionDeclineAndUnknown(t *testing.T) {
 	pool.ExpectRollback()
 	if err = s.act(ctx, 1, o, input{Action: "unknown", ID: uid}); !errors.Is(err, invalid) {
 		t.Fatalf("unknown=%v", err)
+	}
+	if err = pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBlockProfileRollsBackOnFailure(t *testing.T) {
+	ctx := context.Background()
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s := New(repository.NewSocialRepository(pool), nil, repository.NewSocialMessageRepository(pool))
+	const uid = "550e8400-e29b-41d4-a716-446655440000"
+	pool.ExpectBegin()
+	pool.ExpectQuery("SELECT id FROM profile WHERE uid").WithArgs(uid).WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(2)))
+	pool.ExpectExec("SELECT pg_advisory_xact_lock\\(79754,13\\)").WillReturnResult(pgxmock.NewResult("SELECT", 1))
+	pool.ExpectQuery("SELECT a.match_id::text").WithArgs(int64(1), int64(2)).WillReturnError(pgx.ErrNoRows)
+	pool.ExpectExec("SELECT pg_advisory_xact_lock\\(hashtextextended").WithArgs("profile-relationship:1:2").WillReturnResult(pgxmock.NewResult("SELECT", 1))
+	pool.ExpectExec("SELECT pg_advisory_xact_lock\\(hashtextextended").WithArgs("private-chat:1:2").WillReturnResult(pgxmock.NewResult("SELECT", 1))
+	pool.ExpectExec("INSERT INTO profile_block").WithArgs(int64(1), int64(2)).WillReturnResult(pgxmock.NewResult("INSERT", 1))
+	failure := errors.New("write failed")
+	pool.ExpectExec("UPDATE profile_relationship").WithArgs(int64(1), int64(2)).WillReturnError(failure)
+	pool.ExpectRollback()
+	if err = s.safety(ctx, 1, enabledSettings(), input{Action: "block", Target: "profile", ID: uid}); !errors.Is(err, failure) {
+		t.Fatalf("error=%v", err)
 	}
 	if err = pool.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

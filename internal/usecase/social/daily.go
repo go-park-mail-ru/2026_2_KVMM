@@ -3,7 +3,7 @@ package social
 import (
 	"context"
 	"fmt"
-	"github.com/jackc/pgx/v5"
+	"kvmm/internal/domain"
 	"math/rand/v2"
 	"strings"
 )
@@ -18,8 +18,8 @@ var topics = [][]string{
 }
 
 // Lock the pair before creating the first snapshot, including concurrent GETs.
-func (m match) dayView(ctx context.Context, tx pgx.Tx) (object, error) {
-	if _, e := tx.Exec(ctx, "SELECT id FROM weekly_match WHERE id=$1 FOR UPDATE", m.ID); e != nil {
+func (m match) dayView(ctx context.Context, tx domain.SocialTransaction) (object, error) {
+	if e := tx.LockMatch(ctx, m.ID); e != nil {
 		return nil, e
 	}
 	g, e := m.game(ctx, tx, m.Day)
@@ -32,10 +32,7 @@ func (m match) dayView(ctx context.Context, tx pgx.Tx) (object, error) {
 		if p[0] == "scale" {
 			p = append(p, "1", "2", "3", "4", "5")
 		}
-		if _, e = tx.Exec(ctx, "INSERT INTO weekly_question VALUES($1,$2,1,$3,$4)", m.ID, m.Day, p[1], p[0]); e != nil {
-			return nil, e
-		}
-		if _, e = tx.Exec(ctx, "INSERT INTO weekly_option SELECT $1,$2,1,i,v FROM unnest($3::text[]) WITH ORDINALITY t(v,i)", m.ID, m.Day, p[2:]); e != nil {
+		if e = tx.InsertDailyQuestion(ctx, m.ID, m.Day, p[1], p[0], p[2:]); e != nil {
 			return nil, e
 		}
 		g, e = m.game(ctx, tx, m.Day)
@@ -46,16 +43,11 @@ func (m match) dayView(ctx context.Context, tx pgx.Tx) (object, error) {
 	q := g.Questions[0]
 	q.Reveal = nil
 	out := object{"question": q, "stage": "self"}
-	var mine, peer *string
-	var xp int
-	e = tx.QueryRow(ctx, `SELECT max(coalesce(response,o.label,'')) FILTER(WHERE profile_id=$3),
- max(coalesce(response,o.label,'')) FILTER(WHERE profile_id<>$3),
- coalesce((SELECT amount FROM weekly_match_xp WHERE match_id=$1 AND event_key=$4),0)
- FROM weekly_answer a LEFT JOIN weekly_option o USING(match_id,round_no,position,choice)
- WHERE match_id=$1 AND round_no=$2 AND NOT guess`, m.ID, m.Day, m.Me, fmt.Sprint("task:", m.Day)).Scan(&mine, &peer, &xp)
+	answers, e := tx.DailyAnswers(ctx, m.ID, m.Day, m.Me, fmt.Sprint("task:", m.Day))
 	if e != nil {
 		return nil, e
 	}
+	mine, peer, xp := answers.Mine, answers.Peer, answers.XP
 	switch {
 	case mine != nil && *mine == "" || peer != nil && *peer == "":
 		out["stage"] = "skipped"
@@ -70,7 +62,7 @@ func (m match) dayView(ctx context.Context, tx pgx.Tx) (object, error) {
 	return out, nil
 }
 
-func (m match) answerDay(ctx context.Context, tx pgx.Tx, o *options, in input) error {
+func (m match) answerDay(ctx context.Context, tx domain.SocialTransaction, o *options, in input) error {
 	if in.Guess || in.Action != "answer" && in.Action != "skip" {
 		return invalid
 	}
@@ -105,7 +97,7 @@ func (m match) answerDay(ctx context.Context, tx pgx.Tx, o *options, in input) e
 			return invalid
 		}
 	}
-	if _, e = tx.Exec(ctx, "INSERT INTO weekly_answer(match_id,profile_id,round_no,position,guess,response) VALUES($1,$2,$3,1,false,nullif($4,''))", m.ID, m.Me, m.Day, value); e != nil {
+	if e = tx.InsertDailyAnswer(ctx, m.ID, m.Me, m.Day, value); e != nil {
 		return e
 	}
 	view, e = m.dayView(ctx, tx)

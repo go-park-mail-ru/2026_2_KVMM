@@ -4,7 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"github.com/jackc/pgx/v5"
+	"kvmm/internal/domain"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -27,22 +27,15 @@ type game struct {
 	Total     int        `json:"total"`
 }
 
-func (m match) game(ctx context.Context, tx pgx.Tx, round int) (game, error) {
+func (m match) game(ctx context.Context, tx domain.SocialTransaction, round int) (game, error) {
 	g := game{Round: round, Stage: "start"}
-	rows, e := tx.Query(ctx, `SELECT prompt,format,ARRAY(SELECT label FROM weekly_option o WHERE (o.match_id,o.round_no,o.position)=(q.match_id,q.round_no,q.position) ORDER BY choice),
- ARRAY(SELECT coalesce(choice,0)::int FROM weekly_answer a WHERE (a.match_id,a.round_no,a.position)=(q.match_id,q.round_no,q.position)
- ORDER BY guess,profile_id<>$3)
- FROM weekly_question q WHERE match_id=$1 AND round_no=$2 ORDER BY position`, m.ID, round, m.Me)
+	rows, e := tx.GameQuestions(ctx, m.ID, round, m.Me)
 	if e != nil {
 		return g, e
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var q question
-		var answers []int
-		if e = rows.Scan(&q.Prompt, &q.Format, &q.Choices, &answers); e != nil {
-			return g, e
-		}
+	for _, row := range rows {
+		q := question{Prompt: row.Prompt, Format: row.Format, Choices: row.Choices}
+		answers := row.Answers
 		if len(answers) == 4 {
 			q.Reveal = answers
 			for i := 0; i < 2; i++ {
@@ -56,14 +49,11 @@ func (m match) game(ctx context.Context, tx pgx.Tx, round int) (game, error) {
 		}
 		g.Questions = append(g.Questions, q)
 	}
-	if e = rows.Err(); e != nil || len(g.Questions) == 0 {
-		return g, e
+	if len(g.Questions) == 0 {
+		return g, nil
 	}
-	var self, guess int
-	var mine, predicted bool
-	e = tx.QueryRow(ctx, `SELECT count(DISTINCT profile_id) FILTER(WHERE NOT guess),count(DISTINCT profile_id) FILTER(WHERE guess),
- count(*) FILTER(WHERE profile_id=$3 AND NOT guess)>0,count(*) FILTER(WHERE profile_id=$3 AND guess)>0
- FROM weekly_answer WHERE match_id=$1 AND round_no=$2`, m.ID, round, m.Me).Scan(&self, &guess, &mine, &predicted)
+	progress, e := tx.GameProgress(ctx, m.ID, round, m.Me)
+	self, guess, mine, predicted := progress.Self, progress.Guess, progress.Mine, progress.Predicted
 	switch {
 	case guess == 2:
 		g.Stage = "results"
@@ -88,12 +78,8 @@ func (m match) available(o *options, round int) bool {
 	return round >= 1 && round <= 6 && round < m.Days && m.Status == "active" &&
 		m.End != nil && time.Now().Before(*m.End) && m.Day == round
 }
-func (m match) start(ctx context.Context, tx pgx.Tx, round, count int) error {
-	rows, e := tx.Query(ctx, "SELECT prompt FROM weekly_question WHERE match_id=$1", m.ID)
-	if e != nil {
-		return e
-	}
-	used, e := pgx.CollectRows(rows, pgx.RowTo[string])
+func (m match) start(ctx context.Context, tx domain.SocialTransaction, round, count int) error {
+	used, e := tx.UsedQuestions(ctx, m.ID)
 	if e != nil {
 		return e
 	}
@@ -103,7 +89,7 @@ func (m match) start(ctx context.Context, tx pgx.Tx, round, count int) error {
 	}
 	questions := strings.Split(strings.TrimSpace(bank), "\n")
 	rand.Shuffle(len(questions), func(i, j int) { questions[i], questions[j] = questions[j], questions[i] })
-	batch := &pgx.Batch{}
+	var selected []domain.SocialQuestionInsert
 	pos := 0
 	for _, line := range questions {
 		parts := strings.Split(strings.TrimSpace(line), "|")
@@ -112,8 +98,7 @@ func (m match) start(ctx context.Context, tx pgx.Tx, round, count int) error {
 		}
 		pos++
 		seen[parts[0]] = true
-		batch.Queue("INSERT INTO weekly_question VALUES($1,$2,$3,$4)", m.ID, round, pos, parts[0])
-		batch.Queue("INSERT INTO weekly_option SELECT $1,$2,$3,i,label FROM unnest($4::text[]) WITH ORDINALITY AS t(label,i)", m.ID, round, pos, parts[1:])
+		selected = append(selected, domain.SocialQuestionInsert{Prompt: parts[0], Choices: parts[1:]})
 		if pos == count {
 			break
 		}
@@ -121,9 +106,9 @@ func (m match) start(ctx context.Context, tx pgx.Tx, round, count int) error {
 	if pos != count {
 		return stale
 	}
-	return tx.SendBatch(ctx, batch).Close()
+	return tx.InsertQuestions(ctx, m.ID, round, selected)
 }
-func (m match) play(ctx context.Context, tx pgx.Tx, o *options, in input) error {
+func (m match) play(ctx context.Context, tx domain.SocialTransaction, o *options, in input) error {
 	round := in.Round
 	if !m.available(o, round) || !m.safe(ctx, tx) {
 		return forbidden
@@ -151,7 +136,7 @@ func (m match) play(ctx context.Context, tx pgx.Tx, o *options, in input) error 
 		if n < 0 || n > 4 {
 			return invalid
 		}
-		if _, e = tx.Exec(ctx, `INSERT INTO weekly_answer VALUES($1,$2,$3,$4,$5,NULLIF($6::smallint,0))`, m.ID, m.Me, round, i+1, in.Guess, n); e != nil {
+		if e = tx.InsertGameAnswer(ctx, m.ID, m.Me, round, i+1, in.Guess, n); e != nil {
 			return e
 		}
 	}
