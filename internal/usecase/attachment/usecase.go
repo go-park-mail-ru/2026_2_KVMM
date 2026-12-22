@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 
 	"kvmm/internal/domain"
 	sessionusecase "kvmm/internal/usecase/session"
@@ -20,9 +19,14 @@ var (
 
 const MaxSize = domain.MaxAttachmentSize
 
+type Content interface {
+	io.ReadSeekCloser
+	io.ReaderAt
+}
+
 type repository interface {
 	Create(context.Context, int64, string, io.Reader) (domain.Attachment, error)
-	Open(context.Context, string, int64) (*os.File, domain.Attachment, error)
+	Open(context.Context, string, int64) (Content, domain.Attachment, error)
 }
 type UseCase struct {
 	repo     repository
@@ -48,7 +52,7 @@ func (u *UseCase) Upload(ctx context.Context, token, csrf string, open func() (i
 }
 
 // Download разрешает анонимный доступ только к общедоступным вложениям.
-func (u *UseCase) Download(ctx context.Context, token, uid string) (*os.File, domain.Attachment, error) {
+func (u *UseCase) Download(ctx context.Context, token, uid string) (Content, domain.Attachment, error) {
 	var viewer int64
 	if token != "" {
 		viewer, _, _ = u.sessions.Read(token)

@@ -51,7 +51,7 @@ func TestDecodeWeeklyAction(t *testing.T) {
 func TestSocialFeatureGatesAndAuthorization(t *testing.T) {
 	s := socialusecase.New(nil, nil, nil)
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(202) })
-	h := New(s, session.New(privacySession{}), nil).Handler(next)
+	h := New(s, session.New(privacySession{})).Handler(next)
 	run := func(method, path, cookie, csrf, body string) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if cookie != "" {

@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	privacyhandler "kvmm/internal/handler/socialprivacy"
-	privacyusecase "kvmm/internal/usecase/socialprivacy"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,15 +12,15 @@ import (
 
 	"go.uber.org/zap"
 
+	"kvmm/internal/authgrpc"
 	"kvmm/internal/config"
 	"kvmm/internal/handler/relationship"
+	privacyhandler "kvmm/internal/handler/socialprivacy"
 	"kvmm/internal/httpapi"
 	"kvmm/internal/logging"
 	"kvmm/internal/repository"
 	relationshipusecase "kvmm/internal/usecase/relationship"
 	sessionusecase "kvmm/internal/usecase/session"
-
-	"kvmm/internal/authgrpc"
 )
 
 var (
@@ -87,7 +85,7 @@ func main() {
 	}
 
 	serverErrors := make(chan error, 1)
-	server.Handler = privacyhandler.Protect(server.Handler, privacyusecase.New(repository.NewSocialPrivacyRepository(database)), sessionReader)
+	server.Handler = privacyhandler.Protect(server.Handler, sessionReader)
 	go func() {
 		serverErrors <- server.ListenAndServe()
 	}()

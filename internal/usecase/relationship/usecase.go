@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -59,7 +59,7 @@ func (u *UseCase) Create(
 	}
 	relationship, err := u.relationships.Create(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "create relationship", err)
+		report.Failure(ctx, "relationship", "create relationship", err)
 	}
 	return relationship, err
 }
@@ -75,7 +75,7 @@ func (u *UseCase) CreateByUID(ctx context.Context, sessionToken, csrfToken strin
 	}
 	relationship, err := u.relationships.CreateByUUID(withViewer(ctx, userID), userID, req.ProfileUIDSlave, req.RelationshipsType)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "create relationship", err)
+		report.Failure(ctx, "relationship", "create relationship", err)
 	}
 	return relationship, err
 }
@@ -97,7 +97,7 @@ func (u *UseCase) List(
 	}
 	response, err := u.relationships.List(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationships", err)
+		report.Failure(ctx, "relationship", "list relationships", err)
 	}
 	return response, err
 }
@@ -110,7 +110,7 @@ func (u *UseCase) Types(ctx context.Context, sessionToken string) (domain.Relati
 	}
 	types, err := u.relationships.Types(ctx, userID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship types", err)
+		report.Failure(ctx, "relationship", "list relationship types", err)
 	}
 	return types, err
 }
@@ -134,7 +134,7 @@ func (u *UseCase) Requests(
 	}
 	response, err := u.relationships.Requests(withViewer(ctx, userID), userID, typeName, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship requests", err)
+		report.Failure(ctx, "relationship", "list relationship requests", err)
 	}
 	return response, err
 }
@@ -152,7 +152,7 @@ func (u *UseCase) Suggestions(
 	}
 	response, err := u.relationships.Suggestions(withViewer(ctx, userID), userID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship suggestions", err)
+		report.Failure(ctx, "relationship", "list relationship suggestions", err)
 	}
 	return response, err
 }
@@ -173,7 +173,7 @@ func (u *UseCase) Accept(
 	}
 	relationship, err := u.relationships.Accept(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "accept relationship", err)
+		report.Failure(ctx, "relationship", "accept relationship", err)
 	}
 	return relationship, err
 }
@@ -206,7 +206,7 @@ func (u *UseCase) Cancel(
 	}
 	relationship, err := u.relationships.Cancel(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "cancel relationship", err)
+		report.Failure(ctx, "relationship", "cancel relationship", err)
 	}
 	return relationship, err
 }

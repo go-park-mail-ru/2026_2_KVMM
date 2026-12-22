@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"kvmm/internal/domain"
+	"kvmm/internal/storage"
 	onlineconfusecase "kvmm/internal/usecase/onlineconf"
 	sessionusecase "kvmm/internal/usecase/session"
 	stickerusecase "kvmm/internal/usecase/sticker"
@@ -66,7 +67,7 @@ func TestStickerPackCreateAuthorization(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &stickerRepoStub{}
 			h := NewHandler(stickerAuthStub{err: tc.err})
-			h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{err: tc.err}, stickerusecase.NewAdmin(repo, t.TempDir()), nil))
+			h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{err: tc.err}, stickerusecase.NewAdmin(repo, storage.StickerDirectory(t.TempDir())), nil))
 			w := httptest.NewRecorder()
 			h.CreateStickerPack(w, stickerRequest(t))
 			if w.Code != tc.status || repo.called {
@@ -76,7 +77,7 @@ func TestStickerPackCreateAuthorization(t *testing.T) {
 	}
 	repo := &stickerRepoStub{}
 	h := NewHandler(stickerAuthStub{})
-	h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{}, stickerusecase.NewAdmin(repo, t.TempDir()), nil))
+	h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{}, stickerusecase.NewAdmin(repo, storage.StickerDirectory(t.TempDir())), nil))
 	w := httptest.NewRecorder()
 	h.CreateStickerPack(w, stickerRequest(t))
 	if w.Code != http.StatusCreated || !repo.called {

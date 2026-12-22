@@ -3,6 +3,8 @@ package domain
 import "errors"
 
 var (
+	ErrSessionNotFound             = errors.New("session not found")
+	ErrInvalidCSRF                 = errors.New("invalid csrf token")
 	ErrAvatarLimit                 = errors.New("avatar limit reached")
 	ErrAvatarNotFound              = errors.New("avatar not found")
 	ErrChatNotFound                = errors.New("chat not found")

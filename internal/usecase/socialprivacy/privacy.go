@@ -2,11 +2,9 @@ package socialprivacy
 
 import (
 	"context"
-	"kvmm/internal/domain"
-	"strings"
-)
 
-type object = map[string]any
+	"kvmm/internal/domain"
+)
 
 type policyRepository interface {
 	Policies(context.Context, int64, []string) ([]domain.SocialPrivacyPolicy, error)
@@ -16,149 +14,82 @@ type UseCase struct{ policies policyRepository }
 
 func New(policies policyRepository) *UseCase { return &UseCase{policies: policies} }
 
-func walk(data any, visit func(object)) {
-	switch node := data.(type) {
-	case object:
-		visit(node)
-		for _, v := range node {
-			walk(v, visit)
-		}
-	case []any:
-		for _, v := range node {
-			walk(v, visit)
-		}
+// CanView проверяет поле профиля для зрителя; отсутствие политики закрывает доступ.
+func (u *UseCase) CanView(ctx context.Context, viewer int64, uid, preview, field string) (bool, error) {
+	policies, err := u.policies.Policies(ctx, viewer, []string{uid})
+	if err != nil {
+		return false, err
 	}
-}
-func subject(node object) string {
-	if _, ok := node["nickname"]; ok {
-		uid, _ := node["uid"].(string)
-		return uid
+	if len(policies) == 0 {
+		return false, nil
 	}
-	if _, ok := node["interests"]; ok {
-		uid, _ := node["profile_uid"].(string)
-		return strings.ToLower(uid)
-	}
-	uid, _ := node["author_profile_uid"].(string)
-	return uid
+	return policies[0].WithPreview(preview).CanView(field), nil
 }
 
-func (u *UseCase) Project(ctx context.Context, path, preview string, data any, viewerID func() int64) bool {
-	var ids []string
-	walk(data, func(o object) {
-		if uid := subject(o); uid != "" {
-			ids = append(ids, uid)
-		}
-	})
-	var subscriptions string
-	if rest, ok := strings.CutPrefix(path, "/api/communities/subscriptions/"); ok {
-		subscriptions = strings.ToLower(rest)
-		ids = append(ids, subscriptions)
+// ProjectShortProfiles применяет правила ко всем вложенным карточкам одним запросом.
+func (u *UseCase) ProjectShortProfiles(ctx context.Context, viewer domain.PrivacyViewer, profiles []domain.ShortProfile) ([]domain.ShortProfile, error) {
+	if len(profiles) == 0 {
+		return profiles, nil
 	}
-	if len(ids) == 0 {
-		return true
+	ids := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		ids = append(ids, profile.UID)
 	}
-	viewer := viewerID()
-	items, err := u.policies.Policies(ctx, viewer, ids)
+	policies, err := u.policies.Policies(ctx, viewer.ID, ids)
 	if err != nil {
-		return false
+		return nil, err
 	}
-	policies := map[string]domain.SocialPrivacyPolicy{}
-	for _, item := range items {
-		p := item.WithPreview(preview)
-		policies[item.UID] = p
+	byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
+	for _, policy := range policies {
+		byUID[policy.UID] = policy
 	}
-	if subscriptions != "" {
-		p, ok := policies[subscriptions]
-		if !ok || !p.CanView("communities") {
-			if o, ok := data.(object); ok {
-				clear(o)
-				o["communities"] = []any{}
-				o["has_more"] = false
-			}
-		}
-	}
-	walk(data, func(o object) {
-		uid := subject(o)
-		if uid == "" {
-			return
-		}
-		p, ok := policies[uid]
+	out := make([]domain.ShortProfile, len(profiles))
+	for i, profile := range profiles {
+		policy, ok := byUID[profile.UID]
 		if !ok {
-			p.Blocked = true
+			policy = domain.SocialPrivacyPolicy{Blocked: true}
 		}
-		if p.Blocked {
-			for _, key := range []string{"online", "is_online", "last_seen", "last_active", "age", "common_count"} {
-				delete(o, key)
-			}
-			if _, ok := o["nickname"]; ok {
-				o["interaction_disabled"] = true
-				if p.Mine {
-					o["blocked_by_me"] = true
-				}
-			}
-		}
-		if !p.Owner {
-			delete(o, "email")
-			delete(o, "phone_number")
-		}
-		for _, key := range []string{"profile_name", "surname", "patronymic", "gender", "birthday", "bio", "city", "education", "workplace"} {
-			if !p.CanView(key) {
-				delete(o, key)
-			}
-		}
-		if _, ok := o["nickname"]; ok && path == "/api/profiles/find" && p.Age != nil && p.CanView("age") {
-			o["age"] = *p.Age
-		}
-		if _, ok := o["interests"]; ok && !p.CanView("interests") {
-			o["interests"] = []any{}
-		}
-		if author, ok := o["author"].(object); ok && author["type"] != "community" && (!p.CanView("surname") || !p.CanView("profile_name")) {
-			author["name"] = p.Nickname
-		}
-		if nested, ok := o["profile"].(object); ok && !policies[subject(nested)].CanView("friends") {
-			delete(o, "common_count")
-		}
-	})
-	if path == "/api/profiles/popular" || path == "/api/relationships/suggestions" || path == "/api/profiles/search" {
-		if o, ok := data.(object); ok {
-			if list, ok := o["profiles"].([]any); ok {
-				keep := list[:0]
-				for _, v := range list {
-					u, _ := v.(object)
-					if nested, ok := u["profile"].(object); ok {
-						u = nested
-					}
-					if !policies[subject(u)].Blocked {
-						keep = append(keep, v)
-					}
-				}
-				o["profiles"] = keep
-			}
-		}
+		out[i] = policy.ProjectShortProfile(profile, viewer.Preview)
 	}
-	if path == "/api/profiles/search" {
-		if o, ok := data.(object); ok {
-			q, _ := o["query"].(string)
-			list, _ := o["profiles"].([]any)
-			out := []any{}
-			for _, v := range list {
-				u, _ := v.(object)
-				p := policies[subject(u)]
-				if !p.CanView("profile_name") || !p.CanView("surname") || !p.CanView("patronymic") {
-					var visible string
-					for _, k := range []string{"nickname", "profile_name", "surname", "patronymic"} {
-						if s, ok := u[k].(string); ok {
-							visible += s + " "
-						}
-					}
-					if !strings.Contains(strings.ToLower(visible), strings.ToLower(q)) {
-						continue
-					}
-				}
-				out = append(out, v)
-			}
-			o["profiles"] = out
-		}
+	return out, nil
+}
+
+func (u *UseCase) VisibleProfiles(ctx context.Context, profiles []domain.Profile, viewerID int64, preview string) ([]domain.VisibleProfile, error) {
+	if len(profiles) == 0 {
+		return []domain.VisibleProfile{}, nil
 	}
-	return true
+	uids := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		uids = append(uids, profile.UID)
+	}
+	policies, err := u.policies.Policies(ctx, viewerID, uids)
+	if err != nil {
+		return nil, err
+	}
+	byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
+	for _, policy := range policies {
+		byUID[policy.UID] = policy
+	}
+	out := make([]domain.VisibleProfile, 0, len(profiles))
+	for _, profile := range profiles {
+		policy, ok := byUID[profile.UID]
+		if !ok {
+			policy = domain.SocialPrivacyPolicy{Blocked: true}
+		}
+		out = append(out, policy.ProjectProfile(profile, preview))
+	}
+	return out, nil
+}
+
+// ProjectPublicProfile применяет политику приватности к карточке профиля.
+func (u *UseCase) ProjectPublicProfile(ctx context.Context, profile domain.Profile, viewerID int64, preview string) (domain.Profile, error) {
+	policies, err := u.policies.Policies(ctx, viewerID, []string{profile.UID})
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	policy := domain.SocialPrivacyPolicy{Blocked: true}
+	if len(policies) > 0 {
+		policy = policies[0]
+	}
+	return policy.ProjectProfile(profile, preview).Profile, nil
 }

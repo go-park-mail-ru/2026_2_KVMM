@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"kvmm/internal/domain"
 	"kvmm/internal/usecase/session"
 )
 
@@ -24,23 +25,28 @@ func (privacySession) ValidateCSRF(_, token string) error {
 	return nil
 }
 
-func TestProtectHTTPResponses(t *testing.T) {
-	sessions := session.New(privacySession{})
+func TestViewerBeforeHandler(t *testing.T) {
 	for _, tc := range []struct {
-		name, path, contentType, body string
-		status, want                  int
-		cache                         string
-	}{{"media passthrough", "/api/media/a", "image/png", "image", 200, 200, ""}, {"json success", "/api/feed", "application/json", `{"posts":[]}`, 200, 200, "private, no-store"}, {"json created", "/api/posts", "application/json", `{"ok":true}`, 201, 201, "private, no-store"}, {"malformed", "/api/feed", "application/json", `{`, 200, 500, ""}, {"upstream error", "/api/feed", "application/json", `{"error":"x"}`, 404, 404, ""}, {"other content", "/api/feed", "text/plain", "text", 200, 200, ""}} {
-		t.Run(tc.name, func(t *testing.T) {
-			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", tc.contentType)
-				w.WriteHeader(tc.status)
-				_, _ = w.Write([]byte(tc.body))
+		path, token string
+		id          int64
+		public      bool
+	}{
+		{"/api/feed", "valid", 7, true}, {"/api/posts", "invalid", 0, true}, {"/api/profiles/popular", "", 0, true}, {"/api/media/a", "valid", 0, false}, {"/api/chats/ws", "", 0, false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				viewer, ok := domain.PrivacyViewerFromContext(r.Context())
+				if ok != tc.public || viewer.ID != tc.id || ok && viewer.Preview != "friend" {
+					t.Fatalf("viewer=%+v present=%v", viewer, ok)
+				}
+				w.WriteHeader(http.StatusCreated)
 			})
+			req := httptest.NewRequest("GET", tc.path+"?preview=friend", nil)
+			req.AddCookie(&http.Cookie{Name: "session_id", Value: tc.token})
 			w := httptest.NewRecorder()
-			Protect(next, nil, sessions).ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
-			if w.Code != tc.want || w.Header().Get("Cache-Control") != tc.cache {
-				t.Fatalf("status=%d cache=%q body=%s", w.Code, w.Header().Get("Cache-Control"), w.Body.String())
+			Protect(handler, session.New(privacySession{})).ServeHTTP(w, req)
+			if w.Code != 201 || (w.Header().Get("Cache-Control") == "private, no-store") != tc.public {
+				t.Fatal(w.Result())
 			}
 		})
 	}

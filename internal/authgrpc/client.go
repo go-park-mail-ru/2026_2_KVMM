@@ -8,8 +8,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+
 	authv1 "kvmm/api/gen/auth/v1"
-	"kvmm/internal/repository"
+	"kvmm/internal/domain"
 )
 
 type Client struct {
@@ -31,7 +32,7 @@ func (c *Client) Read(token string) (int64, string, error) {
 	response, err := c.client.ReadSession(ctx, &authv1.ReadSessionRequest{Token: token})
 	if err != nil {
 		if status.Code(err) == codes.Unauthenticated {
-			return 0, "", repository.ErrSessionNotFound
+			return 0, "", domain.ErrSessionNotFound
 		}
 		return 0, "", err
 	}
@@ -45,7 +46,7 @@ func (c *Client) ValidateCSRF(token, csrf string) error {
 		return err
 	}
 	if !response.GetValid() {
-		return repository.ErrInvalidCSRF
+		return domain.ErrInvalidCSRF
 	}
 	return nil
 }

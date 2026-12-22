@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-
 	"golang.org/x/crypto/bcrypt"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/usecase/report"
 )
 
 const (
@@ -39,7 +39,7 @@ func (u *UseCase) RequestRegisterEmailCode(ctx context.Context, email string) er
 		u.sender.ReserveAuthCode(email)
 		return nil
 	} else if !errors.Is(err, domain.ErrProfileNotFound) {
-		logging.LogUseCaseErrorContext(ctx, "auth", "check registration email", err)
+		report.Failure(ctx, "auth", "check registration email", err)
 		return err
 	}
 	return u.sendEmailCode(ctx, email, registerEmailPurpose, 0)
@@ -71,10 +71,10 @@ func (u *UseCase) RegisterByEmail(ctx context.Context, req domain.RegisterByEmai
 		PasswordHash: string(hash),
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "register by email", err)
+		report.Failure(ctx, "auth", "register by email", err)
 		return domain.AuthResponse{}, "", err
 	}
-	return u.createAuthResponse(ctx, profile)
+	return u.finishRegistration(ctx, profile)
 }
 
 // RequestLoginEmailCode отправляет код входа существующему пользователю
@@ -86,7 +86,7 @@ func (u *UseCase) RequestLoginEmailCode(ctx context.Context, email string) error
 			u.sender.ReserveAuthCode(email)
 			return nil
 		}
-		logging.LogUseCaseErrorContext(ctx, "auth", "check login email", err)
+		report.Failure(ctx, "auth", "check login email", err)
 		return err
 	}
 	return u.sendEmailCode(ctx, email, loginEmailPurpose, profile.Profile.ID)
@@ -115,7 +115,7 @@ func (u *UseCase) RequestEmailChange(ctx context.Context, sessionToken, csrfToke
 	if profile, readErr := u.profiles.ReadByLoginAuth(ctx, email); readErr == nil && profile.Profile.ID != userID {
 		return ErrConflict
 	} else if readErr != nil && !errors.Is(readErr, domain.ErrProfileNotFound) {
-		logging.LogUseCaseErrorContext(ctx, "auth", "check new email", readErr)
+		report.Failure(ctx, "auth", "check new email", readErr)
 		return readErr
 	}
 	return u.sendEmailCode(ctx, email, changeEmailPurpose, userID)
@@ -133,7 +133,7 @@ func (u *UseCase) ConfirmEmailChange(ctx context.Context, sessionToken, csrfToke
 	}
 	profile, err := u.profiles.Update(ctx, userID, domain.UpdateProfileParams{Email: &email})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "confirm email change", err)
+		report.Failure(ctx, "auth", "confirm email change", err)
 	}
 	return profile, err
 }
@@ -145,7 +145,7 @@ func (u *UseCase) sendEmailCode(ctx context.Context, email, purpose string, user
 		return err
 	}
 	if err := u.sender.SendAuthCode(email, code); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "send email code", err)
+		report.Failure(ctx, "auth", "send email code", err)
 		return fmt.Errorf("%w: %v", ErrEmailDelivery, err)
 	}
 

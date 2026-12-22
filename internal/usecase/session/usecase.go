@@ -1,9 +1,10 @@
 package session
 
 import (
+	"context"
 	"errors"
 
-	"kvmm/internal/logging"
+	"kvmm/internal/usecase/report"
 )
 
 var (
@@ -36,7 +37,7 @@ func (u *UseCase) Read(token string) (int64, string, error) {
 	userID, csrfToken, err := u.reader.Read(token)
 	if err != nil || userID <= 0 {
 		if err != nil {
-			logging.LogUseCaseError("session", "read session", err)
+			report.Failure(context.Background(), "session", "read session", err)
 		}
 		return 0, "", ErrUnauthorized
 	}
@@ -53,4 +54,9 @@ func (u *UseCase) Authorize(token, csrfToken string) (int64, error) {
 		return 0, ErrInvalidCSRF
 	}
 	return userID, nil
+}
+
+// ValidateCSRF preserves storage errors for the internal session service.
+func (u *UseCase) ValidateCSRF(token, csrf string) error {
+	return u.reader.ValidateCSRF(token, csrf)
 }

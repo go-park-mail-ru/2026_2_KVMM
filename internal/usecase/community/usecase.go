@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -62,7 +62,15 @@ type popularCommunityRepository interface {
 	ListPopular(context.Context, string, int) (domain.CommunityPage, error)
 }
 
+type searchIndex interface {
+	IndexCommunity(context.Context, domain.Community) error
+	DeleteDocument(context.Context, string, string) error
+}
+
+func (u *CommunityUseCase) SetSearchIndex(index searchIndex) { u.index = index }
+
 type CommunityUseCase struct {
+	index       searchIndex
 	communities communityRepository
 	sessions    *sessionusecase.UseCase
 	profiles    subscriberProfileReader
@@ -88,7 +96,9 @@ func (u *CommunityUseCase) Create(ctx context.Context, session, csrf string, req
 	}
 	community, err := u.communities.Create(ctx, userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "create", err)
+		report.Failure(ctx, "community", "create", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.index.IndexCommunity(ctx, community))
 	}
 	return community, err
 }
@@ -96,7 +106,7 @@ func (u *CommunityUseCase) Create(ctx context.Context, session, csrf string, req
 func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domain.CommunityDetails, error) {
 	community, err := u.communities.Read(ctx, uid)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "read", err)
+		report.Failure(ctx, "community", "read", err)
 		return domain.CommunityDetails{}, err
 	}
 	details := domain.CommunityDetails{Community: community}
@@ -120,7 +130,7 @@ func (u *CommunityUseCase) Read(ctx context.Context, uid, session string) (domai
 func (u *CommunityUseCase) List(ctx context.Context, cursor string, limit int) (domain.CommunityPage, error) {
 	page, err := u.communities.List(ctx, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list", err)
+		report.Failure(ctx, "community", "list", err)
 	}
 	return page, err
 }
@@ -133,7 +143,7 @@ func (u *CommunityUseCase) Popular(ctx context.Context, cursor string, limit int
 	}
 	page, err := repository.ListPopular(ctx, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list popular", err)
+		report.Failure(ctx, "community", "list popular", err)
 	}
 	return page, err
 }
@@ -162,7 +172,9 @@ func (u *CommunityUseCase) Update(ctx context.Context, session, csrf, uid string
 	}
 	community, err := u.communities.Update(ctx, userID, uid, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "update", err)
+		report.Failure(ctx, "community", "update", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.index.IndexCommunity(ctx, community))
 	}
 	return community, err
 }
@@ -173,7 +185,9 @@ func (u *CommunityUseCase) Delete(ctx context.Context, session, csrf, uid string
 		return err
 	}
 	if err = u.communities.Delete(ctx, userID, uid); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "delete", err)
+		report.Failure(ctx, "community", "delete", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.index.DeleteDocument(ctx, "communities", uid))
 	}
 	return err
 }
@@ -184,7 +198,7 @@ func (u *CommunityUseCase) Subscribe(ctx context.Context, session, csrf, uid str
 		return err
 	}
 	if err = u.communities.Subscribe(ctx, userID, uid); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "subscribe", err)
+		report.Failure(ctx, "community", "subscribe", err)
 	}
 	return err
 }
@@ -195,7 +209,7 @@ func (u *CommunityUseCase) Unsubscribe(ctx context.Context, session, csrf, uid s
 		return err
 	}
 	if err = u.communities.Unsubscribe(ctx, userID, uid); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "unsubscribe", err)
+		report.Failure(ctx, "community", "unsubscribe", err)
 	}
 	return err
 }
@@ -221,7 +235,7 @@ func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, commu
 		return err
 	}
 	if err = u.communities.AssignAdmin(ctx, ownerID, profileUID, communityUID, grant); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "change admin role", err)
+		report.Failure(ctx, "community", "change admin role", err)
 	}
 	return err
 }
@@ -241,7 +255,7 @@ func (u *CommunityUseCase) ListAdmins(ctx context.Context, session, communityUID
 	}
 	admins, err := u.communities.ListAdmins(communityViewerContext(ctx, profileID), communityUID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list admins", err)
+		report.Failure(ctx, "community", "list admins", err)
 	}
 	return admins, err
 }
@@ -254,7 +268,9 @@ func (u *CommunityUseCase) UploadAvatar(ctx context.Context, session, csrf, comm
 	}
 	avatar, err := u.communities.CreateAvatar(ctx, profileID, communityUID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "upload avatar", err)
+		report.Failure(ctx, "community", "upload avatar", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.refreshCommunity(ctx, communityUID, session))
 	}
 	return avatar, err
 }
@@ -266,7 +282,7 @@ func (u *CommunityUseCase) Subscriptions(ctx context.Context, session, cursor st
 	}
 	page, err := u.communities.ListSubscriptions(ctx, profileID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list subscriptions", err)
+		report.Failure(ctx, "community", "list subscriptions", err)
 	}
 	return page, err
 }
@@ -275,7 +291,7 @@ func (u *CommunityUseCase) Subscriptions(ctx context.Context, session, cursor st
 func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID, cursor string, limit int, privacy ...string) (domain.CommunityPage, error) {
 	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "read subscription profile", err)
+		report.Failure(ctx, "community", "read subscription profile", err)
 		return domain.CommunityPage{}, err
 	}
 	var viewer int64
@@ -290,7 +306,7 @@ func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID,
 	}
 	page, err := u.communities.ListVisibleSubscriptions(ctx, profileUID, profileID, viewer, preview, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list profile subscriptions", err)
+		report.Failure(ctx, "community", "list profile subscriptions", err)
 	}
 	return page, err
 }
@@ -299,12 +315,12 @@ func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID,
 func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor string, limit int, privacy ...string) (domain.CommunitySubscribersResponse, error) {
 	communityID, err := u.communities.CommunityIDByUID(ctx, communityUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "read subscribers community", err)
+		report.Failure(ctx, "community", "read subscribers community", err)
 		return domain.CommunitySubscribersResponse{}, err
 	}
 	ids, nextCursor, hasMore, err := u.communities.ListSubscriberIDs(ctx, communityID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list subscriber ids", err)
+		report.Failure(ctx, "community", "list subscriber ids", err)
 		return domain.CommunitySubscribersResponse{}, err
 	}
 	var viewerID int64
@@ -320,7 +336,7 @@ func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor
 	visible, err := u.profiles.GetVisibleProfilesByIDs(ctx, ids, viewerID, preview)
 
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "read subscriber profiles", err)
+		report.Failure(ctx, "community", "read subscriber profiles", err)
 		return domain.CommunitySubscribersResponse{}, err
 	}
 	byID := make(map[int64]domain.VisibleProfile, len(visible))
@@ -356,7 +372,7 @@ func (u *CommunityUseCase) Topics(ctx context.Context, communityUID string) (dom
 	}
 	response, err := u.topics.List(ctx, strings.TrimSpace(communityUID))
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "list topics", err)
+		report.Failure(ctx, "community", "list topics", err)
 	}
 	return response, err
 }
@@ -376,7 +392,7 @@ func (u *CommunityUseCase) AddTopic(ctx context.Context, session, csrf, communit
 	}
 	topic, err := u.topics.Create(ctx, profileID, communityUID, name)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "create topic", err)
+		report.Failure(ctx, "community", "create topic", err)
 	}
 	return topic, err
 }
@@ -392,7 +408,7 @@ func (u *CommunityUseCase) DeleteTopic(ctx context.Context, session, csrf, commu
 	}
 	err = u.topics.Delete(ctx, profileID, communityUID, strings.TrimSpace(topicUID))
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "community", "delete topic", err)
+		report.Failure(ctx, "community", "delete topic", err)
 	}
 	return err
 }
@@ -404,4 +420,12 @@ func communityViewerContext(ctx context.Context, id int64) context.Context {
 	}
 	viewer.ID = id
 	return domain.WithPrivacyViewer(ctx, viewer)
+}
+
+func (u *CommunityUseCase) refreshCommunity(ctx context.Context, uid, session string) error {
+	details, err := u.Read(ctx, uid, session)
+	if err != nil {
+		return err
+	}
+	return u.index.IndexCommunity(ctx, details.Community)
 }

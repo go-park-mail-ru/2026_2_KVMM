@@ -5,8 +5,9 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
 	authv1 "kvmm/api/gen/auth/v1"
-	"kvmm/internal/repository"
+	"kvmm/internal/domain"
 )
 
 type sessionReader interface {
@@ -31,7 +32,7 @@ func (s *Server) ReadSession(_ context.Context, req *authv1.ReadSessionRequest) 
 
 func (s *Server) ValidateCSRF(_ context.Context, req *authv1.ValidateCSRFRequest) (*authv1.ValidateCSRFResponse, error) {
 	if err := s.sessions.ValidateCSRF(req.GetToken(), req.GetCsrfToken()); err != nil {
-		if err == repository.ErrInvalidCSRF || err == repository.ErrSessionNotFound {
+		if err == domain.ErrInvalidCSRF || err == domain.ErrSessionNotFound {
 			return &authv1.ValidateCSRFResponse{Valid: false}, nil
 		}
 		return nil, status.Error(codes.Internal, "session validation failed")

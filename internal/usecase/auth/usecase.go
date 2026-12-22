@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-	sessionusecase "kvmm/internal/usecase/session"
-
 	"golang.org/x/crypto/bcrypt"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/usecase/report"
+	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
@@ -46,8 +46,15 @@ type emailCode struct {
 	expiresAt time.Time
 }
 
+type searchIndex interface {
+	IndexProfile(context.Context, domain.Profile) error
+}
+
+func (u *UseCase) SetSearchIndex(index searchIndex) { u.index = index }
+
 // UseCase содержит сценарии регистрации, входа и работы с текущей сессией
 type UseCase struct {
+	index    searchIndex
 	profiles profileRepository
 	sessions sessionRepository
 	reader   *sessionusecase.UseCase
@@ -87,13 +94,13 @@ func (u *UseCase) Register(ctx context.Context, req domain.RegisterRequest) (dom
 	if existing, err := u.profiles.ReadByLoginAuth(ctx, req.Nickname); err == nil && existing.Profile.ID > 0 {
 		return domain.AuthResponse{}, "", ErrConflict
 	} else if err != nil && !errors.Is(err, domain.ErrProfileNotFound) {
-		logging.LogUseCaseErrorContext(ctx, "auth", "read profile for registration", err)
+		report.Failure(ctx, "auth", "read profile for registration", err)
 		return domain.AuthResponse{}, "", err
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "hash password", err)
+		report.Failure(ctx, "auth", "hash password", err)
 		return domain.AuthResponse{}, "", err
 	}
 
@@ -103,11 +110,11 @@ func (u *UseCase) Register(ctx context.Context, req domain.RegisterRequest) (dom
 		PasswordHash: string(hash),
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "create profile", err)
+		report.Failure(ctx, "auth", "create profile", err)
 		return domain.AuthResponse{}, "", err
 	}
 
-	return u.createAuthResponse(ctx, profile)
+	return u.finishRegistration(ctx, profile)
 }
 
 // Login проверяет логин и пароль и создаёт сессию
@@ -117,7 +124,7 @@ func (u *UseCase) Login(ctx context.Context, req domain.LoginRequest) (domain.Au
 		if errors.Is(err, domain.ErrProfileNotFound) {
 			return domain.AuthResponse{}, "", ErrInvalidCredentials
 		}
-		logging.LogUseCaseErrorContext(ctx, "auth", "read profile for login", err)
+		report.Failure(ctx, "auth", "read profile for login", err)
 		return domain.AuthResponse{}, "", err
 	}
 	if bcrypt.CompareHashAndPassword([]byte(found.PasswordHash), []byte(req.Password)) != nil {
@@ -137,7 +144,7 @@ func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.MeRe
 		return domain.MeResponse{}, ErrUnauthorized
 	}
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "read current profile", err)
+		report.Failure(ctx, "auth", "read current profile", err)
 		return domain.MeResponse{}, err
 	}
 	return domain.MeResponse{Profile: profile, CSRFToken: csrfToken}, nil
@@ -155,8 +162,15 @@ func (u *UseCase) Logout(sessionToken, csrfToken string) error {
 func (u *UseCase) createAuthResponse(ctx context.Context, profile domain.Profile) (domain.AuthResponse, string, error) {
 	sessionToken, csrfToken, err := u.sessions.Create(profile.ID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "create session", err)
+		report.Failure(ctx, "auth", "create session", err)
 		return domain.AuthResponse{}, "", err
 	}
 	return domain.AuthResponse{Profile: profile, CSRFToken: csrfToken}, sessionToken, nil
+}
+
+func (u *UseCase) finishRegistration(ctx context.Context, profile domain.Profile) (domain.AuthResponse, string, error) {
+	if u.index != nil {
+		report.IndexError(ctx, u.index.IndexProfile(ctx, profile))
+	}
+	return u.createAuthResponse(ctx, profile)
 }

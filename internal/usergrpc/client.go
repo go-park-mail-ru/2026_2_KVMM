@@ -4,14 +4,13 @@ import (
 	"context"
 	"time"
 
-	userv1 "kvmm/api/gen/user/v1"
-	"kvmm/internal/domain"
-	"kvmm/internal/repository"
-
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+
+	userv1 "kvmm/api/gen/user/v1"
+	"kvmm/internal/domain"
 )
 
 type Client struct {
@@ -36,7 +35,7 @@ func (c *Client) GetProfileIDByUID(ctx context.Context, uid string) (int64, erro
 
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return 0, repository.ErrProfileNotFound
+			return 0, domain.ErrProfileNotFound
 		}
 		return 0, err
 	}

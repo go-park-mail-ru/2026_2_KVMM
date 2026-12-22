@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"kvmm/internal/domain"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"kvmm/internal/domain"
 )
 
 var (
@@ -232,64 +232,6 @@ func (r *ProfileRepository) ReadProfilesByIDs(ctx context.Context, ids []int64) 
 		return []domain.Profile{}, nil
 	}
 	return r.readProfilesWithAvatars(ctx, readProfilesByIDsQuery, ids, len(ids))
-}
-
-// ReadVisibleProfilesByIDs возвращает данные с применённой политикой приватности.
-func (r *ProfileRepository) ReadVisibleProfilesByIDs(ctx context.Context, ids []int64, viewerID int64, preview string) ([]domain.VisibleProfile, error) {
-	profiles, err := r.ReadProfilesByIDs(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	return r.projectVisibleProfiles(ctx, profiles, viewerID, preview)
-}
-
-// ReadVisibleProfilesByUIDs возвращает результаты поиска с правилами видимости.
-func (r *ProfileRepository) ReadVisibleProfilesByUIDs(ctx context.Context, uids []string, viewerID int64, preview string) ([]domain.VisibleProfile, error) {
-	profiles, err := r.ReadProfilesByUIDs(ctx, uids)
-	if err != nil {
-		return nil, err
-	}
-	return r.projectVisibleProfiles(ctx, profiles, viewerID, preview)
-}
-
-func (r *ProfileRepository) projectVisibleProfiles(ctx context.Context, profiles []domain.Profile, viewerID int64, preview string) ([]domain.VisibleProfile, error) {
-	if len(profiles) == 0 {
-		return []domain.VisibleProfile{}, nil
-	}
-	uids := make([]string, 0, len(profiles))
-	for _, profile := range profiles {
-		uids = append(uids, profile.UID)
-	}
-	policies, err := NewSocialPrivacyRepository(r.pool).Policies(ctx, viewerID, uids)
-	if err != nil {
-		return nil, err
-	}
-	byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
-	for _, policy := range policies {
-		byUID[policy.UID] = policy
-	}
-	out := make([]domain.VisibleProfile, 0, len(profiles))
-	for _, profile := range profiles {
-		policy, ok := byUID[profile.UID]
-		if !ok {
-			policy = domain.SocialPrivacyPolicy{Blocked: true}
-		}
-		out = append(out, policy.ProjectProfile(profile, preview))
-	}
-	return out, nil
-}
-
-// ProjectPublicProfile применяет политику приватности к карточке профиля.
-func (r *ProfileRepository) ProjectPublicProfile(ctx context.Context, profile domain.Profile, viewerID int64, preview string) (domain.Profile, error) {
-	policies, err := NewSocialPrivacyRepository(r.pool).Policies(ctx, viewerID, []string{profile.UID})
-	if err != nil {
-		return domain.Profile{}, err
-	}
-	policy := domain.SocialPrivacyPolicy{Blocked: true}
-	if len(policies) > 0 {
-		policy = policies[0]
-	}
-	return policy.ProjectProfile(profile, preview).Profile, nil
 }
 
 // ReadProfilesByUIDs загружает актуальные аватары найденных профилей.

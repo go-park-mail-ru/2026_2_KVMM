@@ -8,9 +8,11 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"kvmm/internal/domain"
 	"os"
 	"testing"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/storage"
 )
 
 type fakeRepo struct {
@@ -40,7 +42,7 @@ func testPNG(t *testing.T) []byte {
 func TestCreatePackValidatesAndCleansUp(t *testing.T) {
 	dir := t.TempDir()
 	repo := &fakeRepo{}
-	admin := NewAdmin(repo, dir)
+	admin := NewAdmin(repo, storage.StickerDirectory(dir))
 	data := testPNG(t)
 	if _, err := admin.Create(context.Background(), "пак", [][]byte{data}, 0); !errors.Is(err, ErrInvalidPack) {
 		t.Fatalf("invalid count: %v", err)

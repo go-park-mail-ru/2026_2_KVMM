@@ -2,17 +2,15 @@ package social
 
 import (
 	"context"
-
 	"time"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/handler/helpers"
 )
 
 type match domain.SocialMatch
 
 func readMatch(ctx context.Context, tx domain.SocialTransaction, mid string, user int64, lock bool) (match, error) {
-	if !helpers.IsUUID(mid) {
+	if !domain.IsUUID(mid) {
 		return match{ID: mid}, invalid
 	}
 	m, err := tx.Match(ctx, mid, user, lock)
@@ -103,7 +101,7 @@ func (s *Service) act(ctx context.Context, id int64, o *options, in input) error
 	case "request":
 		e = request(ctx, tx, id, o)
 	case "unblock":
-		if !helpers.IsUUID(in.ID) {
+		if !domain.IsUUID(in.ID) {
 			return invalid
 		}
 		e = tx.Unblock(ctx, id, in.ID)

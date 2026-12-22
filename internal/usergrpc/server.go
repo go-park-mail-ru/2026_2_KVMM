@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 
-	userv1 "kvmm/api/gen/user/v1"
-	"kvmm/internal/domain"
-	"kvmm/internal/repository"
-
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	userv1 "kvmm/api/gen/user/v1"
+	"kvmm/internal/domain"
 )
 
 type profileReader interface {
@@ -28,7 +27,7 @@ func NewServer(profiles profileReader) *Server { return &Server{profiles: profil
 func (s *Server) ResolveProfileID(ctx context.Context, req *userv1.ResolveProfileIDRequest) (*userv1.ResolveProfileIDResponse, error) {
 	profile, err := s.profiles.SearchByUUID(ctx, req.GetUid())
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			return nil, status.Error(codes.NotFound, "profile not found")
 		}
 		return nil, status.Error(codes.Internal, "profile lookup failed")
@@ -39,7 +38,7 @@ func (s *Server) ResolveProfileID(ctx context.Context, req *userv1.ResolveProfil
 func (s *Server) GetProfileByUID(ctx context.Context, req *userv1.GetProfileByUIDRequest) (*userv1.GetProfileByUIDResponse, error) {
 	profile, err := s.profiles.SearchByUUID(ctx, req.GetUid())
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			return nil, status.Error(codes.NotFound, "profile not found")
 		}
 		return nil, status.Error(codes.Internal, "profile lookup failed")

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"kvmm/internal/domain"
-	"kvmm/internal/handler/helpers"
 	"strings"
+
+	"kvmm/internal/domain"
 )
 
 func (s *Service) safety(ctx context.Context, id int64, o *options, in input) error {
-	if !helpers.IsUUID(in.ID) || in.Action != "block" {
+	if !domain.IsUUID(in.ID) || in.Action != "block" {
 		return invalid
 	}
 	tx, e := s.db.Begin(ctx)
@@ -58,7 +58,7 @@ func (s *Service) safety(ctx context.Context, id int64, o *options, in input) er
 }
 
 func (s *Service) note(ctx context.Context, id int64, in input) error {
-	if !helpers.IsUUID(in.ID) {
+	if !domain.IsUUID(in.ID) {
 		return invalid
 	}
 	switch in.Action {

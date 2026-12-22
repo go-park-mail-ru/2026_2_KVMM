@@ -3,17 +3,13 @@ package sticker
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"image/png"
-	"kvmm/internal/domain"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"kvmm/internal/domain"
 )
 
 var ErrInvalidPack = errors.New("invalid sticker pack")
@@ -21,12 +17,18 @@ var ErrInvalidPack = errors.New("invalid sticker pack")
 type packRepository interface {
 	CreatePack(context.Context, string, []string, int) (domain.StickerPack, error)
 }
-type Admin struct {
-	repo packRepository
-	dir  string
+type packStorage interface {
+	SavePack(files [][]byte, extensions []string) (paths []string, rollback func(), err error)
 }
 
-func NewAdmin(repo packRepository, dir string) *Admin { return &Admin{repo: repo, dir: dir} }
+type Admin struct {
+	repo    packRepository
+	storage packStorage
+}
+
+func NewAdmin(repo packRepository, storage packStorage) *Admin {
+	return &Admin{repo: repo, storage: storage}
+}
 
 // Create проверяет изображения и публикует стикерпак после сохранения файлов.
 func (a *Admin) Create(ctx context.Context, name string, files [][]byte, cover int) (domain.StickerPack, error) {
@@ -49,36 +51,14 @@ func (a *Admin) Create(ctx context.Context, name string, files [][]byte, cover i
 		}
 		extensions[i] = ext
 	}
-	var random [16]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return domain.StickerPack{}, err
-	}
-	key := hex.EncodeToString(random[:])
-	root := filepath.Join(a.dir, "stickers")
-	if err := os.MkdirAll(root, 0755); err != nil {
-		return domain.StickerPack{}, err
-	}
-	temp, err := os.MkdirTemp(root, ".upload-")
+	paths, rollback, err := a.storage.SavePack(files, extensions)
 	if err != nil {
-		return domain.StickerPack{}, err
-	}
-	defer os.RemoveAll(temp)
-	paths := make([]string, len(files))
-	for i, data := range files {
-		name := fmt.Sprintf("%02d%s", i, extensions[i])
-		if err = os.WriteFile(filepath.Join(temp, name), data, 0644); err != nil {
-			return domain.StickerPack{}, err
-		}
-		paths[i] = "/api/media/stickers/" + key + "/" + name
-	}
-	final := filepath.Join(root, key)
-	if err = os.Rename(temp, final); err != nil {
 		return domain.StickerPack{}, err
 	}
 	keep := false
 	defer func() {
 		if !keep {
-			_ = os.RemoveAll(final)
+			rollback()
 		}
 	}()
 	pack, err := a.repo.CreatePack(ctx, name, paths, cover)

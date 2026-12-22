@@ -2,9 +2,7 @@ package search
 
 import (
 	"encoding/base64"
-
 	"errors"
-
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,8 +12,6 @@ import (
 )
 
 type Handler struct{ usecase *searchusecase.UseCase }
-
-const BackfillPageSize = 500
 
 func NewHandler(u *searchusecase.UseCase) *Handler { return &Handler{usecase: u} }
 func params(r *http.Request) (string, int, int, error) {

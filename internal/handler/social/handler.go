@@ -12,17 +12,15 @@ import (
 	privacyhandler "kvmm/internal/handler/socialprivacy"
 	"kvmm/internal/usecase/session"
 	socialusecase "kvmm/internal/usecase/social"
-	privacyusecase "kvmm/internal/usecase/socialprivacy"
 )
 
 type Handler struct {
 	core     *socialusecase.Service
 	sessions *session.UseCase
-	privacy  *privacyusecase.UseCase
 }
 
-func New(core *socialusecase.Service, sessions *session.UseCase, privacy *privacyusecase.UseCase) *Handler {
-	return &Handler{core: core, sessions: sessions, privacy: privacy}
+func New(core *socialusecase.Service, sessions *session.UseCase) *Handler {
+	return &Handler{core: core, sessions: sessions}
 }
 
 type object = map[string]any
@@ -42,7 +40,7 @@ func decodeWeeklyAction(w http.ResponseWriter, r *http.Request, in *socialusecas
 
 func (s *Handler) Handler(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	filtered := privacyhandler.Protect(next, s.privacy, s.sessions)
+	filtered := privacyhandler.Protect(next, s.sessions)
 	mux.Handle("/", filtered)
 	mux.HandleFunc("GET /api/profiles/{uid}/interests", s.interests(filtered))
 	mux.HandleFunc("GET /api/profile/settings", s.serve)

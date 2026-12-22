@@ -36,9 +36,5 @@ func (h *ProfileHandler) DeleteAvatar(w http.ResponseWriter, r *http.Request) {
 		h.writeAvatarError(w, err)
 		return
 	}
-	if err := h.indexCurrentProfile(r.Context(), helpers.SessionCookie(r)); err != nil {
-		helpers.WriteInternalError(w, "profile.avatar.search_index", err)
-		return
-	}
 	w.WriteHeader(http.StatusNoContent)
 }

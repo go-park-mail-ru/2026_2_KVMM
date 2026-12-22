@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"go.uber.org/mock/gomock"
+
 	"kvmm/internal/domain"
 	profilemock "kvmm/internal/mocks/profile"
 	sessionmock "kvmm/internal/mocks/session"
@@ -22,6 +23,7 @@ func TestSearchProfileByID(t *testing.T) {
 	sessions.EXPECT().Read("s").Return(int64(7), "csrf", nil).Times(3)
 	profiles.EXPECT().ReadByID(ctx, int64(9)).Return(domain.Profile{ID: 9, Nickname: "alice"}, nil)
 	avatars.EXPECT().List(ctx, int64(9)).Return(domain.AvatarsResponse{Avatars: []domain.Avatar{{URL: "/avatar.png"}}}, nil)
+	profiles.EXPECT().ProjectPublicProfile(ctx, gomock.Any(), int64(7), "").DoAndReturn(func(_ context.Context, p domain.Profile, _ int64, _ string) (domain.Profile, error) { return p, nil })
 	got, err := u.SearchByID(ctx, "s", 9)
 	if err != nil || len(got.AvatarURLs) != 1 || got.AvatarURLs[0] != "/avatar.png" {
 		t.Fatalf("profile=%+v err=%v", got, err)

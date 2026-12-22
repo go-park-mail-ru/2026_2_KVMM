@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -44,7 +44,7 @@ func New(posts postRepository, sessions ...*sessionusecase.UseCase) *UseCase {
 func (u *UseCase) List(ctx context.Context, cursor int64, limit int) (domain.FeedResponse, error) {
 	posts, nextCursor, hasMore, err := u.posts.ReadFeedPosts(ctx, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "feed", "read feed posts", err)
+		report.Failure(ctx, "feed", "read feed posts", err)
 		return domain.FeedResponse{}, err
 	}
 	if err := u.attachPostStats(ctx, posts, 0); err != nil {
@@ -118,13 +118,13 @@ func (u *UseCase) attachPostStats(ctx context.Context, posts []domain.Post, view
 
 	if likes, ok := u.posts.(likeStatsReader); ok {
 		if err := likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)
+			report.Failure(ctx, "feed", "attach like stats", err)
 			return err
 		}
 	}
 	if reposts, ok := u.posts.(repostStatsReader); ok {
 		if err := reposts.AttachRepostStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "feed", "attach repost stats", err)
+			report.Failure(ctx, "feed", "attach repost stats", err)
 			return err
 		}
 	}

@@ -12,7 +12,9 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
 	"kvmm/internal/domain"
+	"kvmm/internal/usecase/attachment"
 )
 
 const (
@@ -108,7 +110,7 @@ func (r *AttachmentRepository) Create(ctx context.Context, owner int64, name str
 }
 
 // Open открывает файл владельцу до прикрепления, участнику чата или читателю публичной записи.
-func (r *AttachmentRepository) Open(ctx context.Context, uid string, viewer int64) (*os.File, domain.Attachment, error) {
+func (r *AttachmentRepository) Open(ctx context.Context, uid string, viewer int64) (attachment.Content, domain.Attachment, error) {
 	var a domain.Attachment
 	var storage string
 	err := r.pool.QueryRow(ctx, readAccessibleAttachmentQuery, uid, viewer).Scan(&a.UID, &a.Name, &a.Size, &storage)

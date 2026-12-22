@@ -7,7 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/pashagolub/pgxmock/v4"
+
 	"kvmm/internal/domain"
+	"kvmm/internal/usecase/socialprivacy"
 )
 
 func TestChatParticipantsPrivacy(t *testing.T) {
@@ -29,7 +31,7 @@ func TestNestedProfilesPrivacyFailure(t *testing.T) {
 	pool := newMockPool(t)
 	uid := "550e8400-e29b-41d4-a716-446655440000"
 	pool.ExpectQuery("SELECT p.uid::text").WithArgs(int64(1), []string{uid}).WillReturnError(errors.New("unavailable"))
-	_, err := NewSocialPrivacyRepository(pool).ProjectShortProfiles(context.Background(), domain.PrivacyViewer{ID: 1}, []domain.ShortProfile{{UID: uid}})
+	_, err := socialprivacy.New(NewSocialPrivacyRepository(pool)).ProjectShortProfiles(context.Background(), domain.PrivacyViewer{ID: 1}, []domain.ShortProfile{{UID: uid}})
 	if err == nil {
 		t.Fatal("privacy error ignored")
 	}

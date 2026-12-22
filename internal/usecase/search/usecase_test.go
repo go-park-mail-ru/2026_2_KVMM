@@ -51,3 +51,25 @@ func TestSearchProfilesAndAvatars(t *testing.T) {
 		t.Fatalf("communities=%+v err=%v", c, err)
 	}
 }
+
+func TestBackfillStopsAtFailure(t *testing.T) {
+	failure := errors.New("offline")
+	load := func(ctx context.Context, offset, limit int) ([]int, error) {
+		if offset == 0 {
+			return make([]int, limit), nil
+		}
+		if offset != BackfillPageSize {
+			t.Fatalf("offset=%d", offset)
+		}
+		return []int{1}, nil
+	}
+	count, err := Backfill(context.Background(), load, func(ctx context.Context, page []int) error {
+		if len(page) == 1 {
+			return failure
+		}
+		return nil
+	})
+	if count != BackfillPageSize || !errors.Is(err, failure) {
+		t.Fatal(count, err)
+	}
+}

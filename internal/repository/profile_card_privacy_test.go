@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/pashagolub/pgxmock/v4"
+
 	"kvmm/internal/domain"
+	"kvmm/internal/usecase/socialprivacy"
 )
 
 func TestProjectPublicProfile(t *testing.T) {
@@ -15,7 +17,7 @@ func TestProjectPublicProfile(t *testing.T) {
 	age := 27
 	profile := domain.Profile{UID: uid, Nickname: "nick", ProfileName: &name, Email: &name}
 	pool.ExpectQuery("SELECT p.uid::text").WithArgs(int64(7), []string{uid}).WillReturnRows(pgxmock.NewRows([]string{"uid", "owner", "friend", "blocked", "mine", "nickname", "age", "visibility"}).AddRow(uid, true, false, false, false, "nick", &age, map[string]string{"profile_name": "self", "age": "all"}))
-	result, err := NewProfileRepository(pool).ProjectPublicProfile(context.Background(), profile, 7, "public")
+	result, err := socialprivacy.New(NewSocialPrivacyRepository(pool)).ProjectPublicProfile(context.Background(), profile, 7, "public")
 	if err != nil || result.ProfileName != nil || result.Email != nil || result.Age == nil || *result.Age != age {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}

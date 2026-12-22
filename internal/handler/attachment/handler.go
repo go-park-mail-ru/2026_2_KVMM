@@ -3,14 +3,15 @@ package attachment
 import (
 	"errors"
 	"fmt"
-	"github.com/gorilla/mux"
 	"io"
-	"kvmm/internal/handler/helpers"
-	attachmentusecase "kvmm/internal/usecase/attachment"
 	"mime"
 	"net/http"
-	"os"
 	"time"
+
+	"github.com/gorilla/mux"
+
+	"kvmm/internal/handler/helpers"
+	attachmentusecase "kvmm/internal/usecase/attachment"
 )
 
 type Handler struct{ useCase *attachmentusecase.UseCase }
@@ -92,7 +93,7 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveFile отдаёт файлы для скачивания и позволяет просматривать распознанные изображения и видео.
-func serveFile(w http.ResponseWriter, r *http.Request, f *os.File, name string, size int64) {
+func serveFile(w http.ResponseWriter, r *http.Request, f attachmentusecase.Content, name string, size int64) {
 	disposition := "attachment"
 	contentType := "application/octet-stream"
 	if r.URL.Query().Get("preview") == "1" {
@@ -115,7 +116,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, f *os.File, name string, 
 }
 
 // previewContentType определяет безопасный тип изображения или видео по содержимому файла.
-func previewContentType(f *os.File) string {
+func previewContentType(f io.ReaderAt) string {
 	var data [512]byte
 	n, err := f.ReadAt(data[:], 0)
 	if err != nil && err != io.EOF {

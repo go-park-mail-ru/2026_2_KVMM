@@ -13,16 +13,17 @@ import (
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+
 	authv1 "kvmm/api/gen/auth/v1"
 	"kvmm/internal/authgrpc"
 	"kvmm/internal/config"
 	authHandler "kvmm/internal/handler/auth"
-
 	"kvmm/internal/logging"
 	"kvmm/internal/mailer"
 	"kvmm/internal/repository"
 	authusecase "kvmm/internal/usecase/auth"
 	searchusecase "kvmm/internal/usecase/search"
+	sessionusecase "kvmm/internal/usecase/session"
 )
 
 func main() {
@@ -67,14 +68,14 @@ func main() {
 	}
 	authHTTPHandler := authHandler.NewAuthHandler(uc)
 	authSearch := searchusecase.New(repository.NewSearchRepository(elasticClient))
-	authHTTPHandler.SetSearchClient(authSearch)
+	uc.SetSearchIndex(authSearch)
 	httpServer := &http.Server{Addr: cfg.Auth.HTTPAddr, Handler: authHandler.NewRouter(authHTTPHandler), ReadHeaderTimeout: 5 * time.Second}
 	listener, err := net.Listen("tcp", cfg.Auth.GRPCAddr)
 	if err != nil {
 		logger.Fatal("gRPC listen failed", zap.Error(err))
 	}
 	grpcServer := grpc.NewServer()
-	authv1.RegisterSessionServiceServer(grpcServer, authgrpc.NewServer(sessions))
+	authv1.RegisterSessionServiceServer(grpcServer, authgrpc.NewServer(sessionusecase.New(sessions)))
 	go func() {
 		if err := grpcServer.Serve(listener); err != nil {
 			logger.Error("gRPC server stopped", zap.Error(err))

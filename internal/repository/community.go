@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"kvmm/internal/domain"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/usecase/socialprivacy"
 )
 
 var (
@@ -393,6 +394,16 @@ func (r *CommunityRepository) ReadByIDs(ctx context.Context, ids []int64) ([]dom
 	return scanCommunities(rows)
 }
 
+// ReadByUIDs resolves search hits against active communities in one query.
+func (r *CommunityRepository) ReadByUIDs(ctx context.Context, uids []string) ([]domain.Community, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+communitySelectColumns+" FROM community c WHERE c.uid = ANY($1::uuid[]) AND c.deleted_at IS NULL", uids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanCommunities(rows)
+}
+
 // CommunityIDByUID возращает ID по UID
 func (r *CommunityRepository) CommunityIDByUID(ctx context.Context, uid string) (int64, error) {
 	var id int64
@@ -497,7 +508,7 @@ func (r *CommunityRepository) ListSubscriptions(ctx context.Context, profileID i
 
 // ListVisibleSubscriptions ограничивает выдачу подписок настройками профиля.
 func (r *CommunityRepository) ListVisibleSubscriptions(ctx context.Context, profileUID string, profileID, viewer int64, preview, cursor string, limit int) (domain.CommunityPage, error) {
-	allowed, err := NewSocialPrivacyRepository(r.pool).CanView(ctx, viewer, profileUID, preview, "communities")
+	allowed, err := socialprivacy.New(NewSocialPrivacyRepository(r.pool)).CanView(ctx, viewer, profileUID, preview, "communities")
 	if err != nil {
 		return domain.CommunityPage{}, err
 	}
@@ -655,7 +666,7 @@ func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewe
 		for i := range members {
 			profiles[i] = members[i].ShortProfile
 		}
-		profiles, err = NewSocialPrivacyRepository(r.pool).ProjectShortProfiles(ctx, viewer, profiles)
+		profiles, err = socialprivacy.New(NewSocialPrivacyRepository(r.pool)).ProjectShortProfiles(ctx, viewer, profiles)
 		if err != nil {
 			return domain.CommunityMembersPage{}, err
 		}
@@ -699,7 +710,7 @@ func (r *CommunityRepository) ListAdmins(ctx context.Context, uid, cursor string
 		for i := range admins {
 			profiles[i] = admins[i].ShortProfile
 		}
-		profiles, err = NewSocialPrivacyRepository(r.pool).ProjectShortProfiles(ctx, viewer, profiles)
+		profiles, err = socialprivacy.New(NewSocialPrivacyRepository(r.pool)).ProjectShortProfiles(ctx, viewer, profiles)
 		if err != nil {
 			return domain.CommunityAdminsPage{}, err
 		}

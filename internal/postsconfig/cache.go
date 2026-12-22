@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -13,21 +12,7 @@ import (
 
 const DefaultMaxTextLength = 256
 
-type Values struct {
-	MaxTextLength int  `json:"max_text_length"`
-	LikesEnabled  bool `json:"likes_enabled"`
-}
-
-func FlagEnabled(f domain.OnlineConfFlagSnapshot, userID int64, scope domain.OnlineConfScope, name string) bool {
-	if slices.Contains(f.ExcludeIDs, userID) {
-		return false
-	}
-	if slices.Contains(f.IncludeIDs, userID) {
-		return true
-	}
-	bucket := domain.FeatureFlagBucket(userID, scope, name)
-	return bucket < f.Rollout
-}
+type Values = domain.PostRuntimeValues
 
 type snapshot struct {
 	maxTextLength int
@@ -55,7 +40,7 @@ func (current *snapshot) values(userID int64) Values {
 	}
 	return Values{
 		MaxTextLength: current.maxTextLength,
-		LikesEnabled:  current.likes == nil || FlagEnabled(*current.likes, userID, domain.OnlineConfScopePosts, "likes_enabled"),
+		LikesEnabled:  current.likes == nil || domain.FlagEnabled(*current.likes, userID, domain.OnlineConfScopePosts, "likes_enabled"),
 	}
 }
 
@@ -73,7 +58,7 @@ func (c *Cache) Runtime(userID int64) map[string]any {
 			result[prefix+name] = value
 		}
 		for name, flag := range scope.Flags {
-			result[prefix+name] = FlagEnabled(flag, userID, scope.Scope, name)
+			result[prefix+name] = domain.FlagEnabled(flag, userID, scope.Scope, name)
 		}
 	}
 	return result

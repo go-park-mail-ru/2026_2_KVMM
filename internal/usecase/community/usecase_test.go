@@ -35,7 +35,12 @@ func TestCommunityUseCaseCreateAndUpdate(t *testing.T) {
 	useCase, communities, _, _, sessions := newUseCase(t)
 	authorize(sessions, "session", "csrf", 7)
 	communities.EXPECT().Create(ctx, int64(7), domain.CreateCommunityRequest{Name: "Go", Bio: "Описание"}).Return(domain.Community{UID: "community"}, nil)
+	index := &failingIndex{}
+	useCase.SetSearchIndex(index)
 	community, err := useCase.Create(ctx, "session", "csrf", domain.CreateCommunityRequest{Name: "  Go ", Bio: " Описание "})
+	if index.uid != "community" {
+		t.Fatal("missing index update")
+	}
 	if err != nil || community.UID != "community" {
 		t.Fatalf("Create() = %+v, %v", community, err)
 	}
@@ -173,4 +178,14 @@ func TestCommunityUseCaseSubscriptionsAdminsAndAvatar(t *testing.T) {
 	if _, err := useCase.UploadAvatar(ctx, "session", "csrf", communityUID, domain.UploadAvatarRequest{Data: []byte("image")}); err != nil {
 		t.Fatalf("UploadAvatar() error = %v", err)
 	}
+}
+
+type failingIndex struct{ uid string }
+
+func (i *failingIndex) IndexCommunity(ctx context.Context, c domain.Community) error {
+	i.uid = c.UID
+	return errors.New("search offline")
+}
+func (i *failingIndex) DeleteDocument(context.Context, string, string) error {
+	return errors.New("search offline")
 }

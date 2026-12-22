@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"go.uber.org/zap"
+
+	"kvmm/internal/usecase/report"
 )
 
 var defaultLogger = zap.NewNop()
@@ -15,6 +17,13 @@ var defaultLogger = zap.NewNop()
 func SetDefault(logger *zap.Logger) {
 	if logger != nil {
 		defaultLogger = logger
+		report.SetReporter(func(ctx context.Context, component, operation string, err error) {
+			if component == "search" {
+				LoggerWithContext(ctx).Error(operation, zap.String("component", component), zap.Error(err))
+				return
+			}
+			LogUseCaseErrorContext(ctx, component, operation, err)
+		})
 	}
 }
 

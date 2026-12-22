@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+
 	"kvmm/internal/domain"
 )
 
@@ -31,44 +32,4 @@ func (r *SocialPrivacyRepository) Policies(ctx context.Context, viewer int64, id
 		policies = append(policies, p)
 	}
 	return policies, rows.Err()
-}
-
-// CanView проверяет поле профиля для зрителя; отсутствие политики закрывает доступ.
-func (r *SocialPrivacyRepository) CanView(ctx context.Context, viewer int64, uid, preview, field string) (bool, error) {
-	policies, err := r.Policies(ctx, viewer, []string{uid})
-	if err != nil {
-		return false, err
-	}
-	if len(policies) == 0 {
-		return false, nil
-	}
-	return policies[0].WithPreview(preview).CanView(field), nil
-}
-
-// ProjectShortProfiles применяет правила ко всем вложенным карточкам одним запросом.
-func (r *SocialPrivacyRepository) ProjectShortProfiles(ctx context.Context, viewer domain.PrivacyViewer, profiles []domain.ShortProfile) ([]domain.ShortProfile, error) {
-	if len(profiles) == 0 {
-		return profiles, nil
-	}
-	ids := make([]string, 0, len(profiles))
-	for _, profile := range profiles {
-		ids = append(ids, profile.UID)
-	}
-	policies, err := r.Policies(ctx, viewer.ID, ids)
-	if err != nil {
-		return nil, err
-	}
-	byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
-	for _, policy := range policies {
-		byUID[policy.UID] = policy
-	}
-	out := make([]domain.ShortProfile, len(profiles))
-	for i, profile := range profiles {
-		policy, ok := byUID[profile.UID]
-		if !ok {
-			policy = domain.SocialPrivacyPolicy{Blocked: true}
-		}
-		out[i] = policy.ProjectShortProfile(profile, viewer.Preview)
-	}
-	return out, nil
 }

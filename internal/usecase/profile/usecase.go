@@ -7,11 +7,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-	sessionusecase "kvmm/internal/usecase/session"
-
 	"golang.org/x/crypto/bcrypt"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/usecase/report"
+	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
@@ -32,7 +32,11 @@ var (
 )
 
 type profileRepository interface {
+	profileStore
 	ProjectPublicProfile(context.Context, domain.Profile, int64, string) (domain.Profile, error)
+}
+
+type profileStore interface {
 	ReadByID(context.Context, int64) (domain.Profile, error)
 	SearchByUUID(context.Context, string) (domain.Profile, error)
 	ReadByLogin(context.Context, string) (domain.Profile, error)
@@ -56,8 +60,15 @@ type interestRepository interface {
 	Delete(context.Context, int64, string) error
 }
 
+type searchIndex interface {
+	IndexProfile(context.Context, domain.Profile) error
+}
+
+func (u *UseCase) SetSearchIndex(index searchIndex) { u.index = index }
+
 // UseCase содержит бизнес-логику изменения профиля
 type UseCase struct {
+	index     searchIndex
 	profiles  profileRepository
 	avatars   avatarRepository
 	sessions  *sessionusecase.UseCase
@@ -91,7 +102,7 @@ func (u *UseCase) Find(
 	}
 	profile, err := u.profiles.ReadByLogin(ctx, strings.TrimSpace(login))
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "search profile", err)
+		report.Failure(ctx, "profile", "search profile", err)
 		return domain.Profile{}, err
 	}
 	if !strings.EqualFold(profile.Nickname, strings.TrimSpace(login)) && !strings.EqualFold(profile.UID, strings.TrimSpace(login)) {
@@ -106,15 +117,16 @@ func (u *UseCase) SearchByID(
 	sessionToken string,
 	id int64,
 ) (domain.Profile, error) {
-	if _, _, err := u.sessions.Read(sessionToken); err != nil {
+	viewerID, _, err := u.sessions.Read(sessionToken)
+	if err != nil {
 		return domain.Profile{}, err
 	}
 	profile, err := u.profiles.ReadByID(ctx, id)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "search profile by id", err)
+		report.Failure(ctx, "profile", "search profile by id", err)
 		return domain.Profile{}, err
 	}
-	return u.attachAvatars(ctx, profile)
+	return u.publicProfile(ctx, profile, viewerID, nil)
 }
 
 // FindByUUID возвращает публичный профиль пользователя по UUID.
@@ -130,7 +142,7 @@ func (u *UseCase) FindByUUID(
 	}
 	profile, err := u.profiles.SearchByUUID(ctx, strings.TrimSpace(uuid))
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "search profile by uuid", err)
+		report.Failure(ctx, "profile", "search profile by uuid", err)
 		return domain.Profile{}, err
 	}
 	return u.publicProfile(ctx, profile, viewerID, preview)
@@ -157,7 +169,7 @@ func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.Prof
 	}
 	profile, err := u.profiles.ReadByID(ctx, userID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "read current profile", err)
+		report.Failure(ctx, "profile", "read current profile", err)
 		return domain.Profile{}, err
 	}
 	return u.attachAvatars(ctx, profile)
@@ -180,7 +192,7 @@ func (u *UseCase) Interests(ctx context.Context, profileUID string, privacy ...s
 	}
 	response, err := u.interests.ListVisible(ctx, strings.TrimSpace(profileUID), viewer, preview)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "list interests", err)
+		report.Failure(ctx, "profile", "list interests", err)
 	}
 	return response, err
 }
@@ -200,7 +212,7 @@ func (u *UseCase) AddInterest(ctx context.Context, sessionToken, csrfToken, name
 	}
 	interest, err := u.interests.Create(ctx, profileID, name)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "create interest", err)
+		report.Failure(ctx, "profile", "create interest", err)
 	}
 	return interest, err
 }
@@ -216,7 +228,7 @@ func (u *UseCase) DeleteInterest(ctx context.Context, sessionToken, csrfToken, i
 	}
 	err = u.interests.Delete(ctx, profileID, strings.TrimSpace(interestUID))
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "delete interest", err)
+		report.Failure(ctx, "profile", "delete interest", err)
 	}
 	return err
 }
@@ -229,7 +241,7 @@ func (u *UseCase) Popular(ctx context.Context, cursor string, limit int) (domain
 	}
 	profiles, nextCursor, hasMore, err := repository.ListPopular(ctx, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "list popular", err)
+		report.Failure(ctx, "profile", "list popular", err)
 		return domain.PopularProfilesResponse{}, err
 	}
 	items := make([]domain.ShortProfile, 0, len(profiles))
@@ -251,7 +263,7 @@ func (u *UseCase) Popular(ctx context.Context, cursor string, limit int) (domain
 func (u *UseCase) attachAvatars(ctx context.Context, profile domain.Profile) (domain.Profile, error) {
 	avatars, err := u.avatars.List(ctx, profile.ID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "load profile avatars", err)
+		report.Failure(ctx, "profile", "load profile avatars", err)
 		return domain.Profile{}, err
 	}
 
@@ -304,7 +316,7 @@ func (u *UseCase) Update(
 	if req.Password != nil {
 		hash, hashErr := bcrypt.GenerateFromPassword([]byte(*req.Password), bcrypt.DefaultCost)
 		if hashErr != nil {
-			logging.LogUseCaseErrorContext(ctx, "profile", "hash password", hashErr)
+			report.Failure(ctx, "profile", "hash password", hashErr)
 			return domain.Profile{}, hashErr
 		}
 		hashString := string(hash)
@@ -313,7 +325,9 @@ func (u *UseCase) Update(
 
 	profile, err := u.profiles.Update(ctx, userID, params)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "update profile", err)
+		report.Failure(ctx, "profile", "update profile", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.refreshProfile(ctx, sessionToken))
 	}
 	return profile, err
 }
@@ -331,7 +345,9 @@ func (u *UseCase) UploadAvatar(
 	}
 	avatar, err := u.avatars.Create(ctx, userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "create avatar", err)
+		report.Failure(ctx, "profile", "create avatar", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.refreshProfile(ctx, sessionToken))
 	}
 	return avatar, err
 }
@@ -344,7 +360,7 @@ func (u *UseCase) ListAvatars(ctx context.Context, sessionToken string) (domain.
 	}
 	response, err := u.avatars.List(ctx, userID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "list avatars", err)
+		report.Failure(ctx, "profile", "list avatars", err)
 	}
 	return response, err
 }
@@ -362,7 +378,9 @@ func (u *UseCase) DeleteAvatar(
 	}
 	err = u.avatars.Delete(ctx, userID, avatarID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "delete avatar", err)
+		report.Failure(ctx, "profile", "delete avatar", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.refreshProfile(ctx, sessionToken))
 	}
 	return err
 }
@@ -380,7 +398,17 @@ func (u *UseCase) DeleteAvatarByUID(
 	}
 	err = u.avatars.DeleteByUID(ctx, userID, avatarUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "profile", "delete avatar", err)
+		report.Failure(ctx, "profile", "delete avatar", err)
+	} else if u.index != nil {
+		report.IndexError(ctx, u.refreshProfile(ctx, sessionToken))
 	}
 	return err
+}
+
+func (u *UseCase) refreshProfile(ctx context.Context, session string) error {
+	profile, err := u.Current(ctx, session)
+	if err != nil {
+		return err
+	}
+	return u.index.IndexProfile(ctx, profile)
 }

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -59,7 +59,7 @@ func (u *UseCase) Create(
 	}
 	chat, err := u.chats.Create(chatViewerContext(ctx, userID), userID, req.ProfileID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "create chat", err)
+		report.Failure(ctx, "chat", "create chat", err)
 	}
 	return chat, err
 }
@@ -72,7 +72,7 @@ func (u *UseCase) CreateByUID(ctx context.Context, sessionToken, csrfToken strin
 	}
 	chat, err := u.chats.CreateByUUID(chatViewerContext(ctx, userID), userID, req.ProfileUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "create chat", err)
+		report.Failure(ctx, "chat", "create chat", err)
 	}
 	return chat, err
 }
@@ -91,7 +91,7 @@ func (u *UseCase) List(
 	}
 	response, err := u.chats.ListChats(chatViewerContext(ctx, userID), userID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "list chats", err)
+		report.Failure(ctx, "chat", "list chats", err)
 	}
 	return response, err
 }
@@ -163,12 +163,12 @@ func (u *UseCase) Messages(
 		return domain.MessagesResponse{}, err
 	}
 	if err := u.chats.IsParticipant(ctx, chatID, userID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "check chat participant", err)
+		report.Failure(ctx, "chat", "check chat participant", err)
 		return domain.MessagesResponse{}, err
 	}
 	response, err := u.messages.ListMessages(ctx, chatID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "list messages", err)
+		report.Failure(ctx, "chat", "list messages", err)
 	}
 	return response, err
 }
@@ -234,7 +234,7 @@ func (u *UseCase) Send(
 		ReplyFrom:   req.ReplyFrom,
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "send message", err)
+		report.Failure(ctx, "chat", "send message", err)
 	}
 	return message, err
 }
@@ -264,7 +264,7 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 	}
 	message, err := u.messages.CreateByUUID(ctx, params)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "send message", err)
+		report.Failure(ctx, "chat", "send message", err)
 	}
 	return message, err
 }

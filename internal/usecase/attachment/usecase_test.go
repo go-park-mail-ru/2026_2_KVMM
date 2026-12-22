@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -41,7 +40,7 @@ func (r *testRepository) Create(_ context.Context, id int64, name string, reader
 	r.calls++
 	return domain.Attachment{UID: "uid"}, nil
 }
-func (r *testRepository) Open(_ context.Context, _ string, viewer int64) (*os.File, domain.Attachment, error) {
+func (r *testRepository) Open(_ context.Context, _ string, viewer int64) (Content, domain.Attachment, error) {
 	r.viewer = viewer
 	return nil, domain.Attachment{}, ErrNotFound
 }

@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"kvmm/internal/domain"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/usecase/socialprivacy"
 )
 
 const (
@@ -484,7 +485,7 @@ func (r *ChatRepository) readParticipantsBatch(
 		for _, chatID := range chatIDs {
 			all = append(all, participants[chatID]...)
 		}
-		projected, err := NewSocialPrivacyRepository(r.pool).ProjectShortProfiles(ctx, viewer, all)
+		projected, err := socialprivacy.New(NewSocialPrivacyRepository(r.pool)).ProjectShortProfiles(ctx, viewer, all)
 		if err != nil {
 			return nil, err
 		}

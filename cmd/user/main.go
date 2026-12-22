@@ -3,9 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	socialhandler "kvmm/internal/handler/social"
-	"kvmm/internal/usecase/social"
-	privacyusecase "kvmm/internal/usecase/socialprivacy"
 	"net"
 	"net/http"
 	"os"
@@ -14,20 +11,19 @@ import (
 	"syscall"
 	"time"
 
-	userv1 "kvmm/api/gen/user/v1"
-	"kvmm/internal/usergrpc"
-
 	"github.com/elastic/go-elasticsearch/v9"
 	"github.com/gorilla/mux"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
+	userv1 "kvmm/api/gen/user/v1"
 	"kvmm/internal/authgrpc"
 	"kvmm/internal/config"
 	attachmenthandler "kvmm/internal/handler/attachment"
 	"kvmm/internal/handler/chat"
 	"kvmm/internal/handler/profile"
 	searchhandler "kvmm/internal/handler/search"
+	socialhandler "kvmm/internal/handler/social"
 	stickerhandler "kvmm/internal/handler/sticker"
 	"kvmm/internal/logging"
 	"kvmm/internal/metrics"
@@ -37,7 +33,10 @@ import (
 	profileusecase "kvmm/internal/usecase/profile"
 	searchusecase "kvmm/internal/usecase/search"
 	sessionusecase "kvmm/internal/usecase/session"
+	"kvmm/internal/usecase/social"
+	"kvmm/internal/usecase/socialprivacy"
 	stickerusecase "kvmm/internal/usecase/sticker"
+	"kvmm/internal/usergrpc"
 )
 
 func main() {
@@ -69,12 +68,13 @@ func main() {
 	defer db.Close()
 	sessionReader := sessionusecase.New(sessions)
 	profiles := repository.NewProfileRepository(db)
+	directory := profileusecase.NewDirectory(profiles, socialprivacy.New(repository.NewSocialPrivacyRepository(db)))
 	grpcListener, err := net.Listen("tcp", cfg.User.GRPCAddr)
 	if err != nil {
 		logger.Fatal("user gRPC listen failed", zap.Error(err))
 	}
 	grpcServer := grpc.NewServer()
-	userv1.RegisterUserServiceServer(grpcServer, usergrpc.NewServer(profiles))
+	userv1.RegisterUserServiceServer(grpcServer, usergrpc.NewServer(directory))
 	go func() {
 		if err := grpcServer.Serve(grpcListener); err != nil {
 			logger.Error("user gRPC server stopped", zap.Error(err))
@@ -84,7 +84,7 @@ func main() {
 	interests := repository.NewInterestRepository(db)
 	chats := repository.NewChatRepository(db)
 	messages := repository.NewMessageRepository(db)
-	profileUC := profileusecase.New(profiles, avatars, sessionReader, interests)
+	profileUC := profileusecase.New(directory, avatars, sessionReader, interests)
 	chatUC := chatusecase.New(chats, messages, sessionReader)
 	elasticClient, err := elasticsearch.NewClient(elasticsearch.Config{Addresses: []string{cfg.Elasticsearch.URL}})
 	if err != nil {
@@ -92,38 +92,19 @@ func main() {
 	}
 	searchService := searchusecase.New(repository.NewSearchRepository(elasticClient))
 	searchHandler := searchhandler.NewHandler(searchService)
-	searchService.ReadVisibleProfiles = profiles.ReadVisibleProfilesByUIDs
+	searchService.ReadVisibleProfiles = directory.ReadVisibleProfilesByUIDs
 	searchService.Sessions = sessionReader
 	searchCtx, searchCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	if err := searchService.ResetIndex(searchCtx, "profiles"); err != nil {
-		searchCancel()
-		logger.Fatal("profile search index reset failed", zap.Error(err))
-	}
-	const searchPageSize = searchhandler.BackfillPageSize
-	profileCount := 0
-	for offset := 0; ; offset += searchPageSize {
-		profilesForSearch, err := profiles.ListForSearch(searchCtx, offset, searchPageSize)
-		if err != nil {
-			searchCancel()
-			logger.Fatal("profile search backfill query failed", zap.Error(err))
-		}
-		if len(profilesForSearch) == 0 {
-			break
-		}
-		if err := searchService.IndexProfiles(searchCtx, profilesForSearch); err != nil {
-			searchCancel()
-			logger.Fatal("profile search index backfill failed", zap.Error(err))
-		}
-		profileCount += len(profilesForSearch)
-		if len(profilesForSearch) < searchPageSize {
-			break
-		}
-	}
+	count, err := searchusecase.Backfill(searchCtx, profiles.ListForSearch, searchService.IndexProfiles)
 	searchCancel()
-	logger.Info("profile search index backfill completed", zap.Int("profiles", profileCount), zap.Int("page_size", searchPageSize))
+	if err != nil {
+		logger.Warn("search backfill incomplete", zap.Error(err), zap.Int("indexed", count))
+	} else {
+		logger.Info("search backfill completed", zap.Int("indexed", count))
+	}
 	router := http.NewServeMux()
 	profileHTTPHandler := profile.NewProfileHandler(profileUC)
-	profileHTTPHandler.SetSearchClient(searchService)
+	profileUC.SetSearchIndex(searchService)
 	chatHTTPHandler := chat.NewChatHandler(chatUC, sessionReader, cfg.Frontend.Origin)
 	attachments := attachmenthandler.New(attachmentusecase.New(repository.NewAttachmentRepository(db, cfg.Media.Dir+"-attachments"), sessionReader))
 	stickers := stickerhandler.New(stickerusecase.NewUser(repository.NewStickerRepository(db), sessionReader))
@@ -135,8 +116,8 @@ func main() {
 	features.SetMessageDeletedNotifier(chatHTTPHandler.NotifyMessageDeleted)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
-	go features.Run(workerCtx, logger)
-	server.Handler = socialhandler.New(features, sessionReader, privacyusecase.New(repository.NewSocialPrivacyRepository(db))).Handler(server.Handler)
+	go features.Run(workerCtx, func(message string, err error) { logger.Warn(message, zap.Error(err)) })
+	server.Handler = socialhandler.New(features, sessionReader).Handler(server.Handler)
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("user service failed", zap.Error(err))

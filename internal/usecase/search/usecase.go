@@ -3,9 +3,10 @@ package search
 import (
 	"context"
 	"errors"
+	"strings"
+
 	"kvmm/internal/domain"
 	sessionusecase "kvmm/internal/usecase/session"
-	"strings"
 )
 
 type Repository interface {
@@ -19,6 +20,7 @@ type Repository interface {
 	DeleteDocument(context.Context, string, string) error
 }
 type UseCase struct {
+	ReadCommunities func(context.Context, []string) ([]domain.Community, error)
 	Repository
 	ReadVisibleProfiles func(context.Context, []string, int64, string) ([]domain.VisibleProfile, error)
 	Sessions            *sessionusecase.UseCase
@@ -62,15 +64,13 @@ func (u *UseCase) Profiles(ctx context.Context, q string, from, l int, privacy .
 			if !ok || item.InteractionDisabled {
 				continue
 			}
-			if item.ProfileNameHidden {
-				doc.ProfileName = nil
+			if item.Profile.Nickname != "" {
+				doc.Nickname = item.Profile.Nickname
 			}
-			if item.SurnameHidden {
-				doc.Surname = nil
-			}
-			if item.PatronymicHidden {
-				doc.Patronymic = nil
-			}
+			doc.ProfileName = item.Profile.ProfileName
+			doc.Surname = item.Profile.Surname
+			doc.Patronymic = item.Profile.Patronymic
+			doc.AvatarURL = nil
 			if item.ProfileNameHidden || item.SurnameHidden || item.PatronymicHidden {
 				text := doc.Nickname + " "
 				for _, v := range []*string{doc.ProfileName, doc.Surname, doc.Patronymic} {
@@ -99,6 +99,26 @@ func (u *UseCase) Communities(ctx context.Context, q string, from, l int) (domai
 		return domain.SearchCommunitiesResponse{}, e
 	}
 	out := domain.SearchCommunitiesResponse{Query: q, Communities: []domain.Community{}, Limit: l, HasMore: more, NextCursor: next}
-	out.Communities = docs
+	if u.ReadCommunities != nil && len(docs) > 0 {
+		ids := make([]string, 0, len(docs))
+		for _, doc := range docs {
+			ids = append(ids, doc.UID)
+		}
+		active, err := u.ReadCommunities(ctx, ids)
+		if err != nil {
+			return domain.SearchCommunitiesResponse{}, err
+		}
+		byUID := make(map[string]domain.Community, len(active))
+		for _, item := range active {
+			byUID[item.UID] = item
+		}
+		for _, doc := range docs {
+			if item, ok := byUID[doc.UID]; ok {
+				out.Communities = append(out.Communities, item)
+			}
+		}
+	} else {
+		out.Communities = docs
+	}
 	return out, nil
 }

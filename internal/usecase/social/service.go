@@ -3,13 +3,12 @@ package social
 
 import (
 	"context"
-	"go.uber.org/zap"
-	"kvmm/internal/domain"
-	"kvmm/internal/postsconfig"
 	"strings"
 	"sync/atomic"
 	"time"
 	_ "time/tzdata"
+
+	"kvmm/internal/domain"
 )
 
 type messageRepository interface {
@@ -51,7 +50,7 @@ var defaults = map[string]int{
 
 func (o *options) flag(id int64, name string) bool {
 	f, ok := o.flags.Flags[name]
-	return ok && postsconfig.FlagEnabled(f, id, domain.OnlineConfScopeFrontend, name)
+	return ok && domain.FlagEnabled(f, id, domain.OnlineConfScopeFrontend, name)
 }
 func (o *options) pair(a, b int64, name string) bool { return o.flag(a, name) && o.flag(b, name) }
 func (s *Service) refresh(ctx context.Context) error {
@@ -80,14 +79,14 @@ func (s *Service) SetMessageEditedNotifier(notify func(int64, string, string, st
 func New(db domain.SocialRepository, flags flagReader, messages messageRepository) *Service {
 	return &Service{db: db, flags: flags, messages: messages}
 }
-func (s *Service) Run(ctx context.Context, log *zap.Logger) {
+func (s *Service) Run(ctx context.Context, warn func(string, error)) {
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
 		if err := s.refresh(ctx); err != nil {
-			log.Warn("social configuration unavailable")
+			warn("social configuration unavailable", err)
 		} else if err := s.tick(ctx); err != nil {
-			log.Warn("weekly scheduler failed", zap.Error(err))
+			warn("weekly scheduler failed", err)
 		}
 		select {
 		case <-ctx.Done():
