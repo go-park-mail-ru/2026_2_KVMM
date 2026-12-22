@@ -34,7 +34,7 @@ func (h *PostHandler) Comments(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	result, err := h.useCase.Comments(r.Context(), uid, r.URL.Query().Get("cursor"), limit)
+	result, err := h.useCase.Comments(r.Context(), uid, r.URL.Query().Get("cursor"), limit, helpers.SessionCookie(r), r.URL.Query().Get("preview"))
 	if errors.Is(err, domain.ErrInvalidCommentCursor) {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return

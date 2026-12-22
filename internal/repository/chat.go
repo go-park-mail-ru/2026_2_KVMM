@@ -478,7 +478,25 @@ func (r *ChatRepository) readParticipantsBatch(
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-
+	rows.Close()
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok {
+		var all []domain.ShortProfile
+		for _, chatID := range chatIDs {
+			all = append(all, participants[chatID]...)
+		}
+		projected, err := NewSocialPrivacyRepository(r.pool).ProjectShortProfiles(ctx, viewer, all)
+		if err != nil {
+			return nil, err
+		}
+		offset := 0
+		for _, chatID := range chatIDs {
+			size := len(participants[chatID])
+			if size > 0 {
+				participants[chatID] = projected[offset : offset+size]
+				offset += size
+			}
+		}
+	}
 	return participants, nil
 }
 

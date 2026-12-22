@@ -140,6 +140,22 @@ func (r *InterestRepository) List(ctx context.Context, profileUID string) (domai
 	return response, nil
 }
 
+// ListVisible возвращает интересы только если они доступны зрителю.
+func (r *InterestRepository) ListVisible(ctx context.Context, profileUID string, viewer int64, preview string) (domain.ProfileInterestsResponse, error) {
+	result, err := r.List(ctx, profileUID)
+	if err != nil {
+		return domain.ProfileInterestsResponse{}, err
+	}
+	allowed, err := NewSocialPrivacyRepository(r.pool).CanView(ctx, viewer, profileUID, preview, "interests")
+	if err != nil {
+		return domain.ProfileInterestsResponse{}, err
+	}
+	if !allowed {
+		result.Interests = []domain.Interest{}
+	}
+	return result, nil
+}
+
 // Delete мягко удаляет интерес, если он принадлежит текущему профилю.
 func (r *InterestRepository) Delete(ctx context.Context, profileID int64, interestUID string) error {
 	result, err := r.pool.Exec(ctx, deleteInterestQuery, profileID, strings.TrimSpace(interestUID))

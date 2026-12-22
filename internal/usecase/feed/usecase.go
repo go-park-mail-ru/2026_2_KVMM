@@ -65,15 +65,20 @@ func (u *UseCase) List(ctx context.Context, cursor int64, limit int) (domain.Fee
 
 // ListByUID возвращает страницу ленты с UUID-курсором
 func (u *UseCase) ListByUID(ctx context.Context, cursorUID string, limit int, sessionToken ...string) (domain.FeedResponse, error) {
-	posts, nextUID, hasMore, err := u.posts.ReadFeedPostsByUUID(ctx, cursorUID, limit)
-	if err != nil {
-		return domain.FeedResponse{}, err
-	}
 	var viewerID int64
 	if u.sessions != nil && len(sessionToken) > 0 && sessionToken[0] != "" {
 		if id, _, readErr := u.sessions.Read(sessionToken[0]); readErr == nil {
 			viewerID = id
 		}
+	}
+	preview := ""
+	if len(sessionToken) > 1 {
+		preview = sessionToken[1]
+	}
+	ctx = domain.WithPrivacyViewer(ctx, domain.PrivacyViewer{ID: viewerID, Preview: preview})
+	posts, nextUID, hasMore, err := u.posts.ReadFeedPostsByUUID(ctx, cursorUID, limit)
+	if err != nil {
+		return domain.FeedResponse{}, err
 	}
 	if err := u.attachPostStats(ctx, posts, viewerID); err != nil {
 		return domain.FeedResponse{}, err

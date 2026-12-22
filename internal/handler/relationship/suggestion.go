@@ -26,7 +26,7 @@ func (h *FriendsHandler) Suggestions(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return
 	}
-	response, err := h.useCase.Suggestions(r.Context(), helpers.SessionCookie(r), cursor, limit)
+	response, err := h.useCase.Suggestions(viewerContext(r), helpers.SessionCookie(r), cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return

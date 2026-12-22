@@ -191,6 +191,21 @@ func (mr *MockcommunityRepositoryMockRecorder) ListSubscriptions(arg0, arg1, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListSubscriptions", reflect.TypeOf((*MockcommunityRepository)(nil).ListSubscriptions), arg0, arg1, arg2, arg3)
 }
 
+// ListVisibleSubscriptions mocks base method.
+func (m *MockcommunityRepository) ListVisibleSubscriptions(arg0 context.Context, arg1 string, arg2, arg3 int64, arg4, arg5 string, arg6 int) (domain.CommunityPage, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListVisibleSubscriptions", arg0, arg1, arg2, arg3, arg4, arg5, arg6)
+	ret0, _ := ret[0].(domain.CommunityPage)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListVisibleSubscriptions indicates an expected call of ListVisibleSubscriptions.
+func (mr *MockcommunityRepositoryMockRecorder) ListVisibleSubscriptions(arg0, arg1, arg2, arg3, arg4, arg5, arg6 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListVisibleSubscriptions", reflect.TypeOf((*MockcommunityRepository)(nil).ListVisibleSubscriptions), arg0, arg1, arg2, arg3, arg4, arg5, arg6)
+}
+
 // MembershipRole mocks base method.
 func (m *MockcommunityRepository) MembershipRole(arg0 context.Context, arg1 string, arg2 int64) (string, error) {
 	m.ctrl.T.Helper()
@@ -303,19 +318,19 @@ func (mr *MocksubscriberProfileReaderMockRecorder) GetProfileIDByUID(arg0, arg1 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetProfileIDByUID", reflect.TypeOf((*MocksubscriberProfileReader)(nil).GetProfileIDByUID), arg0, arg1)
 }
 
-// GetProfilesByIDs mocks base method.
-func (m *MocksubscriberProfileReader) GetProfilesByIDs(arg0 context.Context, arg1 []int64) ([]domain.Profile, error) {
+// GetVisibleProfilesByIDs mocks base method.
+func (m *MocksubscriberProfileReader) GetVisibleProfilesByIDs(arg0 context.Context, arg1 []int64, arg2 int64, arg3 string) ([]domain.VisibleProfile, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetProfilesByIDs", arg0, arg1)
-	ret0, _ := ret[0].([]domain.Profile)
+	ret := m.ctrl.Call(m, "GetVisibleProfilesByIDs", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].([]domain.VisibleProfile)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// GetProfilesByIDs indicates an expected call of GetProfilesByIDs.
-func (mr *MocksubscriberProfileReaderMockRecorder) GetProfilesByIDs(arg0, arg1 any) *gomock.Call {
+// GetVisibleProfilesByIDs indicates an expected call of GetVisibleProfilesByIDs.
+func (mr *MocksubscriberProfileReaderMockRecorder) GetVisibleProfilesByIDs(arg0, arg1, arg2, arg3 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetProfilesByIDs", reflect.TypeOf((*MocksubscriberProfileReader)(nil).GetProfilesByIDs), arg0, arg1)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVisibleProfilesByIDs", reflect.TypeOf((*MocksubscriberProfileReader)(nil).GetVisibleProfilesByIDs), arg0, arg1, arg2, arg3)
 }
 
 // MockcommunityTopicRepository is a mock of communityTopicRepository interface.

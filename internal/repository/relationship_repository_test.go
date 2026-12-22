@@ -137,7 +137,7 @@ func TestRelationshipRepositorySuggestionsAndActions(t *testing.T) {
 		WithArgs(int64(1), pgxmock.AnyArg()).
 		WillReturnRows(pgxmock.NewRows([]string{"profile_id"}))
 	suggestions, err := repository.Suggestions(ctx, 1, "", 10)
-	if err != nil || len(suggestions.Profiles) != 1 || suggestions.Profiles[0].CommonCount != 2 {
+	if err != nil || len(suggestions.Profiles) != 1 || (suggestions.Profiles[0].CommonCount == nil || *suggestions.Profiles[0].CommonCount != 2) {
 		t.Fatalf("Suggestions() = %+v, %v", suggestions, err)
 	}
 

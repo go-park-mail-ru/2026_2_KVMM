@@ -337,6 +337,276 @@ func (x *Profile) GetAvatarUrl() string {
 	return ""
 }
 
+// Внутренний поиск идентификатора без выдачи данных профиля.
+type ResolveProfileIDRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Uid           string                 `protobuf:"bytes,1,opt,name=uid,proto3" json:"uid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveProfileIDRequest) Reset() {
+	*x = ResolveProfileIDRequest{}
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveProfileIDRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveProfileIDRequest) ProtoMessage() {}
+
+func (x *ResolveProfileIDRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveProfileIDRequest.ProtoReflect.Descriptor instead.
+func (*ResolveProfileIDRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_user_v1_user_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ResolveProfileIDRequest) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
+type ResolveProfileIDResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProfileId     int64                  `protobuf:"varint,1,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveProfileIDResponse) Reset() {
+	*x = ResolveProfileIDResponse{}
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveProfileIDResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveProfileIDResponse) ProtoMessage() {}
+
+func (x *ResolveProfileIDResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveProfileIDResponse.ProtoReflect.Descriptor instead.
+func (*ResolveProfileIDResponse) Descriptor() ([]byte, []int) {
+	return file_api_proto_user_v1_user_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResolveProfileIDResponse) GetProfileId() int64 {
+	if x != nil {
+		return x.ProfileId
+	}
+	return 0
+}
+
+// Публичные данные с учётом зрителя; viewer_id=0 обозначает гостя.
+type GetVisibleProfilesByIDRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProfileIds    []int64                `protobuf:"varint,1,rep,packed,name=profile_ids,json=profileIds,proto3" json:"profile_ids,omitempty"`
+	ViewerId      int64                  `protobuf:"varint,2,opt,name=viewer_id,json=viewerId,proto3" json:"viewer_id,omitempty"`
+	Preview       string                 `protobuf:"bytes,3,opt,name=preview,proto3" json:"preview,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetVisibleProfilesByIDRequest) Reset() {
+	*x = GetVisibleProfilesByIDRequest{}
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetVisibleProfilesByIDRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetVisibleProfilesByIDRequest) ProtoMessage() {}
+
+func (x *GetVisibleProfilesByIDRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetVisibleProfilesByIDRequest.ProtoReflect.Descriptor instead.
+func (*GetVisibleProfilesByIDRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_user_v1_user_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetVisibleProfilesByIDRequest) GetProfileIds() []int64 {
+	if x != nil {
+		return x.ProfileIds
+	}
+	return nil
+}
+
+func (x *GetVisibleProfilesByIDRequest) GetViewerId() int64 {
+	if x != nil {
+		return x.ViewerId
+	}
+	return 0
+}
+
+func (x *GetVisibleProfilesByIDRequest) GetPreview() string {
+	if x != nil {
+		return x.Preview
+	}
+	return ""
+}
+
+type VisibleProfile struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Profile             *Profile               `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	InteractionDisabled bool                   `protobuf:"varint,2,opt,name=interaction_disabled,json=interactionDisabled,proto3" json:"interaction_disabled,omitempty"`
+	BlockedByMe         bool                   `protobuf:"varint,3,opt,name=blocked_by_me,json=blockedByMe,proto3" json:"blocked_by_me,omitempty"`
+	ProfileNameHidden   bool                   `protobuf:"varint,4,opt,name=profile_name_hidden,json=profileNameHidden,proto3" json:"profile_name_hidden,omitempty"`
+	SurnameHidden       bool                   `protobuf:"varint,5,opt,name=surname_hidden,json=surnameHidden,proto3" json:"surname_hidden,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *VisibleProfile) Reset() {
+	*x = VisibleProfile{}
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VisibleProfile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VisibleProfile) ProtoMessage() {}
+
+func (x *VisibleProfile) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VisibleProfile.ProtoReflect.Descriptor instead.
+func (*VisibleProfile) Descriptor() ([]byte, []int) {
+	return file_api_proto_user_v1_user_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *VisibleProfile) GetProfile() *Profile {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+func (x *VisibleProfile) GetInteractionDisabled() bool {
+	if x != nil {
+		return x.InteractionDisabled
+	}
+	return false
+}
+
+func (x *VisibleProfile) GetBlockedByMe() bool {
+	if x != nil {
+		return x.BlockedByMe
+	}
+	return false
+}
+
+func (x *VisibleProfile) GetProfileNameHidden() bool {
+	if x != nil {
+		return x.ProfileNameHidden
+	}
+	return false
+}
+
+func (x *VisibleProfile) GetSurnameHidden() bool {
+	if x != nil {
+		return x.SurnameHidden
+	}
+	return false
+}
+
+type GetVisibleProfilesByIDResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Profiles      []*VisibleProfile      `protobuf:"bytes,1,rep,name=profiles,proto3" json:"profiles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetVisibleProfilesByIDResponse) Reset() {
+	*x = GetVisibleProfilesByIDResponse{}
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetVisibleProfilesByIDResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetVisibleProfilesByIDResponse) ProtoMessage() {}
+
+func (x *GetVisibleProfilesByIDResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_user_v1_user_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetVisibleProfilesByIDResponse.ProtoReflect.Descriptor instead.
+func (*GetVisibleProfilesByIDResponse) Descriptor() ([]byte, []int) {
+	return file_api_proto_user_v1_user_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GetVisibleProfilesByIDResponse) GetProfiles() []*VisibleProfile {
+	if x != nil {
+		return x.Profiles
+	}
+	return nil
+}
+
 var File_api_proto_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_api_proto_user_v1_user_proto_rawDesc = "" +
@@ -372,9 +642,29 @@ const file_api_proto_user_v1_user_proto_rawDesc = "" +
 	"patronymic\x18\x06 \x01(\tR\n" +
 	"patronymic\x12\x1d\n" +
 	"\n" +
-	"avatar_url\x18\a \x01(\tR\tavatarUrl2\xb9\x01\n" +
-	"\vUserService\x12T\n" +
-	"\x0fGetProfileByUID\x12\x1f.user.v1.GetProfileByUIDRequest\x1a .user.v1.GetProfileByUIDResponse\x12T\n" +
+	"avatar_url\x18\a \x01(\tR\tavatarUrl\"+\n" +
+	"\x17ResolveProfileIDRequest\x12\x10\n" +
+	"\x03uid\x18\x01 \x01(\tR\x03uid\"9\n" +
+	"\x18ResolveProfileIDResponse\x12\x1d\n" +
+	"\n" +
+	"profile_id\x18\x01 \x01(\x03R\tprofileId\"w\n" +
+	"\x1dGetVisibleProfilesByIDRequest\x12\x1f\n" +
+	"\vprofile_ids\x18\x01 \x03(\x03R\n" +
+	"profileIds\x12\x1b\n" +
+	"\tviewer_id\x18\x02 \x01(\x03R\bviewerId\x12\x18\n" +
+	"\apreview\x18\x03 \x01(\tR\apreview\"\xea\x01\n" +
+	"\x0eVisibleProfile\x12*\n" +
+	"\aprofile\x18\x01 \x01(\v2\x10.user.v1.ProfileR\aprofile\x121\n" +
+	"\x14interaction_disabled\x18\x02 \x01(\bR\x13interactionDisabled\x12\"\n" +
+	"\rblocked_by_me\x18\x03 \x01(\bR\vblockedByMe\x12.\n" +
+	"\x13profile_name_hidden\x18\x04 \x01(\bR\x11profileNameHidden\x12%\n" +
+	"\x0esurname_hidden\x18\x05 \x01(\bR\rsurnameHidden\"U\n" +
+	"\x1eGetVisibleProfilesByIDResponse\x123\n" +
+	"\bprofiles\x18\x01 \x03(\v2\x17.user.v1.VisibleProfileR\bprofiles2\xfd\x02\n" +
+	"\vUserService\x12W\n" +
+	"\x10ResolveProfileID\x12 .user.v1.ResolveProfileIDRequest\x1a!.user.v1.ResolveProfileIDResponse\x12T\n" +
+	"\x0fGetProfileByUID\x12\x1f.user.v1.GetProfileByUIDRequest\x1a .user.v1.GetProfileByUIDResponse\x12i\n" +
+	"\x16GetVisibleProfilesByID\x12&.user.v1.GetVisibleProfilesByIDRequest\x1a'.user.v1.GetVisibleProfilesByIDResponse\x12T\n" +
 	"\x0fGetProfilesByID\x12\x1f.user.v1.GetProfilesByIDRequest\x1a .user.v1.GetProfilesByIDResponseB\x1dZ\x1bkvmm/api/gen/user/v1;userv1b\x06proto3"
 
 var (
@@ -389,25 +679,36 @@ func file_api_proto_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_api_proto_user_v1_user_proto_rawDescData
 }
 
-var file_api_proto_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_api_proto_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_api_proto_user_v1_user_proto_goTypes = []any{
-	(*GetProfileByUIDRequest)(nil),  // 0: user.v1.GetProfileByUIDRequest
-	(*GetProfileByUIDResponse)(nil), // 1: user.v1.GetProfileByUIDResponse
-	(*GetProfilesByIDRequest)(nil),  // 2: user.v1.GetProfilesByIDRequest
-	(*GetProfilesByIDResponse)(nil), // 3: user.v1.GetProfilesByIDResponse
-	(*Profile)(nil),                 // 4: user.v1.Profile
+	(*GetProfileByUIDRequest)(nil),         // 0: user.v1.GetProfileByUIDRequest
+	(*GetProfileByUIDResponse)(nil),        // 1: user.v1.GetProfileByUIDResponse
+	(*GetProfilesByIDRequest)(nil),         // 2: user.v1.GetProfilesByIDRequest
+	(*GetProfilesByIDResponse)(nil),        // 3: user.v1.GetProfilesByIDResponse
+	(*Profile)(nil),                        // 4: user.v1.Profile
+	(*ResolveProfileIDRequest)(nil),        // 5: user.v1.ResolveProfileIDRequest
+	(*ResolveProfileIDResponse)(nil),       // 6: user.v1.ResolveProfileIDResponse
+	(*GetVisibleProfilesByIDRequest)(nil),  // 7: user.v1.GetVisibleProfilesByIDRequest
+	(*VisibleProfile)(nil),                 // 8: user.v1.VisibleProfile
+	(*GetVisibleProfilesByIDResponse)(nil), // 9: user.v1.GetVisibleProfilesByIDResponse
 }
 var file_api_proto_user_v1_user_proto_depIdxs = []int32{
 	4, // 0: user.v1.GetProfilesByIDResponse.profiles:type_name -> user.v1.Profile
-	0, // 1: user.v1.UserService.GetProfileByUID:input_type -> user.v1.GetProfileByUIDRequest
-	2, // 2: user.v1.UserService.GetProfilesByID:input_type -> user.v1.GetProfilesByIDRequest
-	1, // 3: user.v1.UserService.GetProfileByUID:output_type -> user.v1.GetProfileByUIDResponse
-	3, // 4: user.v1.UserService.GetProfilesByID:output_type -> user.v1.GetProfilesByIDResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 1: user.v1.VisibleProfile.profile:type_name -> user.v1.Profile
+	8, // 2: user.v1.GetVisibleProfilesByIDResponse.profiles:type_name -> user.v1.VisibleProfile
+	5, // 3: user.v1.UserService.ResolveProfileID:input_type -> user.v1.ResolveProfileIDRequest
+	0, // 4: user.v1.UserService.GetProfileByUID:input_type -> user.v1.GetProfileByUIDRequest
+	7, // 5: user.v1.UserService.GetVisibleProfilesByID:input_type -> user.v1.GetVisibleProfilesByIDRequest
+	2, // 6: user.v1.UserService.GetProfilesByID:input_type -> user.v1.GetProfilesByIDRequest
+	6, // 7: user.v1.UserService.ResolveProfileID:output_type -> user.v1.ResolveProfileIDResponse
+	1, // 8: user.v1.UserService.GetProfileByUID:output_type -> user.v1.GetProfileByUIDResponse
+	9, // 9: user.v1.UserService.GetVisibleProfilesByID:output_type -> user.v1.GetVisibleProfilesByIDResponse
+	3, // 10: user.v1.UserService.GetProfilesByID:output_type -> user.v1.GetProfilesByIDResponse
+	7, // [7:11] is the sub-list for method output_type
+	3, // [3:7] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_user_v1_user_proto_init() }
@@ -421,7 +722,7 @@ func file_api_proto_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_user_v1_user_proto_rawDesc), len(file_api_proto_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

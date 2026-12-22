@@ -55,11 +55,11 @@ func TestSearchProfileAndCommunityHTTP(t *testing.T) {
 		}
 	})
 	avatar := "/api/media/avatars/alice.png"
-	h.usecase.ReadProfiles = func(_ context.Context, uids []string) ([]domain.Profile, error) {
+	h.usecase.ReadVisibleProfiles = func(_ context.Context, uids []string, _ int64, _ string) ([]domain.VisibleProfile, error) {
 		if len(uids) != 1 || uids[0] != "550e8400-e29b-41d4-a716-446655440000" {
 			t.Fatalf("ReadProfiles(%v)", uids)
 		}
-		return []domain.Profile{{UID: uids[0], AvatarURLs: []string{avatar}}}, nil
+		return []domain.VisibleProfile{{Profile: domain.Profile{UID: uids[0], AvatarURLs: []string{avatar}}}}, nil
 	}
 	w := httptest.NewRecorder()
 	h.Profiles(w, httptest.NewRequest(http.MethodGet, "/api/profiles/search?q=alice", nil))

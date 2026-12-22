@@ -51,6 +51,18 @@ func (postTestProfileService) GetProfilesByIDs(_ context.Context, ids []int64) (
 	return profiles, nil
 }
 
+func (s postTestProfileService) GetVisibleProfilesByIDs(ctx context.Context, ids []int64, _ int64, _ string) ([]domain.VisibleProfile, error) {
+	profiles, err := s.GetProfilesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.VisibleProfile, 0, len(profiles))
+	for _, p := range profiles {
+		out = append(out, domain.VisibleProfile{Profile: p})
+	}
+	return out, nil
+}
+
 type unavailablePostTestProfileService struct{}
 
 func (unavailablePostTestProfileService) GetProfileIDByUID(context.Context, string) (int64, error) {
@@ -58,6 +70,10 @@ func (unavailablePostTestProfileService) GetProfileIDByUID(context.Context, stri
 }
 
 func (unavailablePostTestProfileService) GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error) {
+	return nil, ErrProfileServiceUnavailable
+}
+
+func (unavailablePostTestProfileService) GetVisibleProfilesByIDs(context.Context, []int64, int64, string) ([]domain.VisibleProfile, error) {
 	return nil, ErrProfileServiceUnavailable
 }
 

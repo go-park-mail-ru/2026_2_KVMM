@@ -57,7 +57,7 @@ func (u *UseCase) Create(
 	if err != nil {
 		return domain.Chat{}, err
 	}
-	chat, err := u.chats.Create(ctx, userID, req.ProfileID)
+	chat, err := u.chats.Create(chatViewerContext(ctx, userID), userID, req.ProfileID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "chat", "create chat", err)
 	}
@@ -70,7 +70,7 @@ func (u *UseCase) CreateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err != nil {
 		return domain.Chat{}, err
 	}
-	chat, err := u.chats.CreateByUUID(ctx, userID, req.ProfileUID)
+	chat, err := u.chats.CreateByUUID(chatViewerContext(ctx, userID), userID, req.ProfileUID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "chat", "create chat", err)
 	}
@@ -89,7 +89,7 @@ func (u *UseCase) List(
 	if err != nil {
 		return domain.ChatsResponse{}, err
 	}
-	response, err := u.chats.ListChats(ctx, userID, cursor, limit)
+	response, err := u.chats.ListChats(chatViewerContext(ctx, userID), userID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "chat", "list chats", err)
 	}
@@ -102,7 +102,7 @@ func (u *UseCase) ListByUID(ctx context.Context, sessionToken, csrfToken, cursor
 	if err != nil {
 		return domain.ChatsResponse{}, err
 	}
-	response, err := u.chats.ListChatsByUUID(ctx, userID, cursorUID, limit)
+	response, err := u.chats.ListChatsByUUID(chatViewerContext(ctx, userID), userID, cursorUID, limit)
 	if err != nil {
 		return domain.ChatsResponse{}, err
 	}
@@ -267,4 +267,13 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 		logging.LogUseCaseErrorContext(ctx, "chat", "send message", err)
 	}
 	return message, err
+}
+
+func chatViewerContext(ctx context.Context, id int64) context.Context {
+	viewer, ok := domain.PrivacyViewerFromContext(ctx)
+	if !ok {
+		return ctx
+	}
+	viewer.ID = id
+	return domain.WithPrivacyViewer(ctx, viewer)
 }

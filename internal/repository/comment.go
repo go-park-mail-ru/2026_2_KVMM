@@ -78,7 +78,19 @@ func (r *PostRepository) ListComments(ctx context.Context, postUID, cursor strin
 		if r.profiles == nil {
 			return domain.CommentsResponse{}, ErrProfileServiceUnavailable
 		}
-		profiles, err := r.profiles.GetProfilesByIDs(ctx, ids)
+		var profiles []domain.Profile
+		flags := map[int64]domain.VisibleProfile{}
+		viewer, isPublic := domain.PrivacyViewerFromContext(ctx)
+		if isPublic {
+			var visible []domain.VisibleProfile
+			visible, err = r.profiles.GetVisibleProfilesByIDs(ctx, ids, viewer.ID, viewer.Preview)
+			for _, item := range visible {
+				profiles = append(profiles, item.Profile)
+				flags[item.Profile.ID] = item
+			}
+		} else {
+			profiles, err = r.profiles.GetProfilesByIDs(ctx, ids)
+		}
 		if err != nil {
 			return domain.CommentsResponse{}, err
 		}
@@ -88,7 +100,8 @@ func (r *PostRepository) ListComments(ctx context.Context, postUID, cursor strin
 			if len(p.AvatarURLs) > 0 && p.AvatarURLs[0] != "" {
 				avatar = &p.AvatarURLs[0]
 			}
-			byID[p.ID] = domain.ShortProfile{UID: p.UID, Nickname: p.Nickname, ProfileName: p.ProfileName, Surname: p.Surname, AvatarURL: avatar}
+			visibility := flags[p.ID]
+			byID[p.ID] = domain.ShortProfile{UID: p.UID, Nickname: p.Nickname, ProfileName: p.ProfileName, Surname: p.Surname, AvatarURL: avatar, InteractionDisabled: visibility.InteractionDisabled, BlockedByMe: visibility.BlockedByMe}
 		}
 		for i := range comments {
 			if p, ok := byID[comments[i].AuthorID]; ok {

@@ -2,7 +2,10 @@ package search
 
 import (
 	"context"
+	"errors"
 	"kvmm/internal/domain"
+	sessionusecase "kvmm/internal/usecase/session"
+	"strings"
 )
 
 type Repository interface {
@@ -17,40 +20,77 @@ type Repository interface {
 }
 type UseCase struct {
 	Repository
-	ReadProfiles func(context.Context, []string) ([]domain.Profile, error)
+	ReadVisibleProfiles func(context.Context, []string, int64, string) ([]domain.VisibleProfile, error)
+	Sessions            *sessionusecase.UseCase
 }
 
 func New(r Repository) *UseCase { return &UseCase{Repository: r} }
 
-func (u *UseCase) Profiles(ctx context.Context, q string, from, l int) (domain.SearchProfilesResponse, error) {
+func (u *UseCase) Profiles(ctx context.Context, q string, from, l int, privacy ...string) (domain.SearchProfilesResponse, error) {
 	docs, next, more, e := u.Repository.SearchProfiles(ctx, q, from, l)
 	if e != nil {
 		return domain.SearchProfilesResponse{}, e
 	}
 	out := domain.SearchProfilesResponse{Query: q, Profiles: []domain.ShortProfile{}, Limit: l, HasMore: more, NextCursor: next}
 	out.Profiles = docs
-	if u.ReadProfiles != nil && len(out.Profiles) > 0 {
-		uids := make([]string, 0, len(out.Profiles))
-		for _, profile := range out.Profiles {
-			uids = append(uids, profile.UID)
+	if u.ReadVisibleProfiles != nil {
+		var viewer int64
+		preview := ""
+		if len(privacy) > 0 && privacy[0] != "" && u.Sessions != nil {
+			if id, _, err := u.Sessions.Read(privacy[0]); err == nil {
+				viewer = id
+			}
 		}
-		profiles, err := u.ReadProfiles(ctx, uids)
+		if len(privacy) > 1 {
+			preview = privacy[1]
+		}
+		uids := make([]string, 0, len(docs))
+		for _, doc := range docs {
+			uids = append(uids, doc.UID)
+		}
+		visible, err := u.ReadVisibleProfiles(ctx, uids, viewer, preview)
 		if err != nil {
 			return domain.SearchProfilesResponse{}, err
 		}
-		avatars := make(map[string]string, len(profiles))
-		for _, profile := range profiles {
-			if len(profile.AvatarURLs) > 0 {
-				avatars[profile.UID] = profile.AvatarURLs[0]
-			}
+		byUID := make(map[string]domain.VisibleProfile, len(visible))
+		for _, item := range visible {
+			byUID[item.Profile.UID] = item
 		}
-		for i := range out.Profiles {
-			if avatar := avatars[out.Profiles[i].UID]; avatar != "" {
-				out.Profiles[i].AvatarURL = &avatar
+		out.Profiles = make([]domain.ShortProfile, 0, len(docs))
+		for _, doc := range docs {
+			item, ok := byUID[doc.UID]
+			if !ok || item.InteractionDisabled {
+				continue
 			}
+			if item.ProfileNameHidden {
+				doc.ProfileName = nil
+			}
+			if item.SurnameHidden {
+				doc.Surname = nil
+			}
+			if item.PatronymicHidden {
+				doc.Patronymic = nil
+			}
+			if item.ProfileNameHidden || item.SurnameHidden || item.PatronymicHidden {
+				text := doc.Nickname + " "
+				for _, v := range []*string{doc.ProfileName, doc.Surname, doc.Patronymic} {
+					if v != nil {
+						text += *v + " "
+					}
+				}
+				if !strings.Contains(strings.ToLower(text), strings.ToLower(q)) {
+					continue
+				}
+			}
+			if len(item.Profile.AvatarURLs) > 0 && item.Profile.AvatarURLs[0] != "" {
+				avatar := item.Profile.AvatarURLs[0]
+				doc.AvatarURL = &avatar
+			}
+			out.Profiles = append(out.Profiles, doc)
 		}
+		return out, nil
 	}
-	return out, nil
+	return domain.SearchProfilesResponse{}, errors.New("profile privacy is unavailable")
 }
 
 func (u *UseCase) Communities(ctx context.Context, q string, from, l int) (domain.SearchCommunitiesResponse, error) {

@@ -16,6 +16,7 @@ const (
 )
 
 // ProfileRelationship — направленная связь между профилями
+//
 //easyjson:json
 type ProfileRelationship struct {
 	ProfileIDMaster     int64              `json:"-"`
@@ -31,6 +32,7 @@ type ProfileRelationship struct {
 }
 
 // CreateRelationshipRequest — отправка запроса на произвольный вид связи
+//
 //easyjson:json
 type CreateRelationshipRequest struct {
 	ProfileIDSlave    int64  `json:"-"`
@@ -39,6 +41,7 @@ type CreateRelationshipRequest struct {
 }
 
 // ListRelationshipsRequest — параметры фильтрации и пагинации списка связей
+//
 //easyjson:json
 type ListRelationshipsRequest struct {
 	RelationshipsStatus RelationshipStatus `json:"relationships_status,omitempty" example:"accepted"`
@@ -48,6 +51,7 @@ type ListRelationshipsRequest struct {
 }
 
 // CancleRelationshipRequest — удаление связи или отмена исходящего запроса
+//
 //easyjson:json
 type CancleRelationshipRequest struct {
 	ProfileID         int64  `json:"-"`
@@ -56,6 +60,7 @@ type CancleRelationshipRequest struct {
 }
 
 // AcceptRelationshipRequest — подтверждение входящего запроса на связь
+//
 //easyjson:json
 type AcceptRelationshipRequest struct {
 	ProfileID         int64  `json:"-"`
@@ -64,6 +69,7 @@ type AcceptRelationshipRequest struct {
 }
 
 // RelationshipsResponse — результат получения списка связей
+//
 //easyjson:json
 type RelationshipsResponse struct {
 	Relationships []ProfileRelationship `json:"relationships"`
@@ -76,10 +82,11 @@ type RelationshipsResponse struct {
 // RelationshipSuggestion — профиль пользователя, которому можно отправить запрос на связь
 type RelationshipSuggestion struct {
 	Profile     ShortProfile `json:"profile"`
-	CommonCount int64        `json:"common_count" example:"5"`
+	CommonCount *int64       `json:"common_count,omitempty" example:"5"`
 }
 
 // RelationshipSuggestionsResponse — ответ со списком возможных получателей связи
+//
 //easyjson:json
 type RelationshipSuggestionsResponse struct {
 	Profiles   []RelationshipSuggestion `json:"profiles"`
@@ -90,6 +97,7 @@ type RelationshipSuggestionsResponse struct {
 }
 
 // RelationshipTypes — типы отношений пользователя
+//
 //easyjson:json
 type RelationshipTypes struct {
 	RelationshipsTypes []string `json:"relationships_types" validate:"required" example:"friendship,family"`

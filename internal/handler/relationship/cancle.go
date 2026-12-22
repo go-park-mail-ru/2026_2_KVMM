@@ -35,7 +35,7 @@ func (h *FriendsHandler) Cancle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	relationship, err := h.useCase.CancelByUID(
-		r.Context(),
+		viewerContext(r),
 		helpers.SessionCookie(r),
 		r.Header.Get("X-CSRF-Token"),
 		req,

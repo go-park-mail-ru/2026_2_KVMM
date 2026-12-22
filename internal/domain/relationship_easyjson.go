@@ -402,7 +402,15 @@ func easyjsonC0edf306DecodeKvmmInternalDomain3(in *jlexer.Lexer, out *Relationsh
 		case "profile":
 			(out.Profile).UnmarshalEasyJSON(in)
 		case "common_count":
-			out.CommonCount = int64(in.Int64())
+			if in.IsNull() {
+				in.Skip()
+				out.CommonCount = nil
+			} else {
+				if out.CommonCount == nil {
+					out.CommonCount = new(int64)
+				}
+				*out.CommonCount = int64(in.Int64())
+			}
 		default:
 			in.AddError(&jlexer.LexerError{
 				Offset: in.GetPos(),
@@ -426,10 +434,10 @@ func easyjsonC0edf306EncodeKvmmInternalDomain3(out *jwriter.Writer, in Relations
 		out.RawString(prefix[1:])
 		(in.Profile).MarshalEasyJSON(out)
 	}
-	{
+	if in.CommonCount != nil {
 		const prefix string = ",\"common_count\":"
 		out.RawString(prefix)
-		out.Int64(int64(in.CommonCount))
+		out.Int64(int64(*in.CommonCount))
 	}
 	out.RawByte('}')
 }

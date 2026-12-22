@@ -100,7 +100,7 @@ func (h *Handler) ProfileSubscriptions(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.ProfileSubscriptions(r.Context(), profileUID, cursor, limit)
+	page, err := h.useCase.ProfileSubscriptions(r.Context(), profileUID, cursor, limit, helpers.SessionCookie(r), r.URL.Query().Get("preview"))
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -130,7 +130,7 @@ func (h *Handler) Subscribers(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	response, err := h.useCase.Subscribers(r.Context(), uid, cursor, limit)
+	response, err := h.useCase.Subscribers(r.Context(), uid, cursor, limit, helpers.SessionCookie(r), r.URL.Query().Get("preview"))
 	if err != nil {
 		h.writeError(w, err)
 		return

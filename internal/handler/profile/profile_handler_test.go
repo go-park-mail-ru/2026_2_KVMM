@@ -2,6 +2,7 @@ package profile
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"mime/multipart"
 	"net/http"
@@ -100,6 +101,7 @@ func TestProfileFindHandler(t *testing.T) {
 	))
 
 	session.EXPECT().Read("session").Return(int64(7), "csrf", nil).Times(2)
+	profiles.EXPECT().ProjectPublicProfile(gomock.Any(), gomock.Any(), int64(7), "").DoAndReturn(func(_ context.Context, p domain.Profile, _ int64, _ string) (domain.Profile, error) { return p, nil }).Times(2)
 	profiles.EXPECT().ReadByLogin(gomock.Any(), "alice").Return(domain.Profile{
 		ID:       1,
 		Nickname: "alice",
@@ -192,7 +194,8 @@ func TestProfileInterestHandlers(t *testing.T) {
 	h := NewProfileHandler(profileusecase.New(profiles, avatars, sessionusecase.New(sessions), interests))
 	uid := "550e8400-e29b-41d4-a716-446655440000"
 
-	interests.EXPECT().List(gomock.Any(), uid).Return(domain.ProfileInterestsResponse{ProfileUID: uid, Interests: []domain.Interest{{Name: "Go"}}}, nil)
+	sessions.EXPECT().Read("session").Return(int64(7), "csrf", nil)
+	interests.EXPECT().ListVisible(gomock.Any(), uid, int64(7), "").Return(domain.ProfileInterestsResponse{ProfileUID: uid, Interests: []domain.Interest{{Name: "Go"}}}, nil)
 	w := httptest.NewRecorder()
 	req := mux.SetURLVars(profileRequest(http.MethodGet, "/api/profiles/"+uid+"/interests", nil), map[string]string{"uid": uid})
 	h.Interests(w, req)

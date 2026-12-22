@@ -91,6 +91,7 @@ func TestProfileUseCaseReadInterestsAndPopular(t *testing.T) {
 	avatarURL := "/api/media/avatars/alice.png"
 
 	session.EXPECT().Read("session").Return(int64(7), "csrf", nil).Times(3)
+	profiles.EXPECT().ProjectPublicProfile(ctx, gomock.Any(), int64(7), "").DoAndReturn(func(_ context.Context, p domain.Profile, _ int64, _ string) (domain.Profile, error) { return p, nil }).Times(2)
 	profiles.EXPECT().ReadByLogin(ctx, "alice").Return(domain.Profile{ID: 1, Nickname: "alice"}, nil)
 	profiles.EXPECT().SearchByUUID(ctx, uid).Return(domain.Profile{ID: 2, UID: uid, Nickname: "alice"}, nil)
 	profiles.EXPECT().ReadByID(ctx, int64(7)).Return(domain.Profile{ID: 7, Nickname: "me"}, nil)
@@ -107,7 +108,7 @@ func TestProfileUseCaseReadInterestsAndPopular(t *testing.T) {
 		t.Fatalf("Current() = %+v, %v", profile, err)
 	}
 
-	interests.EXPECT().List(ctx, uid).Return(domain.ProfileInterestsResponse{ProfileUID: uid, Interests: []domain.Interest{{Name: "Go"}}}, nil)
+	interests.EXPECT().ListVisible(ctx, uid, int64(0), "").Return(domain.ProfileInterestsResponse{ProfileUID: uid, Interests: []domain.Interest{{Name: "Go"}}}, nil)
 	if response, err := useCase.Interests(ctx, " "+uid+" "); err != nil || len(response.Interests) != 1 {
 		t.Fatalf("Interests() = %+v, %v", response, err)
 	}
@@ -134,7 +135,7 @@ func TestProfileUseCaseInterestValidation(t *testing.T) {
 	session := sessionmock.NewMockSessionReader(ctrl)
 	interests := profilemock.NewMockinterestRepository(ctrl)
 	useCase := New(profilemock.NewMockprofileRepository(ctrl), profilemock.NewMockavatarRepository(ctrl), sessionusecase.New(session), interests)
-	interests.EXPECT().List(gomock.Any(), "uid").Return(domain.ProfileInterestsResponse{}, nil)
+	interests.EXPECT().ListVisible(gomock.Any(), "uid", int64(0), "").Return(domain.ProfileInterestsResponse{}, nil)
 	if _, err := useCase.Interests(context.Background(), "uid"); err != nil {
 		t.Fatalf("Interests() error = %v", err)
 	}

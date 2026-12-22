@@ -36,7 +36,7 @@ func (h *FriendsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	relationship, err := h.useCase.CreateByUID(
-		r.Context(),
+		viewerContext(r),
 		helpers.SessionCookie(r),
 		r.Header.Get("X-CSRF-Token"),
 		req,

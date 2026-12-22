@@ -224,6 +224,7 @@ const listPostFriendLikersQuery = `
 type profileServiceReader interface {
 	GetProfileIDByUID(context.Context, string) (int64, error)
 	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
+	GetVisibleProfilesByIDs(context.Context, []int64, int64, string) ([]domain.VisibleProfile, error)
 }
 
 type communityServiceReader interface {
@@ -781,20 +782,25 @@ func (r *PostRepository) ListPostFriendLikers(ctx context.Context, viewerID int6
 	if hasMore {
 		profileIDs = profileIDs[:limit]
 	}
-	profiles, err := r.profiles.GetProfilesByIDs(ctx, profileIDs)
+	preview := ""
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok {
+		preview = viewer.Preview
+	}
+	profiles, err := r.profiles.GetVisibleProfilesByIDs(ctx, profileIDs, viewerID, preview)
 	if err != nil {
 		return domain.PostLikersResponse{}, err
 	}
-	byID := make(map[int64]domain.Profile, len(profiles))
-	for _, profile := range profiles {
-		byID[profile.ID] = profile
+	byID := make(map[int64]domain.VisibleProfile, len(profiles))
+	for _, visible := range profiles {
+		byID[visible.Profile.ID] = visible
 	}
 	shortProfiles := make([]domain.ShortProfile, 0, len(profileIDs))
 	for _, profileID := range profileIDs {
-		profile, ok := byID[profileID]
+		visible, ok := byID[profileID]
 		if !ok {
 			continue
 		}
+		profile := visible.Profile
 		var avatarURL *string
 		if len(profile.AvatarURLs) > 0 && profile.AvatarURLs[0] != "" {
 			avatarURL = &profile.AvatarURLs[0]
@@ -802,7 +808,7 @@ func (r *PostRepository) ListPostFriendLikers(ctx context.Context, viewerID int6
 		shortProfiles = append(shortProfiles, domain.ShortProfile{
 			ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname,
 			ProfileName: profile.ProfileName, Surname: profile.Surname,
-			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
+			Patronymic: profile.Patronymic, AvatarURL: avatarURL, InteractionDisabled: visible.InteractionDisabled, BlockedByMe: visible.BlockedByMe,
 		})
 	}
 	var nextCursor string
@@ -1235,13 +1241,26 @@ func (r *PostRepository) attachPostAuthors(ctx context.Context, posts []domain.P
 		if r.profiles == nil {
 			profileErr = ErrProfileServiceUnavailable
 		} else {
-			profiles, err := r.profiles.GetProfilesByIDs(ctx, profileIDs)
+			var profiles []domain.Profile
+			hiddenNames := map[int64]bool{}
+			var err error
+			viewer, isPublic := domain.PrivacyViewerFromContext(ctx)
+			if isPublic {
+				var visible []domain.VisibleProfile
+				visible, err = r.profiles.GetVisibleProfilesByIDs(ctx, profileIDs, viewer.ID, viewer.Preview)
+				for _, item := range visible {
+					profiles = append(profiles, item.Profile)
+					hiddenNames[item.Profile.ID] = item.ProfileNameHidden || item.SurnameHidden
+				}
+			} else {
+				profiles, err = r.profiles.GetProfilesByIDs(ctx, profileIDs)
+			}
 			if err != nil {
 				profileErr = err
 			} else {
 				for _, profile := range profiles {
 					name := strings.TrimSpace(strings.TrimSpace(derefString(profile.ProfileName)) + " " + strings.TrimSpace(derefString(profile.Surname)))
-					if name == "" {
+					if name == "" || hiddenNames[profile.ID] {
 						name = profile.Nickname
 					}
 					var avatarURL string

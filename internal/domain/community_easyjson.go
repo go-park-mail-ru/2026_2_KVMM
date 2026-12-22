@@ -1629,6 +1629,10 @@ func easyjson798dd0c9DecodeKvmmInternalDomain13(in *jlexer.Lexer, out *Community
 				}
 				*out.AvatarURL = string(in.String())
 			}
+		case "interaction_disabled":
+			out.InteractionDisabled = bool(in.Bool())
+		case "blocked_by_me":
+			out.BlockedByMe = bool(in.Bool())
 		default:
 			in.AddError(&jlexer.LexerError{
 				Offset: in.GetPos(),
@@ -1681,6 +1685,16 @@ func easyjson798dd0c9EncodeKvmmInternalDomain13(out *jwriter.Writer, in Communit
 		const prefix string = ",\"avatar_url\":"
 		out.RawString(prefix)
 		out.String(string(*in.AvatarURL))
+	}
+	if in.InteractionDisabled {
+		const prefix string = ",\"interaction_disabled\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.InteractionDisabled))
+	}
+	if in.BlockedByMe {
+		const prefix string = ",\"blocked_by_me\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.BlockedByMe))
 	}
 	out.RawByte('}')
 }

@@ -57,7 +57,7 @@ func (u *UseCase) Create(
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.Create(ctx, userID, req)
+	relationship, err := u.relationships.Create(withViewer(ctx, userID), userID, req)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "create relationship", err)
 	}
@@ -73,7 +73,7 @@ func (u *UseCase) CreateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.CreateByUUID(ctx, userID, req.ProfileUIDSlave, req.RelationshipsType)
+	relationship, err := u.relationships.CreateByUUID(withViewer(ctx, userID), userID, req.ProfileUIDSlave, req.RelationshipsType)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "create relationship", err)
 	}
@@ -95,7 +95,7 @@ func (u *UseCase) List(
 			return domain.RelationshipsResponse{}, err
 		}
 	}
-	response, err := u.relationships.List(ctx, userID, req)
+	response, err := u.relationships.List(withViewer(ctx, userID), userID, req)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationships", err)
 	}
@@ -132,7 +132,7 @@ func (u *UseCase) Requests(
 			return domain.RelationshipsResponse{}, err
 		}
 	}
-	response, err := u.relationships.Requests(ctx, userID, typeName, cursor, limit)
+	response, err := u.relationships.Requests(withViewer(ctx, userID), userID, typeName, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship requests", err)
 	}
@@ -150,7 +150,7 @@ func (u *UseCase) Suggestions(
 	if err != nil {
 		return domain.RelationshipSuggestionsResponse{}, err
 	}
-	response, err := u.relationships.Suggestions(ctx, userID, cursor, limit)
+	response, err := u.relationships.Suggestions(withViewer(ctx, userID), userID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship suggestions", err)
 	}
@@ -171,7 +171,7 @@ func (u *UseCase) Accept(
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.Accept(ctx, userID, req)
+	relationship, err := u.relationships.Accept(withViewer(ctx, userID), userID, req)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "accept relationship", err)
 	}
@@ -187,7 +187,7 @@ func (u *UseCase) AcceptByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	return u.relationships.AcceptByUUID(ctx, userID, req.ProfileUID, req.RelationshipsType)
+	return u.relationships.AcceptByUUID(withViewer(ctx, userID), userID, req.ProfileUID, req.RelationshipsType)
 }
 
 // Cancel отменяет запрос или закрывает активную связь
@@ -204,7 +204,7 @@ func (u *UseCase) Cancel(
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.Cancel(ctx, userID, req)
+	relationship, err := u.relationships.Cancel(withViewer(ctx, userID), userID, req)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "relationship", "cancel relationship", err)
 	}
@@ -220,7 +220,7 @@ func (u *UseCase) CancelByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	return u.relationships.CancelByUUID(ctx, userID, req.ProfileUID, req.RelationshipsType)
+	return u.relationships.CancelByUUID(withViewer(ctx, userID), userID, req.ProfileUID, req.RelationshipsType)
 }
 
 // validateRelationshipType проверяет поддерживаемые виды связей
@@ -231,4 +231,10 @@ func validateRelationshipType(typeName string) error {
 	default:
 		return ErrInvalid
 	}
+}
+
+func withViewer(ctx context.Context, id int64) context.Context {
+	viewer, _ := domain.PrivacyViewerFromContext(ctx)
+	viewer.ID = id
+	return domain.WithPrivacyViewer(ctx, viewer)
 }

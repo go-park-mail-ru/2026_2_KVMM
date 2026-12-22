@@ -1,6 +1,7 @@
 package relationship
 
 import (
+	"context"
 	"errors"
 	"kvmm/internal/domain"
 	"net/http"
@@ -35,4 +36,9 @@ func (h *FriendsHandler) writeError(w http.ResponseWriter, err error) {
 	default:
 		helpers.WriteInternalError(w, "relationship", err)
 	}
+}
+
+// viewerContext переносит режим предпросмотра в сценарий без привязки к маршруту.
+func viewerContext(r *http.Request) context.Context {
+	return domain.WithPrivacyViewer(r.Context(), domain.PrivacyViewer{Preview: r.URL.Query().Get("preview")})
 }

@@ -551,7 +551,7 @@ func (r *RelationshipRepository) Suggestions(
 		candidateIDs = append(candidateIDs, candidate.ProfileID)
 	}
 
-	profiles, err := r.loadShortProfiles(ctx, candidateIDs)
+	profiles, err := r.loadShortProfilesWithoutPrivacy(ctx, candidateIDs)
 	if err != nil {
 		return response, err
 	}
@@ -569,14 +569,43 @@ func (r *RelationshipRepository) Suggestions(
 		if !exists {
 			continue
 		}
+		count := candidate.CommonCount
 		filtered = append(filtered, domain.RelationshipSuggestion{
 			Profile:     profile,
-			CommonCount: candidate.CommonCount,
+			CommonCount: &count,
 		})
 	}
 
 	page := suggestionPage(filtered, cursor, limit)
 	response.Profiles, response.NextCursor, response.HasMore = paginateSuggestions(page, limit)
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok && len(response.Profiles) > 0 {
+		uids := make([]string, 0, len(response.Profiles))
+		for _, item := range response.Profiles {
+			uids = append(uids, item.Profile.UID)
+		}
+		policies, err := NewSocialPrivacyRepository(r.pool).Policies(ctx, viewer.ID, uids)
+		if err != nil {
+			return domain.RelationshipSuggestionsResponse{}, err
+		}
+		byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
+		for _, p := range policies {
+			byUID[p.UID] = p
+		}
+		kept := make([]domain.RelationshipSuggestion, 0, len(response.Profiles))
+		for _, item := range response.Profiles {
+			p, ok := byUID[item.Profile.UID]
+			if !ok || p.Blocked {
+				continue
+			}
+			p = p.WithPreview(viewer.Preview)
+			item.Profile = p.ProjectShortProfile(item.Profile, "")
+			if !p.CanView("friends") {
+				item.CommonCount = nil
+			}
+			kept = append(kept, item)
+		}
+		response.Profiles = kept
+	}
 	return response, nil
 }
 
@@ -626,6 +655,12 @@ func (r *RelationshipRepository) findSuggestionCandidates(ctx context.Context, c
 
 // loadShortProfiles загружает краткие данные профилей одним запросом
 func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileIDs []int64) (map[int64]domain.ShortProfile, error) {
+	return r.loadShortProfilesMode(ctx, profileIDs, true)
+}
+func (r *RelationshipRepository) loadShortProfilesWithoutPrivacy(ctx context.Context, profileIDs []int64) (map[int64]domain.ShortProfile, error) {
+	return r.loadShortProfilesMode(ctx, profileIDs, false)
+}
+func (r *RelationshipRepository) loadShortProfilesMode(ctx context.Context, profileIDs []int64, applyPrivacy bool) (map[int64]domain.ShortProfile, error) {
 	rows, err := r.pool.Query(ctx, shortProfilesQuery, profileIDs)
 	if err != nil {
 		return nil, err
@@ -662,6 +697,28 @@ func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileI
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	rows.Close()
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok && applyPrivacy && len(profiles) > 0 {
+		uids := make([]string, 0, len(profiles))
+		for _, profile := range profiles {
+			uids = append(uids, profile.UID)
+		}
+		policies, err := NewSocialPrivacyRepository(r.pool).Policies(ctx, viewer.ID, uids)
+		if err != nil {
+			return nil, err
+		}
+		byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
+		for _, p := range policies {
+			byUID[p.UID] = p
+		}
+		for id, profile := range profiles {
+			p, ok := byUID[profile.UID]
+			if !ok {
+				p = domain.SocialPrivacyPolicy{Blocked: true}
+			}
+			profiles[id] = p.ProjectShortProfile(profile, viewer.Preview)
+		}
 	}
 	return profiles, nil
 }

@@ -22,17 +22,19 @@ func (s searchStub) SearchCommunities(_ context.Context, _ string, _, _ int) ([]
 func TestSearchProfilesAndAvatars(t *testing.T) {
 	ctx := context.Background()
 	u := New(searchStub{})
-	u.ReadProfiles = func(_ context.Context, ids []string) ([]domain.Profile, error) {
+	u.ReadVisibleProfiles = func(_ context.Context, ids []string, _ int64, _ string) ([]domain.VisibleProfile, error) {
 		if len(ids) != 2 || ids[0] != "one" {
 			t.Fatalf("ids=%v", ids)
 		}
-		return []domain.Profile{{UID: "one", AvatarURLs: []string{"/avatar"}}}, nil
+		return []domain.VisibleProfile{{Profile: domain.Profile{UID: "one", AvatarURLs: []string{"/avatar"}}}, {Profile: domain.Profile{UID: "two"}}}, nil
 	}
 	got, err := u.Profiles(ctx, "alice", 0, 10)
 	if err != nil || got.Query != "alice" || !got.HasMore || got.NextCursor != "next" || got.Profiles[0].AvatarURL == nil || *got.Profiles[0].AvatarURL != "/avatar" || got.Profiles[1].AvatarURL != nil {
 		t.Fatalf("profiles=%+v err=%v", got, err)
 	}
-	u.ReadProfiles = func(context.Context, []string) ([]domain.Profile, error) { return nil, errors.New("profiles") }
+	u.ReadVisibleProfiles = func(context.Context, []string, int64, string) ([]domain.VisibleProfile, error) {
+		return nil, errors.New("profiles")
+	}
 	if _, err = u.Profiles(ctx, "q", 0, 10); err == nil {
 		t.Fatal("profile failure ignored")
 	}

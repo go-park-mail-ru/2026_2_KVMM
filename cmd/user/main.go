@@ -92,7 +92,8 @@ func main() {
 	}
 	searchService := searchusecase.New(repository.NewSearchRepository(elasticClient))
 	searchHandler := searchhandler.NewHandler(searchService)
-	searchService.ReadProfiles = profiles.ReadProfilesByUIDs
+	searchService.ReadVisibleProfiles = profiles.ReadVisibleProfilesByUIDs
+	searchService.Sessions = sessionReader
 	searchCtx, searchCancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	if err := searchService.ResetIndex(searchCtx, "profiles"); err != nil {
 		searchCancel()

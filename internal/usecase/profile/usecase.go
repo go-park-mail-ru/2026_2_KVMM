@@ -32,6 +32,7 @@ var (
 )
 
 type profileRepository interface {
+	ProjectPublicProfile(context.Context, domain.Profile, int64, string) (domain.Profile, error)
 	ReadByID(context.Context, int64) (domain.Profile, error)
 	SearchByUUID(context.Context, string) (domain.Profile, error)
 	ReadByLogin(context.Context, string) (domain.Profile, error)
@@ -50,8 +51,8 @@ type popularProfilesRepository interface {
 }
 
 type interestRepository interface {
+	ListVisible(context.Context, string, int64, string) (domain.ProfileInterestsResponse, error)
 	Create(context.Context, int64, string) (domain.Interest, error)
-	List(context.Context, string) (domain.ProfileInterestsResponse, error)
 	Delete(context.Context, int64, string) error
 }
 
@@ -82,8 +83,10 @@ func (u *UseCase) Find(
 	ctx context.Context,
 	sessionToken string,
 	login string,
+	preview ...string,
 ) (domain.Profile, error) {
-	if _, _, err := u.sessions.Read(sessionToken); err != nil {
+	viewerID, _, err := u.sessions.Read(sessionToken)
+	if err != nil {
 		return domain.Profile{}, err
 	}
 	profile, err := u.profiles.ReadByLogin(ctx, strings.TrimSpace(login))
@@ -94,7 +97,7 @@ func (u *UseCase) Find(
 	if !strings.EqualFold(profile.Nickname, strings.TrimSpace(login)) && !strings.EqualFold(profile.UID, strings.TrimSpace(login)) {
 		return domain.Profile{}, ErrProfileNotFound
 	}
-	return u.attachAvatars(ctx, profile)
+	return u.publicProfile(ctx, profile, viewerID, preview)
 }
 
 // SearchByID возвращает публичный профиль пользователя по ID
@@ -119,8 +122,10 @@ func (u *UseCase) FindByUUID(
 	ctx context.Context,
 	sessionToken string,
 	uuid string,
+	preview ...string,
 ) (domain.Profile, error) {
-	if _, _, err := u.sessions.Read(sessionToken); err != nil {
+	viewerID, _, err := u.sessions.Read(sessionToken)
+	if err != nil {
 		return domain.Profile{}, err
 	}
 	profile, err := u.profiles.SearchByUUID(ctx, strings.TrimSpace(uuid))
@@ -128,7 +133,20 @@ func (u *UseCase) FindByUUID(
 		logging.LogUseCaseErrorContext(ctx, "profile", "search profile by uuid", err)
 		return domain.Profile{}, err
 	}
-	return u.attachAvatars(ctx, profile)
+	return u.publicProfile(ctx, profile, viewerID, preview)
+}
+
+// publicProfile применяет проверку к карточке до формирования ответа.
+func (u *UseCase) publicProfile(ctx context.Context, profile domain.Profile, viewerID int64, preview []string) (domain.Profile, error) {
+	profile, err := u.attachAvatars(ctx, profile)
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	mode := ""
+	if len(preview) > 0 {
+		mode = preview[0]
+	}
+	return u.profiles.ProjectPublicProfile(ctx, profile, viewerID, mode)
 }
 
 // Current возвращает текущий профиль с актуальным списком аватарок.
@@ -146,11 +164,21 @@ func (u *UseCase) Current(ctx context.Context, sessionToken string) (domain.Prof
 }
 
 // Interests возвращает публичный список интересов пользователя.
-func (u *UseCase) Interests(ctx context.Context, profileUID string) (domain.ProfileInterestsResponse, error) {
+func (u *UseCase) Interests(ctx context.Context, profileUID string, privacy ...string) (domain.ProfileInterestsResponse, error) {
 	if u.interests == nil {
 		return domain.ProfileInterestsResponse{}, ErrInterestsUnavailable
 	}
-	response, err := u.interests.List(ctx, strings.TrimSpace(profileUID))
+	var viewer int64
+	if len(privacy) > 0 && privacy[0] != "" && u.sessions != nil {
+		if id, _, readErr := u.sessions.Read(privacy[0]); readErr == nil {
+			viewer = id
+		}
+	}
+	preview := ""
+	if len(privacy) > 1 {
+		preview = privacy[1]
+	}
+	response, err := u.interests.ListVisible(ctx, strings.TrimSpace(profileUID), viewer, preview)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "profile", "list interests", err)
 	}

@@ -420,6 +420,10 @@ func easyjson521a5691DecodeKvmmInternalDomain1(in *jlexer.Lexer, out *ShortProfi
 				}
 				*out.AvatarURL = string(in.String())
 			}
+		case "interaction_disabled":
+			out.InteractionDisabled = bool(in.Bool())
+		case "blocked_by_me":
+			out.BlockedByMe = bool(in.Bool())
 		default:
 			in.AddError(&jlexer.LexerError{
 				Offset: in.GetPos(),
@@ -472,6 +476,16 @@ func easyjson521a5691EncodeKvmmInternalDomain1(out *jwriter.Writer, in ShortProf
 		const prefix string = ",\"avatar_url\":"
 		out.RawString(prefix)
 		out.String(string(*in.AvatarURL))
+	}
+	if in.InteractionDisabled {
+		const prefix string = ",\"interaction_disabled\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.InteractionDisabled))
+	}
+	if in.BlockedByMe {
+		const prefix string = ",\"blocked_by_me\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.BlockedByMe))
 	}
 	out.RawByte('}')
 }
@@ -631,6 +645,20 @@ func easyjson521a5691DecodeKvmmInternalDomain3(in *jlexer.Lexer, out *Profile) {
 			out.UID = string(in.String())
 		case "nickname":
 			out.Nickname = string(in.String())
+		case "age":
+			if in.IsNull() {
+				in.Skip()
+				out.Age = nil
+			} else {
+				if out.Age == nil {
+					out.Age = new(int)
+				}
+				*out.Age = int(in.Int())
+			}
+		case "interaction_disabled":
+			out.InteractionDisabled = bool(in.Bool())
+		case "blocked_by_me":
+			out.BlockedByMe = bool(in.Bool())
 		case "email":
 			if in.IsNull() {
 				in.Skip()
@@ -826,6 +854,21 @@ func easyjson521a5691EncodeKvmmInternalDomain3(out *jwriter.Writer, in Profile) 
 		const prefix string = ",\"nickname\":"
 		out.RawString(prefix)
 		out.String(string(in.Nickname))
+	}
+	if in.Age != nil {
+		const prefix string = ",\"age\":"
+		out.RawString(prefix)
+		out.Int(int(*in.Age))
+	}
+	if in.InteractionDisabled {
+		const prefix string = ",\"interaction_disabled\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.InteractionDisabled))
+	}
+	if in.BlockedByMe {
+		const prefix string = ",\"blocked_by_me\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.BlockedByMe))
 	}
 	if in.Email != nil {
 		const prefix string = ",\"email\":"

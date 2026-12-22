@@ -42,17 +42,6 @@ func subject(node object) string {
 	return uid
 }
 
-type policy struct {
-	owner, friend, blocked, mine bool
-	visibility                   map[string]string
-	nickname                     string
-	age                          *int
-}
-
-func (p policy) visible(key string) bool {
-	v := p.visibility[key]
-	return p.owner || (!p.blocked && (v == "" || v == "all" || v == "friends" && p.friend))
-}
 func (u *UseCase) Project(ctx context.Context, path, preview string, data any, viewerID func() int64) bool {
 	var ids []string
 	walk(data, func(o object) {
@@ -73,18 +62,14 @@ func (u *UseCase) Project(ctx context.Context, path, preview string, data any, v
 	if err != nil {
 		return false
 	}
-	policies := map[string]policy{}
+	policies := map[string]domain.SocialPrivacyPolicy{}
 	for _, item := range items {
-		p := policy{owner: item.Owner, friend: item.Friend, blocked: item.Blocked, mine: item.Mine, nickname: item.Nickname, age: item.Age, visibility: item.Visibility}
-		if mode := preview; p.owner && (mode == "friend" || mode == "public") {
-			p.owner = false
-			p.friend = mode == "friend"
-		}
+		p := item.WithPreview(preview)
 		policies[item.UID] = p
 	}
 	if subscriptions != "" {
 		p, ok := policies[subscriptions]
-		if !ok || !p.visible("communities") {
+		if !ok || !p.CanView("communities") {
 			if o, ok := data.(object); ok {
 				clear(o)
 				o["communities"] = []any{}
@@ -99,38 +84,38 @@ func (u *UseCase) Project(ctx context.Context, path, preview string, data any, v
 		}
 		p, ok := policies[uid]
 		if !ok {
-			p.blocked = true
+			p.Blocked = true
 		}
-		if p.blocked {
+		if p.Blocked {
 			for _, key := range []string{"online", "is_online", "last_seen", "last_active", "age", "common_count"} {
 				delete(o, key)
 			}
 			if _, ok := o["nickname"]; ok {
 				o["interaction_disabled"] = true
-				if p.mine {
+				if p.Mine {
 					o["blocked_by_me"] = true
 				}
 			}
 		}
-		if !p.owner {
+		if !p.Owner {
 			delete(o, "email")
 			delete(o, "phone_number")
 		}
 		for _, key := range []string{"profile_name", "surname", "patronymic", "gender", "birthday", "bio", "city", "education", "workplace"} {
-			if !p.visible(key) {
+			if !p.CanView(key) {
 				delete(o, key)
 			}
 		}
-		if _, ok := o["nickname"]; ok && path == "/api/profiles/find" && p.age != nil && p.visible("age") {
-			o["age"] = *p.age
+		if _, ok := o["nickname"]; ok && path == "/api/profiles/find" && p.Age != nil && p.CanView("age") {
+			o["age"] = *p.Age
 		}
-		if _, ok := o["interests"]; ok && !p.visible("interests") {
+		if _, ok := o["interests"]; ok && !p.CanView("interests") {
 			o["interests"] = []any{}
 		}
-		if author, ok := o["author"].(object); ok && author["type"] != "community" && (!p.visible("surname") || !p.visible("profile_name")) {
-			author["name"] = p.nickname
+		if author, ok := o["author"].(object); ok && author["type"] != "community" && (!p.CanView("surname") || !p.CanView("profile_name")) {
+			author["name"] = p.Nickname
 		}
-		if nested, ok := o["profile"].(object); ok && !policies[subject(nested)].visible("friends") {
+		if nested, ok := o["profile"].(object); ok && !policies[subject(nested)].CanView("friends") {
 			delete(o, "common_count")
 		}
 	})
@@ -143,7 +128,7 @@ func (u *UseCase) Project(ctx context.Context, path, preview string, data any, v
 					if nested, ok := u["profile"].(object); ok {
 						u = nested
 					}
-					if !policies[subject(u)].blocked {
+					if !policies[subject(u)].Blocked {
 						keep = append(keep, v)
 					}
 				}
@@ -159,7 +144,7 @@ func (u *UseCase) Project(ctx context.Context, path, preview string, data any, v
 			for _, v := range list {
 				u, _ := v.(object)
 				p := policies[subject(u)]
-				if !p.visible("profile_name") || !p.visible("surname") || !p.visible("patronymic") {
+				if !p.CanView("profile_name") || !p.CanView("surname") || !p.CanView("patronymic") {
 					var visible string
 					for _, k := range []string{"nickname", "profile_name", "surname", "patronymic"} {
 						if s, ok := u[k].(string); ok {

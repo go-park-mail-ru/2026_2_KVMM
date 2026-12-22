@@ -29,6 +29,7 @@ var (
 )
 
 type communityRepository interface {
+	ListVisibleSubscriptions(context.Context, string, int64, int64, string, string, int) (domain.CommunityPage, error)
 	Create(context.Context, int64, domain.CreateCommunityRequest) (domain.Community, error)
 	Read(context.Context, string) (domain.Community, error)
 	MembershipRole(context.Context, string, int64) (string, error)
@@ -47,8 +48,8 @@ type communityRepository interface {
 }
 
 type subscriberProfileReader interface {
+	GetVisibleProfilesByIDs(context.Context, []int64, int64, string) ([]domain.VisibleProfile, error)
 	GetProfileIDByUID(context.Context, string) (int64, error)
-	GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error)
 }
 
 type communityTopicRepository interface {
@@ -211,7 +212,7 @@ func (u *CommunityUseCase) ListMembers(ctx context.Context, session, uid, query,
 	if role == "" {
 		return domain.CommunityMembersPage{}, ErrCommunityForbidden
 	}
-	return u.communities.ListMembers(ctx, uid, profileID, query, cursor, limit)
+	return u.communities.ListMembers(communityViewerContext(ctx, profileID), uid, profileID, query, cursor, limit)
 }
 
 func (u *CommunityUseCase) AssignAdmin(ctx context.Context, session, csrf, communityUID, profileUID string, grant bool) error {
@@ -238,7 +239,7 @@ func (u *CommunityUseCase) ListAdmins(ctx context.Context, session, communityUID
 	if role != "owner" {
 		return domain.CommunityAdminsPage{}, ErrCommunityForbidden
 	}
-	admins, err := u.communities.ListAdmins(ctx, communityUID, cursor, limit)
+	admins, err := u.communities.ListAdmins(communityViewerContext(ctx, profileID), communityUID, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list admins", err)
 	}
@@ -271,13 +272,23 @@ func (u *CommunityUseCase) Subscriptions(ctx context.Context, session, cursor st
 }
 
 // ProfileSubscriptions возвращает публичный список сообществ, на которые подписан профиль.
-func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID, cursor string, limit int) (domain.CommunityPage, error) {
+func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID, cursor string, limit int, privacy ...string) (domain.CommunityPage, error) {
 	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read subscription profile", err)
 		return domain.CommunityPage{}, err
 	}
-	page, err := u.communities.ListSubscriptions(ctx, profileID, cursor, limit)
+	var viewer int64
+	if len(privacy) > 0 && privacy[0] != "" && u.sessions != nil {
+		if id, _, readErr := u.sessions.Read(privacy[0]); readErr == nil {
+			viewer = id
+		}
+	}
+	preview := ""
+	if len(privacy) > 1 {
+		preview = privacy[1]
+	}
+	page, err := u.communities.ListVisibleSubscriptions(ctx, profileUID, profileID, viewer, preview, cursor, limit)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "list profile subscriptions", err)
 	}
@@ -285,7 +296,7 @@ func (u *CommunityUseCase) ProfileSubscriptions(ctx context.Context, profileUID,
 }
 
 // Subscribers возвращает публичные данные участников сообщества с постраничной загрузкой.
-func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor string, limit int) (domain.CommunitySubscribersResponse, error) {
+func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor string, limit int, privacy ...string) (domain.CommunitySubscribersResponse, error) {
 	communityID, err := u.communities.CommunityIDByUID(ctx, communityUID)
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read subscribers community", err)
@@ -296,21 +307,33 @@ func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor
 		logging.LogUseCaseErrorContext(ctx, "community", "list subscriber ids", err)
 		return domain.CommunitySubscribersResponse{}, err
 	}
-	profiles, err := u.profiles.GetProfilesByIDs(ctx, ids)
+	var viewerID int64
+	if len(privacy) > 0 && privacy[0] != "" && u.sessions != nil {
+		if id, _, readErr := u.sessions.Read(privacy[0]); readErr == nil {
+			viewerID = id
+		}
+	}
+	preview := ""
+	if len(privacy) > 1 {
+		preview = privacy[1]
+	}
+	visible, err := u.profiles.GetVisibleProfilesByIDs(ctx, ids, viewerID, preview)
+
 	if err != nil {
 		logging.LogUseCaseErrorContext(ctx, "community", "read subscriber profiles", err)
 		return domain.CommunitySubscribersResponse{}, err
 	}
-	byID := make(map[int64]domain.Profile, len(profiles))
-	for _, profile := range profiles {
-		byID[profile.ID] = profile
+	byID := make(map[int64]domain.VisibleProfile, len(visible))
+	for _, item := range visible {
+		byID[item.Profile.ID] = item
 	}
 	items := make([]domain.ShortProfile, 0, len(ids))
 	for _, id := range ids {
-		profile, ok := byID[id]
+		item, ok := byID[id]
 		if !ok {
 			continue
 		}
+		profile := item.Profile
 		var avatarURL *string
 		if len(profile.AvatarURLs) > 0 && profile.AvatarURLs[0] != "" {
 			avatarURL = &profile.AvatarURLs[0]
@@ -318,7 +341,7 @@ func (u *CommunityUseCase) Subscribers(ctx context.Context, communityUID, cursor
 		items = append(items, domain.ShortProfile{
 			ID: profile.ID, UID: profile.UID, Nickname: profile.Nickname,
 			ProfileName: profile.ProfileName, Surname: profile.Surname,
-			Patronymic: profile.Patronymic, AvatarURL: avatarURL,
+			Patronymic: profile.Patronymic, AvatarURL: avatarURL, InteractionDisabled: item.InteractionDisabled, BlockedByMe: item.BlockedByMe,
 		})
 	}
 	return domain.CommunitySubscribersResponse{
@@ -372,4 +395,13 @@ func (u *CommunityUseCase) DeleteTopic(ctx context.Context, session, csrf, commu
 		logging.LogUseCaseErrorContext(ctx, "community", "delete topic", err)
 	}
 	return err
+}
+
+func communityViewerContext(ctx context.Context, id int64) context.Context {
+	viewer, ok := domain.PrivacyViewerFromContext(ctx)
+	if !ok {
+		return ctx
+	}
+	viewer.ID = id
+	return domain.WithPrivacyViewer(ctx, viewer)
 }

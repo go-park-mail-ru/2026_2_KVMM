@@ -63,7 +63,7 @@ func (h *Handler) Profiles(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, 400, "validation_error", err.Error())
 		return
 	}
-	out, err := h.usecase.Profiles(r.Context(), q, from, limit)
+	out, err := h.usecase.Profiles(r.Context(), q, from, limit, helpers.SessionCookie(r), r.URL.Query().Get("preview"))
 	if err != nil {
 		helpers.WriteInternalError(w, "search.profiles", err)
 		return

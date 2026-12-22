@@ -97,7 +97,7 @@ func TestCommunityUseCaseSubscribersTopicsAndActions(t *testing.T) {
 	communities.EXPECT().CommunityIDByUID(ctx, "community").Return(int64(3), nil)
 	communities.EXPECT().ListSubscriberIDs(ctx, int64(3), "", 10).Return([]int64{2, 1}, "one", true, nil)
 	avatar := "/avatar.png"
-	profiles.EXPECT().GetProfilesByIDs(ctx, []int64{2, 1}).Return([]domain.Profile{{ID: 1, UID: "one", Nickname: "one"}, {ID: 2, UID: "two", Nickname: "two", AvatarURLs: []string{avatar}}}, nil)
+	profiles.EXPECT().GetVisibleProfilesByIDs(ctx, []int64{2, 1}, int64(0), "").Return([]domain.VisibleProfile{{Profile: domain.Profile{ID: 1, UID: "one", Nickname: "one"}}, {Profile: domain.Profile{ID: 2, UID: "two", Nickname: "two", AvatarURLs: []string{avatar}}}}, nil)
 	subscribers, err := useCase.Subscribers(ctx, "community", "", 10)
 	if err != nil || len(subscribers.Profiles) != 2 || subscribers.Profiles[0].UID != "two" || subscribers.Profiles[0].AvatarURL == nil {
 		t.Fatalf("Subscribers() = %+v, %v", subscribers, err)
@@ -148,7 +148,7 @@ func TestCommunityUseCaseSubscriptionsAdminsAndAvatar(t *testing.T) {
 	}
 
 	profiles.EXPECT().GetProfileIDByUID(ctx, profileUID).Return(int64(8), nil)
-	communities.EXPECT().ListSubscriptions(ctx, int64(8), "", 10).Return(domain.CommunityPage{}, nil)
+	communities.EXPECT().ListVisibleSubscriptions(ctx, profileUID, int64(8), int64(0), "", "", 10).Return(domain.CommunityPage{}, nil)
 	if _, err := useCase.ProfileSubscriptions(ctx, profileUID, "", 10); err != nil {
 		t.Fatalf("ProfileSubscriptions() error = %v", err)
 	}
