@@ -54,11 +54,13 @@ type OnlineConfEntry struct {
 }
 
 // OnlineConfEntriesResponse содержит список конфигураций и feature flags для административного API.
+//easyjson:json
 type OnlineConfEntriesResponse struct {
 	Entries []OnlineConfEntry `json:"entries"`
 }
 
 // CreateOnlineConfEntryRequest содержит данные новой конфигурации или feature flag.
+//easyjson:json
 type CreateOnlineConfEntryRequest struct {
 	Scope   OnlineConfScope     `json:"scope" example:"posts"`
 	Name    string              `json:"name" example:"max_text_length"`
@@ -70,6 +72,7 @@ type CreateOnlineConfEntryRequest struct {
 }
 
 // UpdateOnlineConfEntryRequest содержит изменяемые поля существующей записи.
+//easyjson:json
 type UpdateOnlineConfEntryRequest struct {
 	Value   *json.RawMessage `json:"value,omitempty" swaggertype:"object"`
 	Rollout *int             `json:"rollout,omitempty" example:"20"`
@@ -78,6 +81,7 @@ type UpdateOnlineConfEntryRequest struct {
 }
 
 // GrantOnlineConfAdminRequest содержит UUID профиля, которому выдаётся доступ к админке.
+//easyjson:json
 type GrantOnlineConfAdminRequest struct {
 	ProfileUID string `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
 }
@@ -90,11 +94,13 @@ type OnlineConfAdmin struct {
 }
 
 // OnlineConfAdminsResponse содержит всех пользователей с доступом к OnlineConf.
+//easyjson:json
 type OnlineConfAdminsResponse struct {
 	Admins []OnlineConfAdmin `json:"admins"`
 }
 
 // FeatureFlagEvaluationResponse содержит результат применения feature flag к пользователю.
+//easyjson:json
 type FeatureFlagEvaluationResponse struct {
 	Scope      OnlineConfScope `json:"scope" example:"posts"`
 	Name       string          `json:"name" example:"likes_enabled"`

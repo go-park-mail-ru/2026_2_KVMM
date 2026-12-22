@@ -16,6 +16,7 @@ const (
 )
 
 // ProfileRelationship — направленная связь между профилями
+//easyjson:json
 type ProfileRelationship struct {
 	ProfileIDMaster     int64              `json:"-"`
 	ProfileUIDMaster    string             `json:"profile_uid_master,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -30,6 +31,7 @@ type ProfileRelationship struct {
 }
 
 // CreateRelationshipRequest — отправка запроса на произвольный вид связи
+//easyjson:json
 type CreateRelationshipRequest struct {
 	ProfileIDSlave    int64  `json:"-"`
 	ProfileUIDSlave   string `json:"profile_uid_slave" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
@@ -37,6 +39,7 @@ type CreateRelationshipRequest struct {
 }
 
 // ListRelationshipsRequest — параметры фильтрации и пагинации списка связей
+//easyjson:json
 type ListRelationshipsRequest struct {
 	RelationshipsStatus RelationshipStatus `json:"relationships_status,omitempty" example:"accepted"`
 	RelationshipsType   string             `json:"relationships_type,omitempty" example:"friendship" enums:"friendship,family"`
@@ -45,6 +48,7 @@ type ListRelationshipsRequest struct {
 }
 
 // CancleRelationshipRequest — удаление связи или отмена исходящего запроса
+//easyjson:json
 type CancleRelationshipRequest struct {
 	ProfileID         int64  `json:"-"`
 	ProfileUID        string `json:"profile_uid" validate:"required"`
@@ -52,6 +56,7 @@ type CancleRelationshipRequest struct {
 }
 
 // AcceptRelationshipRequest — подтверждение входящего запроса на связь
+//easyjson:json
 type AcceptRelationshipRequest struct {
 	ProfileID         int64  `json:"-"`
 	ProfileUID        string `json:"profile_uid" validate:"required"`
@@ -59,6 +64,7 @@ type AcceptRelationshipRequest struct {
 }
 
 // RelationshipsResponse — результат получения списка связей
+//easyjson:json
 type RelationshipsResponse struct {
 	Relationships []ProfileRelationship `json:"relationships"`
 	Cursor        string                `json:"cursor,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -74,6 +80,7 @@ type RelationshipSuggestion struct {
 }
 
 // RelationshipSuggestionsResponse — ответ со списком возможных получателей связи
+//easyjson:json
 type RelationshipSuggestionsResponse struct {
 	Profiles   []RelationshipSuggestion `json:"profiles"`
 	Cursor     string                   `json:"cursor,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -83,6 +90,7 @@ type RelationshipSuggestionsResponse struct {
 }
 
 // RelationshipTypes — типы отношений пользователя
+//easyjson:json
 type RelationshipTypes struct {
 	RelationshipsTypes []string `json:"relationships_types" validate:"required" example:"friendship,family"`
 }

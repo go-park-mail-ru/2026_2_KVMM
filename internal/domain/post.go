@@ -12,6 +12,7 @@ const (
 )
 
 // Post — публикация пользователя в ленте
+//easyjson:json
 type Post struct {
 	ID                 int64        `json:"-"`
 	UID                string       `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -37,6 +38,7 @@ type Post struct {
 }
 
 // PostLikersResponse содержит страницу друзей, поставивших лайк публикации.
+//easyjson:json
 type PostLikersResponse struct {
 	PostUID    string         `json:"post_uid"`
 	Profiles   []ShortProfile `json:"profiles"`
@@ -47,6 +49,7 @@ type PostLikersResponse struct {
 }
 
 // Post — публикация пользователя в ленте
+//easyjson:json
 type PostUpdateRequest struct {
 	ID        int64    `json:"-"`
 	UID       string   `json:"uid,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -54,6 +57,7 @@ type PostUpdateRequest struct {
 	MediaURLs []string `json:"media_urls,omitempty"`
 }
 
+//easyjson:json
 type Author struct {
 	// Name - для пользователей: surname + " " + profileName, если не добавлено Name - nickname;
 	// Name - для сообществ: community_name
@@ -63,6 +67,7 @@ type Author struct {
 }
 
 // CreatePostRequest содержит данные для создания публикации
+//easyjson:json
 type CreatePostRequest struct {
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
 	PostText       string   `json:"post_text,omitempty" example:"Привет, мир!"`
@@ -70,22 +75,26 @@ type CreatePostRequest struct {
 }
 
 // RepostPostRequest содержит UUID исходной публикации для репоста.
+//easyjson:json
 type RepostPostRequest struct {
 	RepostFromUID string `json:"repost_from" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
 }
 
 // RepostPostResponse возвращает созданный репост и его исходную публикацию.
+//easyjson:json
 type RepostPostResponse struct {
 	Post    Post   `json:"post"`
 	Parents []Post `json:"parents"`
 }
 
 // RemoveRepostResponse сообщает UUID удалённой публикации-репоста.
+//easyjson:json
 type RemoveRepostResponse struct {
 	RepostUID string `json:"repost_uid" example:"550e8400-e29b-41d4-a716-446655440000"`
 }
 
 // UpdatePostRequest новый текст публикации.
+//easyjson:json
 type UpdatePostRequest struct {
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
 	PostID         int64    `json:"-"`
@@ -94,6 +103,7 @@ type UpdatePostRequest struct {
 }
 
 // UserPostsResponse страница публикаций конкретного пользователя
+//easyjson:json
 type UserPostsResponse struct {
 	Posts         []Post `json:"posts"`
 	Parents       []Post `json:"parents"`

@@ -262,7 +262,84 @@ func (v *RegisterByEmailRequest) UnmarshalJSON(data []byte) error {
 func (v *RegisterByEmailRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
 	easyjson4a0f95aaDecodeKvmmInternalDomain2(l, v)
 }
-func easyjson4a0f95aaDecodeKvmmInternalDomain3(in *jlexer.Lexer, out *LoginRequest) {
+func easyjson4a0f95aaDecodeKvmmInternalDomain3(in *jlexer.Lexer, out *MeResponse) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		if isTopLevel {
+			in.Consumed()
+		}
+		in.Skip()
+		return
+	}
+	in.Delim('{')
+	for !in.IsDelim('}') {
+		key := in.UnsafeFieldName(false)
+		in.WantColon()
+		if in.IsNull() {
+			in.Skip()
+			in.WantComma()
+			continue
+		}
+		switch key {
+		case "profile":
+			(out.Profile).UnmarshalEasyJSON(in)
+		case "csrf_token":
+			out.CSRFToken = string(in.String())
+		default:
+			in.AddError(&jlexer.LexerError{
+				Offset: in.GetPos(),
+				Reason: "unknown field",
+				Data:   key,
+			})
+		}
+		in.WantComma()
+	}
+	in.Delim('}')
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson4a0f95aaEncodeKvmmInternalDomain3(out *jwriter.Writer, in MeResponse) {
+	out.RawByte('{')
+	first := true
+	_ = first
+	{
+		const prefix string = ",\"profile\":"
+		out.RawString(prefix[1:])
+		(in.Profile).MarshalEasyJSON(out)
+	}
+	{
+		const prefix string = ",\"csrf_token\":"
+		out.RawString(prefix)
+		out.String(string(in.CSRFToken))
+	}
+	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v MeResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson4a0f95aaEncodeKvmmInternalDomain3(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v MeResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson4a0f95aaEncodeKvmmInternalDomain3(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *MeResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson4a0f95aaDecodeKvmmInternalDomain3(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *MeResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson4a0f95aaDecodeKvmmInternalDomain3(l, v)
+}
+func easyjson4a0f95aaDecodeKvmmInternalDomain4(in *jlexer.Lexer, out *LoginRequest) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -299,7 +376,7 @@ func easyjson4a0f95aaDecodeKvmmInternalDomain3(in *jlexer.Lexer, out *LoginReque
 		in.Consumed()
 	}
 }
-func easyjson4a0f95aaEncodeKvmmInternalDomain3(out *jwriter.Writer, in LoginRequest) {
+func easyjson4a0f95aaEncodeKvmmInternalDomain4(out *jwriter.Writer, in LoginRequest) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -319,27 +396,27 @@ func easyjson4a0f95aaEncodeKvmmInternalDomain3(out *jwriter.Writer, in LoginRequ
 // MarshalJSON supports json.Marshaler interface
 func (v LoginRequest) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson4a0f95aaEncodeKvmmInternalDomain3(&w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain4(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v LoginRequest) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson4a0f95aaEncodeKvmmInternalDomain3(w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain4(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *LoginRequest) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson4a0f95aaDecodeKvmmInternalDomain3(&r, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain4(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *LoginRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson4a0f95aaDecodeKvmmInternalDomain3(l, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain4(l, v)
 }
-func easyjson4a0f95aaDecodeKvmmInternalDomain4(in *jlexer.Lexer, out *LoginByEmailRequest) {
+func easyjson4a0f95aaDecodeKvmmInternalDomain5(in *jlexer.Lexer, out *LoginByEmailRequest) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -376,7 +453,7 @@ func easyjson4a0f95aaDecodeKvmmInternalDomain4(in *jlexer.Lexer, out *LoginByEma
 		in.Consumed()
 	}
 }
-func easyjson4a0f95aaEncodeKvmmInternalDomain4(out *jwriter.Writer, in LoginByEmailRequest) {
+func easyjson4a0f95aaEncodeKvmmInternalDomain5(out *jwriter.Writer, in LoginByEmailRequest) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -396,27 +473,97 @@ func easyjson4a0f95aaEncodeKvmmInternalDomain4(out *jwriter.Writer, in LoginByEm
 // MarshalJSON supports json.Marshaler interface
 func (v LoginByEmailRequest) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson4a0f95aaEncodeKvmmInternalDomain4(&w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain5(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v LoginByEmailRequest) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson4a0f95aaEncodeKvmmInternalDomain4(w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain5(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *LoginByEmailRequest) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson4a0f95aaDecodeKvmmInternalDomain4(&r, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain5(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *LoginByEmailRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson4a0f95aaDecodeKvmmInternalDomain4(l, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain5(l, v)
 }
-func easyjson4a0f95aaDecodeKvmmInternalDomain5(in *jlexer.Lexer, out *EmailCodeRequest) {
+func easyjson4a0f95aaDecodeKvmmInternalDomain6(in *jlexer.Lexer, out *EmailCodeResponse) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		if isTopLevel {
+			in.Consumed()
+		}
+		in.Skip()
+		return
+	}
+	in.Delim('{')
+	for !in.IsDelim('}') {
+		key := in.UnsafeFieldName(false)
+		in.WantColon()
+		if in.IsNull() {
+			in.Skip()
+			in.WantComma()
+			continue
+		}
+		switch key {
+		case "message":
+			out.Message = string(in.String())
+		default:
+			in.AddError(&jlexer.LexerError{
+				Offset: in.GetPos(),
+				Reason: "unknown field",
+				Data:   key,
+			})
+		}
+		in.WantComma()
+	}
+	in.Delim('}')
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson4a0f95aaEncodeKvmmInternalDomain6(out *jwriter.Writer, in EmailCodeResponse) {
+	out.RawByte('{')
+	first := true
+	_ = first
+	{
+		const prefix string = ",\"message\":"
+		out.RawString(prefix[1:])
+		out.String(string(in.Message))
+	}
+	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v EmailCodeResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson4a0f95aaEncodeKvmmInternalDomain6(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v EmailCodeResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson4a0f95aaEncodeKvmmInternalDomain6(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *EmailCodeResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson4a0f95aaDecodeKvmmInternalDomain6(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *EmailCodeResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson4a0f95aaDecodeKvmmInternalDomain6(l, v)
+}
+func easyjson4a0f95aaDecodeKvmmInternalDomain7(in *jlexer.Lexer, out *EmailCodeRequest) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -451,7 +598,7 @@ func easyjson4a0f95aaDecodeKvmmInternalDomain5(in *jlexer.Lexer, out *EmailCodeR
 		in.Consumed()
 	}
 }
-func easyjson4a0f95aaEncodeKvmmInternalDomain5(out *jwriter.Writer, in EmailCodeRequest) {
+func easyjson4a0f95aaEncodeKvmmInternalDomain7(out *jwriter.Writer, in EmailCodeRequest) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -466,27 +613,27 @@ func easyjson4a0f95aaEncodeKvmmInternalDomain5(out *jwriter.Writer, in EmailCode
 // MarshalJSON supports json.Marshaler interface
 func (v EmailCodeRequest) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson4a0f95aaEncodeKvmmInternalDomain5(&w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain7(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v EmailCodeRequest) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson4a0f95aaEncodeKvmmInternalDomain5(w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain7(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *EmailCodeRequest) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson4a0f95aaDecodeKvmmInternalDomain5(&r, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain7(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *EmailCodeRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson4a0f95aaDecodeKvmmInternalDomain5(l, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain7(l, v)
 }
-func easyjson4a0f95aaDecodeKvmmInternalDomain6(in *jlexer.Lexer, out *ConfirmEmailRequest) {
+func easyjson4a0f95aaDecodeKvmmInternalDomain8(in *jlexer.Lexer, out *ConfirmEmailRequest) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -523,7 +670,7 @@ func easyjson4a0f95aaDecodeKvmmInternalDomain6(in *jlexer.Lexer, out *ConfirmEma
 		in.Consumed()
 	}
 }
-func easyjson4a0f95aaEncodeKvmmInternalDomain6(out *jwriter.Writer, in ConfirmEmailRequest) {
+func easyjson4a0f95aaEncodeKvmmInternalDomain8(out *jwriter.Writer, in ConfirmEmailRequest) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -543,27 +690,27 @@ func easyjson4a0f95aaEncodeKvmmInternalDomain6(out *jwriter.Writer, in ConfirmEm
 // MarshalJSON supports json.Marshaler interface
 func (v ConfirmEmailRequest) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson4a0f95aaEncodeKvmmInternalDomain6(&w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain8(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v ConfirmEmailRequest) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson4a0f95aaEncodeKvmmInternalDomain6(w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain8(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *ConfirmEmailRequest) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson4a0f95aaDecodeKvmmInternalDomain6(&r, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain8(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *ConfirmEmailRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson4a0f95aaDecodeKvmmInternalDomain6(l, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain8(l, v)
 }
-func easyjson4a0f95aaDecodeKvmmInternalDomain7(in *jlexer.Lexer, out *ChangeEmailRequest) {
+func easyjson4a0f95aaDecodeKvmmInternalDomain9(in *jlexer.Lexer, out *ChangeEmailRequest) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -598,7 +745,7 @@ func easyjson4a0f95aaDecodeKvmmInternalDomain7(in *jlexer.Lexer, out *ChangeEmai
 		in.Consumed()
 	}
 }
-func easyjson4a0f95aaEncodeKvmmInternalDomain7(out *jwriter.Writer, in ChangeEmailRequest) {
+func easyjson4a0f95aaEncodeKvmmInternalDomain9(out *jwriter.Writer, in ChangeEmailRequest) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -613,23 +760,100 @@ func easyjson4a0f95aaEncodeKvmmInternalDomain7(out *jwriter.Writer, in ChangeEma
 // MarshalJSON supports json.Marshaler interface
 func (v ChangeEmailRequest) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson4a0f95aaEncodeKvmmInternalDomain7(&w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain9(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v ChangeEmailRequest) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson4a0f95aaEncodeKvmmInternalDomain7(w, v)
+	easyjson4a0f95aaEncodeKvmmInternalDomain9(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *ChangeEmailRequest) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson4a0f95aaDecodeKvmmInternalDomain7(&r, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain9(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *ChangeEmailRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson4a0f95aaDecodeKvmmInternalDomain7(l, v)
+	easyjson4a0f95aaDecodeKvmmInternalDomain9(l, v)
+}
+func easyjson4a0f95aaDecodeKvmmInternalDomain10(in *jlexer.Lexer, out *AuthResponse) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		if isTopLevel {
+			in.Consumed()
+		}
+		in.Skip()
+		return
+	}
+	in.Delim('{')
+	for !in.IsDelim('}') {
+		key := in.UnsafeFieldName(false)
+		in.WantColon()
+		if in.IsNull() {
+			in.Skip()
+			in.WantComma()
+			continue
+		}
+		switch key {
+		case "profile":
+			(out.Profile).UnmarshalEasyJSON(in)
+		case "csrf_token":
+			out.CSRFToken = string(in.String())
+		default:
+			in.AddError(&jlexer.LexerError{
+				Offset: in.GetPos(),
+				Reason: "unknown field",
+				Data:   key,
+			})
+		}
+		in.WantComma()
+	}
+	in.Delim('}')
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson4a0f95aaEncodeKvmmInternalDomain10(out *jwriter.Writer, in AuthResponse) {
+	out.RawByte('{')
+	first := true
+	_ = first
+	{
+		const prefix string = ",\"profile\":"
+		out.RawString(prefix[1:])
+		(in.Profile).MarshalEasyJSON(out)
+	}
+	{
+		const prefix string = ",\"csrf_token\":"
+		out.RawString(prefix)
+		out.String(string(in.CSRFToken))
+	}
+	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v AuthResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson4a0f95aaEncodeKvmmInternalDomain10(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v AuthResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson4a0f95aaEncodeKvmmInternalDomain10(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *AuthResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson4a0f95aaDecodeKvmmInternalDomain10(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *AuthResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson4a0f95aaDecodeKvmmInternalDomain10(l, v)
 }

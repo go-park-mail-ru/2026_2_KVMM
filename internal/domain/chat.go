@@ -3,6 +3,7 @@ package domain
 import "time"
 
 // Chat описывает чат пользователя
+//easyjson:json
 type Chat struct {
 	ID  int64  `json:"-"`
 	UID string `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -14,6 +15,7 @@ type Chat struct {
 }
 
 // Message описывает текстовое сообщение в чате
+//easyjson:json
 type Message struct {
 	SavedPost      *SavedPost   `json:"saved_post,omitempty"`
 	StickerUID     string       `json:"sticker_uid,omitempty"`
@@ -37,6 +39,7 @@ type Message struct {
 }
 
 // SendMessageRequest содержит текст нового сообщения
+//easyjson:json
 type SendMessageRequest struct {
 	StickerUID     string   `json:"sticker_uid,omitempty"`
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
@@ -50,12 +53,14 @@ type SendMessageRequest struct {
 }
 
 // ChatWebSocketAuthRequest описывает первое WebSocket-сообщение авторизации
+//easyjson:json
 type ChatWebSocketAuthRequest struct {
 	Type      string `json:"type"`
 	CSRFToken string `json:"csrf_token"`
 }
 
 // ChatWebSocketRequest описывает входящее WebSocket-событие чата
+//easyjson:json
 type ChatWebSocketRequest struct {
 	Type    string   `json:"type"`
 	ChatID  int64    `json:"-"`
@@ -64,6 +69,7 @@ type ChatWebSocketRequest struct {
 }
 
 // ChatWebSocketEvent описывает исходящее WebSocket-событие чата
+//easyjson:json
 type ChatWebSocketEvent struct {
 	Type     string         `json:"type"`
 	ChatID   int64          `json:"-"`
@@ -75,12 +81,14 @@ type ChatWebSocketEvent struct {
 }
 
 // CreateChatRequest содержит id пользователя, с которым создаётся чат
+//easyjson:json
 type CreateChatRequest struct {
 	ProfileID  int64  `json:"-"`
 	ProfileUID string `json:"profile_uid" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
 }
 
 // ChatsResponse содержит страницу списка чатов
+//easyjson:json
 type ChatsResponse struct {
 	Chats         []Chat `json:"chats"`
 	Cursor        int64  `json:"-"`
@@ -92,6 +100,7 @@ type ChatsResponse struct {
 }
 
 // MessagesResponse содержит страницу сообщений чата
+//easyjson:json
 type MessagesResponse struct {
 	Messages []Message `json:"messages"`
 
@@ -108,6 +117,7 @@ type MessagesResponse struct {
 	NextCursorUID string    `json:"next_cursor,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
 }
 
+//easyjson:json
 type SavedPost struct {
 	UID       string       `json:"uid"`
 	Text      string       `json:"text"`

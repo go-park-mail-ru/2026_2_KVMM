@@ -1,6 +1,7 @@
 package domain
 
 // SocialAction содержит параметры действия в настройках и знакомствах.
+//easyjson:json
 type SocialAction struct {
 	Text    string `json:"text"`
 	Target  string `json:"target"`

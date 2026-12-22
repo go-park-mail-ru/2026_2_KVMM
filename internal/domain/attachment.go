@@ -1,5 +1,6 @@
 package domain
 
+//easyjson:json
 type Attachment struct {
 	UID  string `json:"uid"`
 	Name string `json:"name"`

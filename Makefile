@@ -68,8 +68,8 @@ proto:
 		api/proto/onlineconf/v1/onlineconf.proto
 
 # Generate serializers for every Go file with //easyjson:json markers
-generate:
-	go run ./tools/easyjson
+easyjson:
+	go run ./pkg/tools/easyjson
 
 # Run tests and generate coverage report
 test:
