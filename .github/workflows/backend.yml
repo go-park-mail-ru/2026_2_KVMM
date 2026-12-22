@@ -52,21 +52,21 @@ jobs:
             --build-arg GIT_COMMIT="$GITHUB_SHA" \
             -t "nexly/ci-backend:$GITHUB_SHA" .
       - name: Prepare deployment files
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cicd-test'
         run: |
           mkdir -p "$RUNNER_TEMP/kvmm-deploy"
           docker save "nexly/ci-backend:$GITHUB_SHA" | gzip > "$RUNNER_TEMP/kvmm-deploy/image.tar.gz"
           git archive --format=tar.gz -o "$RUNNER_TEMP/kvmm-deploy/release.tar.gz" HEAD compose.yaml db/migrations deploy/ci
       - name: Skip obsolete commits
         id: current
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cicd-test'
         run: |
-          latest="$(git ls-remote origin refs/heads/dev | cut -f1)"
+          latest="$(git ls-remote origin refs/heads/cicd-test | cut -f1)"
           if [ "$latest" = "$GITHUB_SHA" ]; then
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           else
             echo 'deploy=false' >> "$GITHUB_OUTPUT"
-            echo 'A newer commit is already on dev; skipping deployment.'
+            echo 'A newer commit is already on cicd-test; skipping deployment.'
           fi
       - name: Configure SSH
         if: steps.current.outputs.deploy == 'true'
