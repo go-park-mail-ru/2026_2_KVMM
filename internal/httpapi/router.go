@@ -97,7 +97,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	router.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write([]byte(`{"status":"ok"}`)); err != nil {
+		if _, err := w.Write([]byte(`{"status":"cicd (run4)-ok"}`)); err != nil {
 			logging.Logger().Error("health response write failed", zap.Error(err))
 		}
 	}).Methods(http.MethodGet)
