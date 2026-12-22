@@ -37,10 +37,10 @@ const (
 	countMessageMediaQuery      = `SELECT count(*) FROM message_media WHERE message_id=$1`
 )
 
-const MaxAttachmentSize int64 = 10 << 20
+const MaxAttachmentSize = domain.MaxAttachmentSize
 
-var ErrInvalidAttachment = errors.New("invalid attachment")
-var ErrAttachmentNotFound = errors.New("attachment not found")
+var ErrInvalidAttachment = domain.ErrInvalidAttachment
+var ErrAttachmentNotFound = domain.ErrAttachmentNotFound
 
 type AttachmentRepository struct {
 	pool dbPool

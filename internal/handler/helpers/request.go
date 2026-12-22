@@ -2,17 +2,13 @@ package helpers
 
 import (
 	"fmt"
+	"kvmm/internal/domain"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 )
 
-var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
-
-func IsUUID(value string) bool {
-	return uuidPattern.MatchString(strings.TrimSpace(value))
-}
+func IsUUID(value string) bool { return domain.IsUUID(value) }
 
 // UUIDQuery читает UUID из query-параметра
 func UUIDQuery(r *http.Request, name string) (string, error) {

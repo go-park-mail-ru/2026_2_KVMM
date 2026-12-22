@@ -66,7 +66,7 @@ func TestStickerPackCreateAuthorization(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &stickerRepoStub{}
 			h := NewHandler(stickerAuthStub{err: tc.err})
-			h.SetStickers(stickerusecase.NewAdmin(repo, t.TempDir()), nil)
+			h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{err: tc.err}, stickerusecase.NewAdmin(repo, t.TempDir()), nil))
 			w := httptest.NewRecorder()
 			h.CreateStickerPack(w, stickerRequest(t))
 			if w.Code != tc.status || repo.called {
@@ -76,7 +76,7 @@ func TestStickerPackCreateAuthorization(t *testing.T) {
 	}
 	repo := &stickerRepoStub{}
 	h := NewHandler(stickerAuthStub{})
-	h.SetStickers(stickerusecase.NewAdmin(repo, t.TempDir()), nil)
+	h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{}, stickerusecase.NewAdmin(repo, t.TempDir()), nil))
 	w := httptest.NewRecorder()
 	h.CreateStickerPack(w, stickerRequest(t))
 	if w.Code != http.StatusCreated || !repo.called {

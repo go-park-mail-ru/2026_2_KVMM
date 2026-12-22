@@ -32,10 +32,12 @@ import (
 	"kvmm/internal/logging"
 	"kvmm/internal/metrics"
 	"kvmm/internal/repository"
+	attachmentusecase "kvmm/internal/usecase/attachment"
 	chatusecase "kvmm/internal/usecase/chat"
 	profileusecase "kvmm/internal/usecase/profile"
 	searchusecase "kvmm/internal/usecase/search"
 	sessionusecase "kvmm/internal/usecase/session"
+	stickerusecase "kvmm/internal/usecase/sticker"
 )
 
 func main() {
@@ -122,8 +124,8 @@ func main() {
 	profileHTTPHandler := profile.NewProfileHandler(profileUC)
 	profileHTTPHandler.SetSearchClient(searchService)
 	chatHTTPHandler := chat.NewChatHandler(chatUC, sessionReader, cfg.Frontend.Origin)
-	attachments := attachmenthandler.New(repository.NewAttachmentRepository(db, cfg.Media.Dir+"-attachments"), sessionReader)
-	stickers := stickerhandler.New(repository.NewStickerRepository(db), sessionReader)
+	attachments := attachmenthandler.New(attachmentusecase.New(repository.NewAttachmentRepository(db, cfg.Media.Dir+"-attachments"), sessionReader))
+	stickers := stickerhandler.New(stickerusecase.NewUser(repository.NewStickerRepository(db), sessionReader))
 	userRouter := newUserRouter(profileHTTPHandler, chatHTTPHandler, searchHandler, cfg, attachments, stickers)
 	router.Handle("/", userRouter)
 	server := &http.Server{Addr: cfg.User.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}

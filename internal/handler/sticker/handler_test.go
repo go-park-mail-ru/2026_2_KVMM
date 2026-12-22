@@ -12,6 +12,7 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 	"kvmm/internal/repository"
 	"kvmm/internal/usecase/session"
+	stickerusecase "kvmm/internal/usecase/sticker"
 )
 
 type stickerSession struct{}
@@ -34,7 +35,7 @@ func TestStickerHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	h := New(repository.NewStickerRepository(pool), session.New(stickerSession{}))
+	h := New(stickerusecase.NewUser(repository.NewStickerRepository(pool), session.New(stickerSession{})))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	run := func(method, path, cookie, csrf, id string, fn http.HandlerFunc) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)

@@ -115,7 +115,7 @@ func main() {
 
 	stickerRepo := repository.NewStickerRepository(database)
 	adminHandler := onlineconfhandler.NewHandler(adminUseCase)
-	adminHandler.SetStickers(stickerusecase.NewAdmin(stickerRepo, cfg.Media.Dir), stickerRepo)
+	adminHandler.SetStickers(stickerusecase.NewAdministration(adminUseCase, stickerusecase.NewAdmin(stickerRepo, cfg.Media.Dir), stickerRepo))
 	server := &http.Server{
 		Addr:              cfg.OnlineConf.HTTPAddr,
 		Handler:           onlineconfhandler.NewRouter(adminHandler),

@@ -23,8 +23,8 @@ const (
 	listStickersByPackIDQuery       = `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE sticker_pack=$1 AND deleted_at IS NULL ORDER BY position,id`
 )
 
-var ErrStickerNotFound = errors.New("sticker pack or sticker not found")
-var ErrStickerCommitUncertain = errors.New("sticker pack commit outcome unknown")
+var ErrStickerNotFound = domain.ErrStickerNotFound
+var ErrStickerCommitUncertain = domain.ErrStickerCommitUncertain
 
 type StickerRepository struct{ pool dbPool }
 

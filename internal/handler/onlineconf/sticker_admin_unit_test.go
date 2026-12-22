@@ -9,6 +9,7 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/pashagolub/pgxmock/v4"
 	"kvmm/internal/repository"
+	stickerusecase "kvmm/internal/usecase/sticker"
 )
 
 func TestStickerAdminListingAndPublication(t *testing.T) {
@@ -18,7 +19,7 @@ func TestStickerAdminListingAndPublication(t *testing.T) {
 	}
 	defer pool.Close()
 	h := NewHandler(stickerAuthStub{})
-	h.SetStickers(nil, repository.NewStickerRepository(pool))
+	h.SetStickers(stickerusecase.NewAdministration(stickerAuthStub{}, nil, repository.NewStickerRepository(pool)))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	w := httptest.NewRecorder()
 	pool.ExpectQuery("SELECT p.id,p.uid::text").WithArgs(int64(0), true, false).WillReturnRows(pgxmock.NewRows([]string{"id", "uid", "name", "published", "cover", "installed"}))

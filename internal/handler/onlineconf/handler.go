@@ -10,7 +10,6 @@ import (
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/metrics"
-	"kvmm/internal/repository"
 	onlineconfusecase "kvmm/internal/usecase/onlineconf"
 	sessionusecase "kvmm/internal/usecase/session"
 	stickerusecase "kvmm/internal/usecase/sticker"
@@ -32,14 +31,13 @@ type adminUseCase interface {
 
 // Handler обрабатывает HTTP-запросы административной панели OnlineConf.
 type Handler struct {
-	useCase      adminUseCase
-	stickerAdmin *stickerusecase.Admin
-	stickerRepo  *repository.StickerRepository
+	useCase  adminUseCase
+	stickers *stickerusecase.Administration
 }
 
 // NewHandler создаёт HTTP-обработчик административного API OnlineConf.
 func NewHandler(useCase adminUseCase) *Handler {
-	return &Handler{useCase: useCase}
+	return &Handler{useCase: useCase, stickers: stickerusecase.NewAdministration(useCase, nil, nil)}
 }
 
 // NewRouter создаёт маршруты HTTP API OnlineConf.

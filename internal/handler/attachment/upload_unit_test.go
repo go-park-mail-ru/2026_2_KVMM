@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pashagolub/pgxmock/v4"
 	"kvmm/internal/repository"
+	attachmentusecase "kvmm/internal/usecase/attachment"
 	"kvmm/internal/usecase/session"
 )
 
@@ -39,7 +40,7 @@ func TestUploadAndDownloadHandlers(t *testing.T) {
 	}
 	defer pool.Close()
 	dir := t.TempDir()
-	h := New(repository.NewAttachmentRepository(pool, dir), session.New(uploadSession{}))
+	h := New(attachmentusecase.New(repository.NewAttachmentRepository(pool, dir), session.New(uploadSession{})))
 	const uid = "550e8400-e29b-41d4-a716-446655440000"
 	upload := func(cookie, csrf, content string, withFile bool) *httptest.ResponseRecorder {
 		var b bytes.Buffer

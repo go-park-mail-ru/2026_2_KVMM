@@ -1,35 +1,42 @@
 package onlineconf
 
 import (
-	"context"
 	"errors"
 	"github.com/gorilla/mux"
 	"io"
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
-	"kvmm/internal/repository"
+	onlineconfusecase "kvmm/internal/usecase/onlineconf"
+	sessionusecase "kvmm/internal/usecase/session"
 	stickerusecase "kvmm/internal/usecase/sticker"
 	"net/http"
 	"strconv"
 )
 
-func (h *Handler) SetStickers(admin *stickerusecase.Admin, repo *repository.StickerRepository) {
-	h.stickerAdmin = admin
-	h.stickerRepo = repo
-}
-func (h *Handler) stickerWrite(w http.ResponseWriter, r *http.Request) bool {
-	auth, ok := h.useCase.(interface {
-		AuthorizeStickerWrite(context.Context, string, string) error
-	})
-	if !ok {
+func (h *Handler) SetStickers(actions *stickerusecase.Administration) { h.stickers = actions }
+
+type stickerInputError string
+
+func (e stickerInputError) Error() string { return string(e) }
+
+func (h *Handler) writeStickerError(w http.ResponseWriter, err error) {
+	var input stickerInputError
+	switch {
+	case errors.As(err, &input):
+		helpers.WriteError(w, 400, "validation_error", input.Error())
+	case errors.Is(err, stickerusecase.ErrUnavailable):
 		helpers.WriteError(w, 503, "unavailable", "stickers unavailable")
-		return false
-	}
-	if err := auth.AuthorizeStickerWrite(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token")); err != nil {
+	case errors.Is(err, stickerusecase.ErrInvalidUID):
+		helpers.WriteError(w, 400, "validation_error", "invalid pack uid")
+	case errors.Is(err, stickerusecase.ErrInvalidPack):
+		helpers.WriteError(w, 400, "validation_error", "invalid name or sticker images")
+	case errors.Is(err, stickerusecase.ErrNotFound):
+		helpers.WriteError(w, 404, "not_found", "pack not found")
+	case errors.Is(err, sessionusecase.ErrUnauthorized), errors.Is(err, sessionusecase.ErrInvalidCSRF), errors.Is(err, onlineconfusecase.ErrForbidden):
 		h.writeError(w, err)
-		return false
+	default:
+		helpers.WriteInternalError(w, "stickers", err)
 	}
-	return true
 }
 
 // StickerPacks возвращает стикерпаки для администрирования.
@@ -39,17 +46,9 @@ func (h *Handler) stickerWrite(w http.ResponseWriter, r *http.Request) bool {
 // @Success 200 {object} object
 // @Router /api/onlineconf/admin/sticker-packs [get]
 func (h *Handler) StickerPacks(w http.ResponseWriter, r *http.Request) {
-	if err := h.useCase.CheckAccess(r.Context(), helpers.SessionCookie(r)); err != nil {
-		h.writeError(w, err)
-		return
-	}
-	if h.stickerRepo == nil {
-		helpers.WriteError(w, 503, "unavailable", "stickers unavailable")
-		return
-	}
-	packs, err := h.stickerRepo.Packs(r.Context(), 0, true, false)
+	packs, err := h.stickers.List(r.Context(), helpers.SessionCookie(r))
 	if err != nil {
-		helpers.WriteInternalError(w, "stickers", err)
+		h.writeStickerError(w, err)
 		return
 	}
 	helpers.WriteJSON(w, 200, map[string]any{"packs": packs})
@@ -69,51 +68,41 @@ func (h *Handler) StickerPacks(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} domain.ErrorResponse
 // @Router /api/onlineconf/admin/sticker-packs [post]
 func (h *Handler) CreateStickerPack(w http.ResponseWriter, r *http.Request) {
-	if !h.stickerWrite(w, r) {
-		return
-	}
-	if h.stickerAdmin == nil {
-		helpers.WriteError(w, 503, "unavailable", "stickers unavailable")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 17<<20)
-	if err := r.ParseMultipartForm(2 << 20); err != nil {
-		helpers.WriteError(w, 400, "validation_error", "invalid or oversized files")
-		return
-	}
-	defer r.MultipartForm.RemoveAll()
-	inputs := r.MultipartForm.File["stickers"]
-	if len(inputs) < 3 || len(inputs) > 30 {
-		helpers.WriteError(w, 400, "validation_error", "3 to 30 stickers required")
-		return
-	}
-	cover, err := strconv.Atoi(r.FormValue("cover_index"))
-	if err != nil {
-		helpers.WriteError(w, 400, "validation_error", "invalid cover")
-		return
-	}
-	files := make([][]byte, 0, len(inputs))
-	for _, input := range inputs {
-		f, err := input.Open()
-		if err != nil {
-			helpers.WriteError(w, 400, "validation_error", "cannot read file")
-			return
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
 		}
-		data, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-		f.Close()
-		if err != nil {
-			helpers.WriteError(w, 400, "validation_error", "cannot read file")
-			return
+	}()
+	pack, err := h.stickers.Create(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), func() (string, [][]byte, int, error) {
+		r.Body = http.MaxBytesReader(w, r.Body, 17<<20)
+		if err := r.ParseMultipartForm(2 << 20); err != nil {
+			return "", nil, 0, stickerInputError("invalid or oversized files")
 		}
-		files = append(files, data)
-	}
-	pack, err := h.stickerAdmin.Create(r.Context(), r.FormValue("name"), files, cover)
-	if errors.Is(err, stickerusecase.ErrInvalidPack) {
-		helpers.WriteError(w, 400, "validation_error", "invalid name or sticker images")
-		return
-	}
+		inputs := r.MultipartForm.File["stickers"]
+		if len(inputs) < 3 || len(inputs) > 30 {
+			return "", nil, 0, stickerInputError("3 to 30 stickers required")
+		}
+		cover, err := strconv.Atoi(r.FormValue("cover_index"))
+		if err != nil {
+			return "", nil, 0, stickerInputError("invalid cover")
+		}
+		files := make([][]byte, 0, len(inputs))
+		for _, input := range inputs {
+			f, err := input.Open()
+			if err != nil {
+				return "", nil, 0, stickerInputError("cannot read file")
+			}
+			data, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+			_ = f.Close()
+			if err != nil {
+				return "", nil, 0, stickerInputError("cannot read file")
+			}
+			files = append(files, data)
+		}
+		return r.FormValue("name"), files, cover, nil
+	})
 	if err != nil {
-		helpers.WriteInternalError(w, "stickers", err)
+		h.writeStickerError(w, err)
 		return
 	}
 	helpers.WriteJSON(w, 201, pack)
@@ -130,30 +119,16 @@ func (h *Handler) CreateStickerPack(w http.ResponseWriter, r *http.Request) {
 // @Success 204
 // @Router /api/onlineconf/admin/sticker-packs/{uid} [patch]
 func (h *Handler) SetStickerPackPublished(w http.ResponseWriter, r *http.Request) {
-	if !h.stickerWrite(w, r) {
-		return
-	}
 	uid := mux.Vars(r)["uid"]
-	if !helpers.IsUUID(uid) {
-		helpers.WriteError(w, 400, "validation_error", "invalid pack uid")
-		return
-	}
-	var req domain.SetStickerPackPublishedRequest
-	if err := helpers.DecodeJSON(w, r, &req); err != nil || req.Published == nil {
-		helpers.WriteError(w, 400, "validation_error", "published is required")
-		return
-	}
-	if h.stickerRepo == nil {
-		helpers.WriteError(w, 503, "unavailable", "stickers unavailable")
-		return
-	}
-	err := h.stickerRepo.SetPublished(r.Context(), uid, *req.Published)
-	if errors.Is(err, repository.ErrStickerNotFound) {
-		helpers.WriteError(w, 404, "not_found", "pack not found")
-		return
-	}
+	err := h.stickers.SetPublished(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), uid, func() (bool, error) {
+		var req domain.SetStickerPackPublishedRequest
+		if err := helpers.DecodeJSON(w, r, &req); err != nil || req.Published == nil {
+			return false, stickerInputError("published is required")
+		}
+		return *req.Published, nil
+	})
 	if err != nil {
-		helpers.WriteInternalError(w, "stickers", err)
+		h.writeStickerError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

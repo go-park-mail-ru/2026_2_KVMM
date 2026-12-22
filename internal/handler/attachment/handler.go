@@ -6,22 +6,16 @@ import (
 	"github.com/gorilla/mux"
 	"io"
 	"kvmm/internal/handler/helpers"
-	"kvmm/internal/repository"
-	sessionusecase "kvmm/internal/usecase/session"
+	attachmentusecase "kvmm/internal/usecase/attachment"
 	"mime"
 	"net/http"
 	"os"
 	"time"
 )
 
-type Handler struct {
-	repo     *repository.AttachmentRepository
-	sessions *sessionusecase.UseCase
-}
+type Handler struct{ useCase *attachmentusecase.UseCase }
 
-func New(repo *repository.AttachmentRepository, sessions *sessionusecase.UseCase) *Handler {
-	return &Handler{repo: repo, sessions: sessions}
-}
+func New(useCase *attachmentusecase.UseCase) *Handler { return &Handler{useCase: useCase} }
 
 // Upload загружает файл текущего пользователя.
 // @Summary Загрузить вложение
@@ -37,31 +31,33 @@ func New(repo *repository.AttachmentRepository, sessions *sessionusecase.UseCase
 // @Failure 403 {object} domain.ErrorResponse
 // @Router /api/attachments [post]
 func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
-	user, err := h.sessions.Authorize(helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"))
-	if err != nil {
-		if errors.Is(err, sessionusecase.ErrInvalidCSRF) {
-			helpers.WriteError(w, 403, "csrf_failed", "invalid CSRF token")
-		} else {
-			helpers.WriteError(w, 401, "unauthorized", "authentication required")
+	r.Body = http.MaxBytesReader(w, r.Body, attachmentusecase.MaxSize+(1<<20))
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
 		}
+	}()
+	result, err := h.useCase.Upload(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), func() (io.ReadCloser, string, error) {
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			return nil, "", err
+		}
+		return file, header.Filename, nil
+	})
+	switch {
+	case errors.Is(err, attachmentusecase.ErrInvalidCSRF):
+		helpers.WriteError(w, 403, "csrf_failed", "invalid CSRF token")
 		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, repository.MaxAttachmentSize+(1<<20))
-	file, header, err := r.FormFile("file")
-	if err != nil {
+	case errors.Is(err, attachmentusecase.ErrUnauthorized):
+		helpers.WriteError(w, 401, "unauthorized", "authentication required")
+		return
+	case errors.Is(err, attachmentusecase.ErrInvalidFile):
 		helpers.WriteError(w, 400, "invalid_file", "file is required and must be at most 10 MiB")
 		return
-	}
-	defer file.Close()
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
-	}
-	result, err := h.repo.Create(r.Context(), user, header.Filename, file)
-	if errors.Is(err, repository.ErrInvalidAttachment) {
+	case errors.Is(err, attachmentusecase.ErrInvalidAttachment):
 		helpers.WriteError(w, 400, "invalid_file", "file must be 1 byte to 10 MiB")
 		return
-	}
-	if err != nil {
+	case err != nil:
 		helpers.WriteInternalError(w, "attachments", err)
 		return
 	}
@@ -82,12 +78,8 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, 404, "not_found", "file not found")
 		return
 	}
-	var viewer int64
-	if token := helpers.SessionCookie(r); token != "" {
-		viewer, _, _ = h.sessions.Read(token)
-	}
-	f, info, err := h.repo.Open(r.Context(), uid, viewer)
-	if errors.Is(err, repository.ErrAttachmentNotFound) {
+	f, info, err := h.useCase.Download(r.Context(), helpers.SessionCookie(r), uid)
+	if errors.Is(err, attachmentusecase.ErrNotFound) {
 		helpers.WriteError(w, 404, "not_found", "file not found")
 		return
 	}

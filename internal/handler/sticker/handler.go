@@ -4,19 +4,13 @@ import (
 	"errors"
 	"github.com/gorilla/mux"
 	"kvmm/internal/handler/helpers"
-	"kvmm/internal/repository"
-	sessionusecase "kvmm/internal/usecase/session"
+	stickerusecase "kvmm/internal/usecase/sticker"
 	"net/http"
 )
 
-type Handler struct {
-	repo     *repository.StickerRepository
-	sessions *sessionusecase.UseCase
-}
+type Handler struct{ useCase *stickerusecase.User }
 
-func New(repo *repository.StickerRepository, sessions *sessionusecase.UseCase) *Handler {
-	return &Handler{repo: repo, sessions: sessions}
-}
+func New(useCase *stickerusecase.User) *Handler { return &Handler{useCase: useCase} }
 
 // List возвращает опубликованные стикерпаки.
 // @Summary Каталог стикерпаков
@@ -28,12 +22,11 @@ func New(repo *repository.StickerRepository, sessions *sessionusecase.UseCase) *
 // @Failure 401 {object} domain.ErrorResponse
 // @Router /api/sticker-packs [get]
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	id, _, err := h.sessions.Read(helpers.SessionCookie(r))
-	if err != nil {
+	packs, err := h.useCase.List(r.Context(), helpers.SessionCookie(r), r.URL.Query().Get("mine") == "1")
+	if errors.Is(err, stickerusecase.ErrUnauthorized) {
 		helpers.WriteError(w, 401, "unauthorized", "authentication required")
 		return
 	}
-	packs, err := h.repo.Packs(r.Context(), id, false, r.URL.Query().Get("mine") == "1")
 	if err != nil {
 		helpers.WriteInternalError(w, "stickers", err)
 		return
@@ -51,30 +44,22 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 // @Router /api/sticker-packs/{uid}/install [put]
 // @Router /api/sticker-packs/{uid}/install [delete]
 func (h *Handler) Change(w http.ResponseWriter, r *http.Request) {
-	id, err := h.sessions.Authorize(helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"))
-	if err != nil {
-		if errors.Is(err, sessionusecase.ErrInvalidCSRF) {
-			helpers.WriteError(w, 403, "csrf_failed", "invalid CSRF token")
-		} else {
-			helpers.WriteError(w, 401, "unauthorized", "authentication required")
-		}
-		return
-	}
 	uid := mux.Vars(r)["uid"]
-	if !helpers.IsUUID(uid) {
+	err := h.useCase.Change(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), uid, r.Method == http.MethodPut)
+	switch {
+	case errors.Is(err, stickerusecase.ErrInvalidCSRF):
+		helpers.WriteError(w, 403, "csrf_failed", "invalid CSRF token")
+		return
+	case errors.Is(err, stickerusecase.ErrUnauthorized):
+		helpers.WriteError(w, 401, "unauthorized", "authentication required")
+		return
+	case errors.Is(err, stickerusecase.ErrInvalidUID):
 		helpers.WriteError(w, 400, "validation_error", "invalid pack uid")
 		return
-	}
-	if r.Method == http.MethodPut {
-		err = h.repo.Install(r.Context(), id, uid)
-	} else {
-		err = h.repo.Uninstall(r.Context(), id, uid)
-	}
-	if errors.Is(err, repository.ErrStickerNotFound) {
+	case errors.Is(err, stickerusecase.ErrNotFound):
 		helpers.WriteError(w, 404, "not_found", "sticker pack not found")
 		return
-	}
-	if err != nil {
+	case err != nil:
 		helpers.WriteInternalError(w, "stickers", err)
 		return
 	}
@@ -89,22 +74,19 @@ func (h *Handler) Change(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} domain.StickerPack
 // @Router /api/sticker-packs/{uid} [get]
 func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
-	id, _, err := h.sessions.Read(helpers.SessionCookie(r))
-	if err != nil {
+	uid := mux.Vars(r)["uid"]
+	pack, err := h.useCase.Detail(r.Context(), helpers.SessionCookie(r), uid)
+	switch {
+	case errors.Is(err, stickerusecase.ErrUnauthorized):
 		helpers.WriteError(w, 401, "unauthorized", "authentication required")
 		return
-	}
-	uid := mux.Vars(r)["uid"]
-	if !helpers.IsUUID(uid) {
+	case errors.Is(err, stickerusecase.ErrInvalidUID):
 		helpers.WriteError(w, 400, "validation_error", "invalid pack uid")
 		return
-	}
-	pack, err := h.repo.Pack(r.Context(), id, uid)
-	if errors.Is(err, repository.ErrStickerNotFound) {
+	case errors.Is(err, stickerusecase.ErrNotFound):
 		helpers.WriteError(w, 404, "not_found", "sticker pack not found")
 		return
-	}
-	if err != nil {
+	case err != nil:
 		helpers.WriteInternalError(w, "stickers", err)
 		return
 	}

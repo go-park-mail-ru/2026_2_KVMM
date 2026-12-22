@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"image/png"
 	"kvmm/internal/domain"
-	"kvmm/internal/repository"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,7 +83,7 @@ func (a *Admin) Create(ctx context.Context, name string, files [][]byte, cover i
 	}()
 	pack, err := a.repo.CreatePack(ctx, name, paths, cover)
 	if err != nil {
-		if errors.Is(err, repository.ErrStickerCommitUncertain) {
+		if errors.Is(err, domain.ErrStickerCommitUncertain) {
 			keep = true
 		}
 		return domain.StickerPack{}, err
