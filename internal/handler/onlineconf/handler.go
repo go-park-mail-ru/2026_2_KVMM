@@ -62,7 +62,7 @@ func NewRouter(handler *Handler) http.Handler {
 
 // Health возвращает состояние работоспособности сервиса.
 func Health(w http.ResponseWriter, _ *http.Request) {
-	helpers.WriteJSON(w, http.StatusOK, map[string]string{"status": "cicd-ok"})
+	helpers.WriteJSON(w, http.StatusOK, map[string]string{"status": "cicd-ok1"})
 }
 
 // Access проверяет доступ текущего пользователя к административной панели.
