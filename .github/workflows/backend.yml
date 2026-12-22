@@ -3,8 +3,6 @@ name: Backend CIСD
 on:
   push:
     branches: [cicd-test] # целевая ветка
-  pull_request:
-    branches: [cicd-test] # целевая ветка
   workflow_dispatch:
 
 permissions:
