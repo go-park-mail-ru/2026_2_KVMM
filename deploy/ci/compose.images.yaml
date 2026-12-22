@@ -1,0 +1,13 @@
+services:
+  backend:
+    image: ${CI_IMAGE:?CI_IMAGE is required}
+  auth:
+    image: ${CI_IMAGE:?CI_IMAGE is required}
+  user:
+    image: ${CI_IMAGE:?CI_IMAGE is required}
+  posts:
+    image: ${CI_IMAGE:?CI_IMAGE is required}
+  community:
+    image: ${CI_IMAGE:?CI_IMAGE is required}
+  onlineconf:
+    image: ${CI_IMAGE:?CI_IMAGE is required}
