@@ -2,7 +2,7 @@ name: Backend CIСD
 
 on:
   push:
-    branches: [cicd-test] # целевая ветка
+    branches: [dev] # целевая ветка
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 # on.branches не поддерживают переменные
 env:
-  DEPLOY_BRANCH: cicd-test
+  DEPLOY_BRANCH: dev
 
 jobs:
   test:
