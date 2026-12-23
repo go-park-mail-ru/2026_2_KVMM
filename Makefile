@@ -82,6 +82,9 @@ test-all:
 	grep -v -E '/(db|perf_test|api/gen|internal/(mocks|docs))/|/doc\.go:|_easyjson\.go:|\.pb\.go:' coverage.out > coverage-app.out
 	go tool cover -func=coverage-app.out | tail -1
 
+lint:
+	golangci-lint run --default none --enable govet ./internal/... ./cmd/...
+
 # Generate mocks
 MOCKGEN := go run go.uber.org/mock/mockgen
 mocks:
