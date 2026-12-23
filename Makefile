@@ -7,7 +7,7 @@ seed-sessions-clear:
 LOCAL_COMPOSE := docker compose -f compose.yaml -f compose.local.yaml
 SERVER_IMAGE_ARCHIVE ?= deploy/images/nexly-images-linux-amd64.tar.gz
 SERVER_IMAGES := \
-	nexly/backend:latest \
+	nexly/relationship:latest \
 	nexly/auth:latest \
 	nexly/user:latest \
 	nexly/posts:latest \
@@ -42,7 +42,7 @@ restart-server:
 
 # Builds linux/amd64 application images and includes monitoring images in the archive.
 build-server-images:
-	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build backend auth user posts community onlineconf frontend
+	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build relationship auth user posts community onlineconf frontend
 	DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose pull postgres-exporter
 	mkdir -p $$(dirname "$(SERVER_IMAGE_ARCHIVE)")
 	docker save $(SERVER_IMAGES) | gzip > "$(SERVER_IMAGE_ARCHIVE)"

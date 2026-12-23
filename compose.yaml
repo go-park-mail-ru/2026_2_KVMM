@@ -20,23 +20,25 @@ services:
       retries: 15
       start_period: 30s
 
-  backend:
-    image: nexly/backend:latest
+  relationship:
+    image: nexly/relationship:latest
     build:
       context: .
       dockerfile: Dockerfile
       args:
         GIT_BRANCH: ${GIT_BRANCH:-unknown}
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
-    container_name: kvmm-backend
+    container_name: kvmm-relationship
     env_file:
       - ./deploy/.env
     expose:
       - "8080"
     restart: unless-stopped
     networks:
-      - kvmm
-      - database
+      kvmm:
+        aliases:
+          - backend
+      database:
     depends_on:
       postgres:
         condition: service_healthy
@@ -214,7 +216,7 @@ services:
       - ./internal/docs:/usr/share/nginx/html/docs:ro
       # - /home/ubuntu/pitch:/usr/share/nginx/html/pitch:ro
     depends_on:
-      - backend
+      - relationship
       - auth
       - user
       - posts

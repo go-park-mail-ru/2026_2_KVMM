@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/usecase/socialprivacy"
 )
 
 var (
@@ -147,7 +146,7 @@ func (r *InterestRepository) ListVisible(ctx context.Context, profileUID string,
 	if err != nil {
 		return domain.ProfileInterestsResponse{}, err
 	}
-	allowed, err := socialprivacy.New(NewSocialPrivacyRepository(r.pool)).CanView(ctx, viewer, profileUID, preview, "interests")
+	allowed, err := NewSocialPrivacyRepository(r.pool).canView(ctx, viewer, profileUID, preview, "interests")
 	if err != nil {
 		return domain.ProfileInterestsResponse{}, err
 	}

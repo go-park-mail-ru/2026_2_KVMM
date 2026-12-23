@@ -1,5 +1,5 @@
 services:
-  backend:
+  relationship:
     image: ${CI_IMAGE:?CI_IMAGE is required}
   auth:
     image: ${CI_IMAGE:?CI_IMAGE is required}
