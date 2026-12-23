@@ -49,14 +49,23 @@ make -s -C "$base" migrate-up MIGRATIONS_PATH="$release/db/migrations"
 
 # Обновляем только сервисы бэкенда из загруженного образа; зависимости и тома
 # не пересоздаются. Затем проверяем конфигурацию nginx и перечитываем её.
-"${compose[@]}" up -d --no-build --no-deps --force-recreate auth backend community onlineconf posts user
+"${compose[@]}" up -d --no-build --no-deps --force-recreate auth relationship community onlineconf posts user
+# После перехода оставляем старый контейнер остановленным для возможного отката.
+# Проверяем метки, чтобы не затронуть контейнер другого проекта.
+if docker inspect kvmm-backend >/dev/null 2>&1; then
+  old_project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' kvmm-backend)"
+  old_service="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' kvmm-backend)"
+  if [[ "$old_project" == "$project" && "$old_service" == 'backend' ]]; then
+    docker stop kvmm-backend >/dev/null
+  fi
+fi
 "${compose[@]}" exec -T nginx nginx -t
 "${compose[@]}" exec -T nginx nginx -s reload
 # Проверяем API через локальный nginx с доменным именем для проверки TLS, затем
 # убеждаемся, что каждый контейнер запущен и не находится в цикле перезапуска.
 curl -fsS --retry 8 --retry-all-errors --retry-delay 3 --max-time 10 -o /dev/null \
   --resolve 'nexlysocial.ru:443:127.0.0.1' 'https://nexlysocial.ru/api/communities/popular?limit=1'
-for service in auth backend community onlineconf posts user; do
+for service in auth relationship community onlineconf posts user; do
   name="kvmm-$service"
   state="$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' "$name")"
   [[ "$state" == 'true false' ]] || { echo "Container $name is not running: $state" >&2; exit 1; }

@@ -18,10 +18,10 @@ npm run build
 docker compose -f compose.yaml -f compose.local.yaml up -d --build
 ```
 
-Существующий nginx уже проксирует `/api/profile/` в user. Обновляйте onlineconf, user, backend, posts и community вместе, так как все четыре формируют пользовательские карточки. На текущем стенде дополнительный локальный override монтирует dist. Его команда после сборки образа `docker build -t nexly-winter-backend:local .` из back
+Существующий nginx уже проксирует `/api/profile/` в user. Обновляйте onlineconf, user, relationship, posts и community вместе, так как все четыре формируют пользовательские карточки. На текущем стенде дополнительный локальный override монтирует dist. Его команда после сборки образа `docker build -t nexly-winter-backend:local .` из back
 
 ```sh
-docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm-winter/compose.yaml up -d --no-build --no-deps --force-recreate onlineconf user posts backend community
+docker compose -p nexly-winter -f compose.yaml -f compose.local.yaml -f ../.kvmm-winter/compose.yaml up -d --no-build --no-deps --force-recreate onlineconf user posts relationship community
 ```
 
 ## OnlineConf
@@ -154,7 +154,7 @@ POST /api/profile/safety блокирует пользователя по пуб
 
 - Изменён `cmd/community/main.go`
 - Изменён `cmd/posts/main.go`
-- Изменён `cmd/server/main.go`
+- Изменён `cmd/relationship/main.go`
 - Изменён `cmd/user/main.go`
 - Изменён `db/admin/application-role.sql`
 - Изменён `internal/handler/chat/handler.go`

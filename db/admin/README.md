@@ -64,7 +64,7 @@ docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v O
 
 `UPDATE (message_text)` требуется для блокировки сообщений при ответе и пересылке и разрешает изменение этого столбца. Перезапуск не нужен.
 
-При переходе со старого окружения перенести `POSTGRES_USER` и `POSTGRES_PASSWORD` из `deploy/.env` в `deploy/.env.postgres`, удалить их из общего файла и пересоздать получавшие его контейнеры: `auth`, `backend`, `community`, `onlineconf`, `posts`, `user`, `grafana`, `redis`. Тома сохраняются. Изменение env-файла не меняет пароль в существующей базе.
+При переходе со старого окружения перенести `POSTGRES_USER` и `POSTGRES_PASSWORD` из `deploy/.env` в `deploy/.env.postgres`, удалить их из общего файла и пересоздать получавшие его контейнеры: `auth`, `relationship`, `community`, `onlineconf`, `posts`, `user`, `grafana`, `redis`. Тома сохраняются. Изменение env-файла не меняет пароль в существующей базе.
 
 ## Счётчики постов
 

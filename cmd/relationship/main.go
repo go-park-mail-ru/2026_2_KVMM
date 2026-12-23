@@ -28,7 +28,7 @@ var (
 	gitCommit = "unknown"
 )
 
-// main запускает HTTP-сервер backend API.
+// main запускает HTTP-сервер API отношений.
 func main() {
 	appConfig, err := config.Load()
 	if err != nil {
@@ -77,7 +77,7 @@ func main() {
 		Addr: appConfig.HTTP.Addr,
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
 			Config:       appConfig,
-			ServiceName:  "backend",
+			ServiceName:  "relationship",
 			Relationship: relationship.NewRelationshipHandler(relationshipUseCase),
 		}),
 		ReadTimeout:  10 * time.Second,
