@@ -93,3 +93,23 @@ func (p SocialPrivacyPolicy) ProjectShortProfile(profile ShortProfile, preview s
 	profile.BlockedByMe = p.Blocked && p.Mine
 	return profile
 }
+
+// ProjectShortProfiles применяет политики к карточкам, скрывая поля при отсутствии политики.
+func ProjectShortProfiles(profiles []ShortProfile, policies []SocialPrivacyPolicy, preview string) []ShortProfile {
+	if len(profiles) == 0 {
+		return profiles
+	}
+	byUID := make(map[string]SocialPrivacyPolicy, len(policies))
+	for _, policy := range policies {
+		byUID[policy.UID] = policy
+	}
+	out := make([]ShortProfile, len(profiles))
+	for i, profile := range profiles {
+		policy, ok := byUID[profile.UID]
+		if !ok {
+			policy = SocialPrivacyPolicy{Blocked: true}
+		}
+		out[i] = policy.ProjectShortProfile(profile, preview)
+	}
+	return out
+}

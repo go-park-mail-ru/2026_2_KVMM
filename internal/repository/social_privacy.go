@@ -33,3 +33,31 @@ func (r *SocialPrivacyRepository) Policies(ctx context.Context, viewer int64, id
 	}
 	return policies, rows.Err()
 }
+
+// canView проверяет доступность поля по настройкам профиля.
+func (r *SocialPrivacyRepository) canView(ctx context.Context, viewer int64, uid, preview, field string) (bool, error) {
+	policies, err := r.Policies(ctx, viewer, []string{uid})
+	if err != nil {
+		return false, err
+	}
+	if len(policies) == 0 {
+		return false, nil
+	}
+	return policies[0].WithPreview(preview).CanView(field), nil
+}
+
+// projectShortProfiles загружает политики и применяет их к карточкам профилей.
+func (r *SocialPrivacyRepository) projectShortProfiles(ctx context.Context, viewer domain.PrivacyViewer, profiles []domain.ShortProfile) ([]domain.ShortProfile, error) {
+	if len(profiles) == 0 {
+		return profiles, nil
+	}
+	uids := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		uids = append(uids, profile.UID)
+	}
+	policies, err := r.Policies(ctx, viewer.ID, uids)
+	if err != nil {
+		return nil, err
+	}
+	return domain.ProjectShortProfiles(profiles, policies, viewer.Preview), nil
+}

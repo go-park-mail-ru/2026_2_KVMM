@@ -39,19 +39,7 @@ func (u *UseCase) ProjectShortProfiles(ctx context.Context, viewer domain.Privac
 	if err != nil {
 		return nil, err
 	}
-	byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
-	for _, policy := range policies {
-		byUID[policy.UID] = policy
-	}
-	out := make([]domain.ShortProfile, len(profiles))
-	for i, profile := range profiles {
-		policy, ok := byUID[profile.UID]
-		if !ok {
-			policy = domain.SocialPrivacyPolicy{Blocked: true}
-		}
-		out[i] = policy.ProjectShortProfile(profile, viewer.Preview)
-	}
-	return out, nil
+	return domain.ProjectShortProfiles(profiles, policies, viewer.Preview), nil
 }
 
 func (u *UseCase) VisibleProfiles(ctx context.Context, profiles []domain.Profile, viewerID int64, preview string) ([]domain.VisibleProfile, error) {
