@@ -1,0 +1,94 @@
+name: Backend CIСD
+
+on:
+  push:
+    branches: [cicd-test] # целевая ветка
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# on.branches не поддерживают переменные
+env:
+  DEPLOY_BRANCH: cicd-test
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run tests
+        run: make test
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          args: --default none --enable govet ./internal/... ./cmd/...
+
+  build-and-deploy:
+    needs: [test, lint]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kvmm-backend-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build backend image
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg GIT_BRANCH="$GITHUB_REF_NAME" \
+            --build-arg GIT_COMMIT="$GITHUB_SHA" \
+            -t "nexly/ci-backend:$GITHUB_SHA" .
+      - name: Prepare deployment files
+        if: github.event_name == 'push' && github.ref_name == env.DEPLOY_BRANCH
+        run: |
+          mkdir -p "$RUNNER_TEMP/kvmm-deploy"
+          docker save "nexly/ci-backend:$GITHUB_SHA" | gzip > "$RUNNER_TEMP/kvmm-deploy/image.tar.gz"
+          git archive --format=tar.gz -o "$RUNNER_TEMP/kvmm-deploy/release.tar.gz" HEAD compose.yaml db/migrations deploy/ci
+      - name: Skip obsolete commits
+        id: current
+        if: github.event_name == 'push' && github.ref_name == env.DEPLOY_BRANCH
+        run: |
+          latest="$(git ls-remote origin "refs/heads/$DEPLOY_BRANCH" | cut -f1)"
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+            echo "A newer commit is already on $DEPLOY_BRANCH; skipping deployment."
+          fi
+      - name: Configure SSH
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY" && test -n "$DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/kvmm_deploy"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/kvmm_deploy" "$HOME/.ssh/known_hosts"
+      - name: Deploy backend
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER"
+          ssh_opts=(-i "$HOME/.ssh/kvmm_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          remote="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh "${ssh_opts[@]}" "$remote" "mkdir -p ~/.kvmm-ci/incoming/$GITHUB_SHA"
+          scp "${ssh_opts[@]}" "$RUNNER_TEMP/kvmm-deploy/image.tar.gz" "$RUNNER_TEMP/kvmm-deploy/release.tar.gz" "$remote:.kvmm-ci/incoming/$GITHUB_SHA/"
+          ssh "${ssh_opts[@]}" "$remote" "bash -s -- $GITHUB_SHA" < deploy/ci/deploy.sh

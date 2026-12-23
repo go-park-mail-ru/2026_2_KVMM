@@ -153,7 +153,7 @@ func rejectUnknownEasyJSONFields(data []byte, target easyjson.Unmarshaler) error
 		return err
 	}
 	typ := reflect.TypeOf(target)
-	if typ.Kind() != reflect.Ptr || typ.Elem().Kind() != reflect.Struct {
+	if typ.Kind() != reflect.Pointer || typ.Elem().Kind() != reflect.Struct {
 		return nil
 	}
 	typ = typ.Elem()
