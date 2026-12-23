@@ -13,10 +13,10 @@ import (
 )
 
 var (
-	ErrOnlineConfEntryNotFound = errors.New("onlineconf entry not found")
-	ErrOnlineConfEntryConflict = errors.New("onlineconf entry already exists")
-	ErrOnlineConfAdminNotFound = errors.New("onlineconf admin not found")
-	ErrOnlineConfAdminConflict = errors.New("onlineconf admin already exists")
+	ErrOnlineConfEntryNotFound = domain.ErrOnlineConfEntryNotFound
+	ErrOnlineConfEntryConflict = domain.ErrOnlineConfEntryConflict
+	ErrOnlineConfAdminNotFound = domain.ErrOnlineConfAdminNotFound
+	ErrOnlineConfAdminConflict = domain.ErrOnlineConfAdminConflict
 )
 
 const onlineConfEntryColumns = `
@@ -124,31 +124,13 @@ type OnlineConfRepository struct {
 }
 
 // CreateOnlineConfEntryParams содержит данные для создания конфигурации или feature flag
-type CreateOnlineConfEntryParams struct {
-	Scope              domain.OnlineConfScope
-	Name               string
-	Kind               domain.OnlineConfEntryKind
-	Value              json.RawMessage
-	Rollout            *int
-	Targets            []domain.OnlineConfFlagTarget
-	CreatedByProfileID int64
-}
+type CreateOnlineConfEntryParams = domain.CreateOnlineConfEntryParams
 
 // UpdateOnlineConfEntryParams содержит изменяемые данные конфигурации или feature flag
-type UpdateOnlineConfEntryParams struct {
-	Value              *json.RawMessage
-	Rollout            *int
-	ReplaceTargets     bool
-	Targets            []domain.OnlineConfFlagTarget
-	UpdatedByProfileID int64
-}
+type UpdateOnlineConfEntryParams = domain.UpdateOnlineConfEntryParams
 
 // CreateOnlineConfAdminParams содержит нового администратора и того, кто выдал ему права.
-type CreateOnlineConfAdminParams struct {
-	ProfileID          int64
-	ProfileUID         string
-	GrantedByProfileID int64
-}
+type CreateOnlineConfAdminParams = domain.CreateOnlineConfAdminParams
 
 type onlineConfQuerier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)

@@ -42,6 +42,7 @@ func (h *ProfileHandler) Find(w http.ResponseWriter, r *http.Request) {
 				r.Context(),
 				helpers.SessionCookie(r),
 				uid,
+				query.Get("preview"),
 			)
 		})
 		return
@@ -60,6 +61,7 @@ func (h *ProfileHandler) Find(w http.ResponseWriter, r *http.Request) {
 			r.Context(),
 			helpers.SessionCookie(r),
 			login,
+			query.Get("preview"),
 		)
 	})
 }

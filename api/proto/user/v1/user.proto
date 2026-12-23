@@ -2,7 +2,9 @@ syntax = "proto3";
 package user.v1;
 option go_package = "kvmm/api/gen/user/v1;userv1";
 service UserService {
+  rpc ResolveProfileID(ResolveProfileIDRequest) returns (ResolveProfileIDResponse);
   rpc GetProfileByUID(GetProfileByUIDRequest) returns (GetProfileByUIDResponse);
+  rpc GetVisibleProfilesByID(GetVisibleProfilesByIDRequest) returns (GetVisibleProfilesByIDResponse);
   rpc GetProfilesByID(GetProfilesByIDRequest) returns (GetProfilesByIDResponse);
 }
 message GetProfileByUIDRequest { string uid = 1; }
@@ -26,3 +28,22 @@ message Profile {
   string patronymic = 6;
   string avatar_url = 7;
 }
+
+// Внутренний поиск идентификатора без выдачи данных профиля.
+message ResolveProfileIDRequest { string uid = 1; }
+message ResolveProfileIDResponse { int64 profile_id = 1; }
+
+// Публичные данные с учётом зрителя; viewer_id=0 обозначает гостя.
+message GetVisibleProfilesByIDRequest {
+  repeated int64 profile_ids = 1;
+  int64 viewer_id = 2;
+  string preview = 3;
+}
+message VisibleProfile {
+  Profile profile = 1;
+  bool interaction_disabled = 2;
+  bool blocked_by_me = 3;
+  bool profile_name_hidden = 4;
+  bool surname_hidden = 5;
+}
+message GetVisibleProfilesByIDResponse { repeated VisibleProfile profiles = 1; }

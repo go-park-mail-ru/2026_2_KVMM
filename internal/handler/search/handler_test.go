@@ -2,13 +2,14 @@ package search
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"kvmm/internal/domain"
+	"kvmm/internal/repository"
+	searchusecase "kvmm/internal/usecase/search"
 
 	"github.com/elastic/go-elasticsearch/v9"
 )
@@ -24,7 +25,7 @@ func searchTestHandler(t *testing.T, fn http.HandlerFunc) *Handler {
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
-	return NewHandler(client)
+	return NewHandler(searchusecase.New(repository.NewSearchRepository(client)))
 }
 
 func TestSearchParamsAndClauses(t *testing.T) {
@@ -38,20 +39,7 @@ func TestSearchParamsAndClauses(t *testing.T) {
 			t.Errorf("params(%q) error = nil", target)
 		}
 	}
-	if got := normalizeSearchText("Ёлка и ёж"); got != "Елка и еж" {
-		t.Fatalf("normalizeSearchText() = %q", got)
-	}
-	if len(searchTerms("profiles", "Смирнов Артём")) != 2 || searchTerms("communities", "Go") != nil {
-		t.Fatalf("searchTerms() returned unexpected clauses")
-	}
-	clauses := searchClauses("profiles", "a*b")
-	body, _ := json.Marshal(clauses)
-	if !strings.Contains(string(body), `*a\\*b*`) || !strings.Contains(string(body), "nickname") {
-		t.Fatalf("searchClauses() = %s", body)
-	}
-	if len(searchClauses("communities", "Go")) < 3 {
-		t.Fatal("community search clauses are incomplete")
-	}
+
 }
 
 func TestSearchProfileAndCommunityHTTP(t *testing.T) {
@@ -67,11 +55,11 @@ func TestSearchProfileAndCommunityHTTP(t *testing.T) {
 		}
 	})
 	avatar := "/api/media/avatars/alice.png"
-	h.ReadProfiles = func(_ context.Context, uids []string) ([]domain.Profile, error) {
+	h.usecase.ReadVisibleProfiles = func(_ context.Context, uids []string, _ int64, _ string) ([]domain.VisibleProfile, error) {
 		if len(uids) != 1 || uids[0] != "550e8400-e29b-41d4-a716-446655440000" {
 			t.Fatalf("ReadProfiles(%v)", uids)
 		}
-		return []domain.Profile{{UID: uids[0], AvatarURLs: []string{avatar}}}, nil
+		return []domain.VisibleProfile{{Profile: domain.Profile{UID: uids[0], AvatarURLs: []string{avatar}}}}, nil
 	}
 	w := httptest.NewRecorder()
 	h.Profiles(w, httptest.NewRequest(http.MethodGet, "/api/profiles/search?q=alice", nil))
@@ -104,22 +92,22 @@ func TestSearchIndexAndDeleteOperations(t *testing.T) {
 		}
 	})
 	name := "Alice"
-	if err := h.IndexProfile(context.Background(), domain.Profile{UID: "550e8400-e29b-41d4-a716-446655440000", Nickname: "alice", ProfileName: &name, AvatarURLs: []string{"/avatar.png"}}); err != nil {
+	if err := h.usecase.IndexProfile(context.Background(), domain.Profile{UID: "550e8400-e29b-41d4-a716-446655440000", Nickname: "alice", ProfileName: &name, AvatarURLs: []string{"/avatar.png"}}); err != nil {
 		t.Fatalf("IndexProfile() error = %v", err)
 	}
-	if err := h.IndexCommunity(context.Background(), domain.Community{UID: "660e8400-e29b-41d4-a716-446655440000", Name: "Go"}); err != nil {
+	if err := h.usecase.IndexCommunity(context.Background(), domain.Community{UID: "660e8400-e29b-41d4-a716-446655440000", Name: "Go"}); err != nil {
 		t.Fatalf("IndexCommunity() error = %v", err)
 	}
-	if err := h.IndexProfiles(context.Background(), []domain.Profile{{UID: "770e8400-e29b-41d4-a716-446655440000", Nickname: "bob"}}); err != nil {
+	if err := h.usecase.IndexProfiles(context.Background(), []domain.Profile{{UID: "770e8400-e29b-41d4-a716-446655440000", Nickname: "bob"}}); err != nil {
 		t.Fatalf("IndexProfiles() error = %v", err)
 	}
-	if err := h.ResetIndex(context.Background(), "profiles"); err != nil {
+	if err := h.usecase.ResetIndex(context.Background(), "profiles"); err != nil {
 		t.Fatalf("ResetIndex() error = %v", err)
 	}
-	if err := h.IndexCommunities(context.Background(), []domain.Community{{UID: "660e8400-e29b-41d4-a716-446655440000", Name: "Go"}}); err != nil {
+	if err := h.usecase.IndexCommunities(context.Background(), []domain.Community{{UID: "660e8400-e29b-41d4-a716-446655440000", Name: "Go"}}); err != nil {
 		t.Fatalf("IndexCommunities() error = %v", err)
 	}
-	if err := h.DeleteDocument(context.Background(), "profiles", "missing"); err != nil {
+	if err := h.usecase.DeleteDocument(context.Background(), "profiles", "missing"); err != nil {
 		t.Fatalf("DeleteDocument() error = %v", err)
 	}
 	if len(requests) < 4 {

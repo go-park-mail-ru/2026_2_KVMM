@@ -4,17 +4,16 @@ import (
 	"context"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-	"kvmm/internal/repository"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
 	ErrUnauthorized = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF  = sessionusecase.ErrInvalidCSRF
-	ErrConflict     = repository.ErrRelationshipConflict // у пары уже есть активная связь
-	ErrNotFound     = repository.ErrRelationshipNotFound // связь или профиль не найдены
-	ErrInvalid      = repository.ErrInvalidRelationship  // некорректные данные
+	ErrConflict     = domain.ErrRelationshipConflict // у пары уже есть активная связь
+	ErrNotFound     = domain.ErrRelationshipNotFound // связь или профиль не найдены
+	ErrInvalid      = domain.ErrInvalidRelationship  // некорректные данные
 )
 
 type relationshipRepository interface {
@@ -25,7 +24,7 @@ type relationshipRepository interface {
 	List(context.Context, int64, domain.ListRelationshipsRequest) (domain.RelationshipsResponse, error)
 	Requests(context.Context, int64, string, string, int) (domain.RelationshipsResponse, error)
 	Types(context.Context, int64) (domain.RelationshipTypes, error)
-	Suggestions(context.Context, int64, string, int) (domain.RelationshipSuggestionsResponse, error)
+	Suggestions(context.Context, int64) (domain.RelationshipSuggestionsResponse, error)
 	Accept(context.Context, int64, domain.AcceptRelationshipRequest) (domain.ProfileRelationship, error)
 	Cancel(context.Context, int64, domain.CancleRelationshipRequest) (domain.ProfileRelationship, error)
 }
@@ -58,9 +57,9 @@ func (u *UseCase) Create(
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.Create(ctx, userID, req)
+	relationship, err := u.relationships.Create(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "create relationship", err)
+		report.Failure(ctx, "relationship", "create relationship", err)
 	}
 	return relationship, err
 }
@@ -74,9 +73,9 @@ func (u *UseCase) CreateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.CreateByUUID(ctx, userID, req.ProfileUIDSlave, req.RelationshipsType)
+	relationship, err := u.relationships.CreateByUUID(withViewer(ctx, userID), userID, req.ProfileUIDSlave, req.RelationshipsType)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "create relationship", err)
+		report.Failure(ctx, "relationship", "create relationship", err)
 	}
 	return relationship, err
 }
@@ -96,9 +95,9 @@ func (u *UseCase) List(
 			return domain.RelationshipsResponse{}, err
 		}
 	}
-	response, err := u.relationships.List(ctx, userID, req)
+	response, err := u.relationships.List(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationships", err)
+		report.Failure(ctx, "relationship", "list relationships", err)
 	}
 	return response, err
 }
@@ -111,7 +110,7 @@ func (u *UseCase) Types(ctx context.Context, sessionToken string) (domain.Relati
 	}
 	types, err := u.relationships.Types(ctx, userID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship types", err)
+		report.Failure(ctx, "relationship", "list relationship types", err)
 	}
 	return types, err
 }
@@ -133,27 +132,22 @@ func (u *UseCase) Requests(
 			return domain.RelationshipsResponse{}, err
 		}
 	}
-	response, err := u.relationships.Requests(ctx, userID, typeName, cursor, limit)
+	response, err := u.relationships.Requests(withViewer(ctx, userID), userID, typeName, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship requests", err)
+		report.Failure(ctx, "relationship", "list relationship requests", err)
 	}
 	return response, err
 }
 
 // Suggestions возвращает друзей друзей, отсортированных по числу общих связей
-func (u *UseCase) Suggestions(
-	ctx context.Context,
-	sessionToken string,
-	cursor string,
-	limit int,
-) (domain.RelationshipSuggestionsResponse, error) {
+func (u *UseCase) Suggestions(ctx context.Context, sessionToken string) (domain.RelationshipSuggestionsResponse, error) {
 	userID, _, err := u.sessions.Read(sessionToken)
 	if err != nil {
 		return domain.RelationshipSuggestionsResponse{}, err
 	}
-	response, err := u.relationships.Suggestions(ctx, userID, cursor, limit)
+	response, err := u.relationships.Suggestions(withViewer(ctx, userID), userID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "list relationship suggestions", err)
+		report.Failure(ctx, "relationship", "list relationship suggestions", err)
 	}
 	return response, err
 }
@@ -172,9 +166,9 @@ func (u *UseCase) Accept(
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.Accept(ctx, userID, req)
+	relationship, err := u.relationships.Accept(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "accept relationship", err)
+		report.Failure(ctx, "relationship", "accept relationship", err)
 	}
 	return relationship, err
 }
@@ -188,7 +182,7 @@ func (u *UseCase) AcceptByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	return u.relationships.AcceptByUUID(ctx, userID, req.ProfileUID, req.RelationshipsType)
+	return u.relationships.AcceptByUUID(withViewer(ctx, userID), userID, req.ProfileUID, req.RelationshipsType)
 }
 
 // Cancel отменяет запрос или закрывает активную связь
@@ -205,9 +199,9 @@ func (u *UseCase) Cancel(
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	relationship, err := u.relationships.Cancel(ctx, userID, req)
+	relationship, err := u.relationships.Cancel(withViewer(ctx, userID), userID, req)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "relationship", "cancel relationship", err)
+		report.Failure(ctx, "relationship", "cancel relationship", err)
 	}
 	return relationship, err
 }
@@ -221,7 +215,7 @@ func (u *UseCase) CancelByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := validateRelationshipType(req.RelationshipsType); err != nil {
 		return domain.ProfileRelationship{}, err
 	}
-	return u.relationships.CancelByUUID(ctx, userID, req.ProfileUID, req.RelationshipsType)
+	return u.relationships.CancelByUUID(withViewer(ctx, userID), userID, req.ProfileUID, req.RelationshipsType)
 }
 
 // validateRelationshipType проверяет поддерживаемые виды связей
@@ -232,4 +226,10 @@ func validateRelationshipType(typeName string) error {
 	default:
 		return ErrInvalid
 	}
+}
+
+func withViewer(ctx context.Context, id int64) context.Context {
+	viewer, _ := domain.PrivacyViewerFromContext(ctx)
+	viewer.ID = id
+	return domain.WithPrivacyViewer(ctx, viewer)
 }

@@ -11,22 +11,24 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/elastic/go-elasticsearch/v9"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
+
 	communityv1 "kvmm/api/gen/community/v1"
 	"kvmm/internal/authgrpc"
 	"kvmm/internal/communitygrpc"
 	"kvmm/internal/config"
 	communityhandler "kvmm/internal/handler/community"
 	searchhandler "kvmm/internal/handler/search"
+	privacyhandler "kvmm/internal/handler/socialprivacy"
 	"kvmm/internal/httpapi"
 	"kvmm/internal/logging"
 	"kvmm/internal/repository"
 	communityusecase "kvmm/internal/usecase/community"
+	searchusecase "kvmm/internal/usecase/search"
 	sessionusecase "kvmm/internal/usecase/session"
 	"kvmm/internal/usergrpc"
-
-	"github.com/elastic/go-elasticsearch/v9"
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
 )
 
 func main() {
@@ -71,48 +73,32 @@ func main() {
 	if err != nil {
 		logger.Fatal("elasticsearch client failed", zap.Error(err))
 	}
-	searchHandler := searchhandler.NewHandler(elasticClient)
+	searchService := searchusecase.New(repository.NewSearchRepository(elasticClient))
+	uc.SetSearchIndex(searchService)
+	searchService.ReadCommunities = repo.ReadByUIDs
+	searchHandler := searchhandler.NewHandler(searchService)
 	searchCtx, searchCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	if err := searchHandler.ResetIndex(searchCtx, "communities"); err != nil {
-		searchCancel()
-		logger.Fatal("community search index reset failed", zap.Error(err))
-	}
-	const searchPageSize = searchhandler.BackfillPageSize
-	communityCount := 0
-	for offset := 0; ; offset += searchPageSize {
-		communitiesForSearch, err := repo.ListForSearch(searchCtx, offset, searchPageSize)
-		if err != nil {
-			searchCancel()
-			logger.Fatal("community search backfill query failed", zap.Error(err))
-		}
-		if len(communitiesForSearch) == 0 {
-			break
-		}
-		if err := searchHandler.IndexCommunities(searchCtx, communitiesForSearch); err != nil {
-			searchCancel()
-			logger.Fatal("community search index backfill failed", zap.Error(err))
-		}
-		communityCount += len(communitiesForSearch)
-		if len(communitiesForSearch) < searchPageSize {
-			break
-		}
-	}
+	count, err := searchusecase.Backfill(searchCtx, repo.ListForSearch, searchService.IndexCommunities)
 	searchCancel()
-	logger.Info("community search index backfill completed", zap.Int("communities", communityCount), zap.Int("page_size", searchPageSize))
+	if err != nil {
+		logger.Warn("search backfill incomplete", zap.Error(err), zap.Int("indexed", count))
+	} else {
+		logger.Info("search backfill completed", zap.Int("indexed", count))
+	}
 	listener, err := net.Listen("tcp", cfg.Community.GRPCAddr)
 	if err != nil {
 		logger.Fatal("community gRPC listen failed", zap.Error(err))
 	}
 	grpcServer := grpc.NewServer()
-	communityv1.RegisterCommunityServiceServer(grpcServer, communitygrpc.NewServer(repo))
+	communityv1.RegisterCommunityServiceServer(grpcServer, communitygrpc.NewServer(communityusecase.NewDirectory(repo)))
 	go func() {
 		if err := grpcServer.Serve(listener); err != nil {
 			logger.Error("community gRPC stopped", zap.Error(err))
 		}
 	}()
 	communityHTTPHandler := communityhandler.NewHandler(uc)
-	communityHTTPHandler.SetSearchClient(searchHandler)
 	server := &http.Server{Addr: cfg.Community.HTTPAddr, Handler: httpapi.NewRouter(httpapi.Dependencies{Config: cfg, ServiceName: "community", Communities: communityHTTPHandler, Search: searchHandler}), ReadHeaderTimeout: 5 * time.Second}
+	server.Handler = privacyhandler.Protect(server.Handler, sessionUC)
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("community HTTP service failed", zap.Error(err))

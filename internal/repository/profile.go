@@ -5,17 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
-
-	"kvmm/internal/domain"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"kvmm/internal/domain"
 )
 
 var (
-	ErrProfileNotFound = errors.New("profile not found")
-	ErrProfileConflict = errors.New("profile unique value conflict")
+	ErrProfileNotFound = domain.ErrProfileNotFound
+	ErrProfileConflict = domain.ErrProfileConflict
 )
 
 const profileColumns = `
@@ -178,36 +177,13 @@ func NewProfileRepository(pool dbPool) *ProfileRepository {
 }
 
 // CreateProfileParams содержит данные для создания пользователя
-type CreateProfileParams struct {
-	Nickname string
-	Email    *string
-
-	PasswordHash string
-}
+type CreateProfileParams = domain.CreateProfileParams
 
 // UpdateProfileParams содержит поля пользователя, которые нужно изменить
-type UpdateProfileParams struct {
-	Nickname    *string
-	Email       *string
-	PhoneNumber *string
-	ProfileName *string
-	Surname     *string
-	Patronymic  *string
-	Gender      *domain.Gender
-	Birthday    *time.Time
-	Bio         *string
-	City        *string
-	Education   *string
-	Workplace   *string
-
-	PasswordHash *string
-}
+type UpdateProfileParams = domain.UpdateProfileParams
 
 // AuthProfile содержит профиль и данные, необходимые для проверки пароля
-type AuthProfile struct {
-	Profile      domain.Profile
-	PasswordHash string `json:"-"`
-}
+type AuthProfile = domain.AuthProfile
 
 // Create вставляет пользователя и возвращает созданный профиль
 func (r *ProfileRepository) Create(

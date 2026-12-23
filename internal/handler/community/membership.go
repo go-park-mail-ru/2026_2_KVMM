@@ -112,7 +112,7 @@ func (h *Handler) ListAdmins(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	page, err := h.useCase.ListAdmins(r.Context(), helpers.SessionCookie(r), uid, cursor, limit)
+	page, err := h.useCase.ListAdmins(domain.WithPrivacyViewer(r.Context(), domain.PrivacyViewer{Preview: r.URL.Query().Get("preview")}), helpers.SessionCookie(r), uid, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -136,7 +136,7 @@ func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "q must have at most 128 characters")
 		return
 	}
-	page, err := h.useCase.ListMembers(r.Context(), helpers.SessionCookie(r), uid, query, cursor, limit)
+	page, err := h.useCase.ListMembers(domain.WithPrivacyViewer(r.Context(), domain.PrivacyViewer{Preview: r.URL.Query().Get("preview")}), helpers.SessionCookie(r), uid, query, cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return

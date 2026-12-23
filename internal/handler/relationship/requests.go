@@ -29,7 +29,7 @@ func (h *FriendsHandler) Requests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response, err := h.useCase.Requests(
-		r.Context(),
+		viewerContext(r),
 		helpers.SessionCookie(r),
 		r.URL.Query().Get("relationships_type"),
 		cursor,

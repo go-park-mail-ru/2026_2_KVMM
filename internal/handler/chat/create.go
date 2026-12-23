@@ -36,7 +36,7 @@ func (h *ChatHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	chat, err := h.useCase.CreateByUID(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), req)
+	chat, err := h.useCase.CreateByUID(domain.WithPrivacyViewer(r.Context(), domain.PrivacyViewer{Preview: r.URL.Query().Get("preview")}), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), req)
 	if err != nil {
 		h.writeError(w, err)
 		return

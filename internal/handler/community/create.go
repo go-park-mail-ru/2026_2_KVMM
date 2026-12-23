@@ -32,11 +32,5 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, err)
 		return
 	}
-	if h.search != nil {
-		if err := h.search.IndexCommunity(r.Context(), item); err != nil {
-			helpers.WriteInternalError(w, "community.create.search_index", err)
-			return
-		}
-	}
 	helpers.WriteJSON(w, http.StatusCreated, item)
 }

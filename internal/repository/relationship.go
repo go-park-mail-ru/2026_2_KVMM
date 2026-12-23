@@ -13,9 +13,10 @@ import (
 )
 
 var (
-	ErrRelationshipNotFound = errors.New("relationship not found")
-	ErrRelationshipConflict = errors.New("profiles already have an active relationship")
-	ErrInvalidRelationship  = errors.New("invalid relationship")
+	ErrPrivate              = domain.ErrPrivate
+	ErrRelationshipNotFound = domain.ErrRelationshipNotFound
+	ErrRelationshipConflict = domain.ErrRelationshipConflict
+	ErrInvalidRelationship  = domain.ErrInvalidRelationship
 )
 
 // RelationshipRepository выполняет SQL-операции со связями профилей
@@ -189,33 +190,34 @@ const listTypesQuery = `
 		AND (profile_id_master = $1 OR profile_id_slave = $1)
 	ORDER BY relationships_type`
 
-const myConnectionsQuery = `
-	SELECT DISTINCT CASE
-		WHEN profile_id_master = $1 THEN profile_id_slave
-		ELSE profile_id_master
-	END AS profile_id
-	FROM profile_relationship
-	WHERE (profile_id_master = $1 OR profile_id_slave = $1)
-		AND relationships_status = 'accepted'
-		AND deleted_at IS NULL`
-
+// Один снимок включает ранжирование, исключения и политику каждого кандидата.
 const suggestionCandidatesQuery = `
-	WITH connection_ids AS (
-		SELECT DISTINCT unnest($1::BIGINT[]) AS profile_id
-	)
-	SELECT CASE
-		WHEN r.profile_id_master = c.profile_id THEN r.profile_id_slave
-		ELSE r.profile_id_master
-	END AS profile_id,
-	COUNT(DISTINCT c.profile_id) AS common_count
-	FROM connection_ids c
-	JOIN profile_relationship r
-		ON r.profile_id_master = c.profile_id
-		OR r.profile_id_slave = c.profile_id
-	WHERE r.relationships_status = 'accepted'
-		AND r.deleted_at IS NULL
-	GROUP BY 1
-	ORDER BY common_count DESC, profile_id ASC`
+ WITH connections AS (
+  SELECT DISTINCT CASE WHEN profile_id_master=$1 THEN profile_id_slave ELSE profile_id_master END AS id
+  FROM profile_relationship
+  WHERE (profile_id_master=$1 OR profile_id_slave=$1) AND relationships_type='friendship' AND relationships_status='accepted' AND deleted_at IS NULL
+ ), candidates AS (
+  SELECT CASE WHEN r.profile_id_master=c.id THEN r.profile_id_slave ELSE r.profile_id_master END AS id,
+         COUNT(DISTINCT c.id) AS common_count
+  FROM connections c JOIN profile_relationship r ON r.profile_id_master=c.id OR r.profile_id_slave=c.id
+  WHERE r.relationships_type='friendship' AND r.relationships_status='accepted' AND r.deleted_at IS NULL
+  GROUP BY 1
+ )
+ SELECT p.id,p.uid,p.nickname,p.profile_name,p.surname,p.patronymic,avatar.media_path,
+        c.common_count, are_friends(p.id,$1),
+        COALESCE(to_jsonb(priv)-'profile_id'-'updated_at','{}'::jsonb)
+ FROM candidates c JOIN profile p ON p.id=c.id AND p.deleted_at IS NULL
+ LEFT JOIN profile_privacy priv ON priv.profile_id=p.id
+ LEFT JOIN LATERAL (
+  SELECT m.media_path FROM profile_avatar pa JOIN media m ON m.id=pa.media_id
+  WHERE pa.profile_id=p.id AND pa.deleted_at IS NULL AND m.deleted_at IS NULL
+  ORDER BY pa.created_at DESC,pa.media_id DESC LIMIT 1
+ ) avatar ON TRUE
+ WHERE p.id<>$1 AND NOT is_blocked(p.id,$1)
+ AND NOT EXISTS (SELECT 1 FROM profile_relationship r
+   WHERE r.deleted_at IS NULL AND r.relationships_status<>'canceled'
+     AND ((r.profile_id_master=$1 AND r.profile_id_slave=p.id) OR (r.profile_id_slave=$1 AND r.profile_id_master=p.id)))
+ ORDER BY c.common_count DESC,p.id ASC LIMIT 20`
 
 const shortProfilesQuery = `
 	SELECT
@@ -511,120 +513,67 @@ func (r *RelationshipRepository) Types(ctx context.Context, profileID int64) (do
 	return result, nil
 }
 
-// Suggestions возвращает "друзей друзей", отсортированных по числу общих связей
-func (r *RelationshipRepository) Suggestions(
-	ctx context.Context,
-	profileID int64,
-	cursor string,
-	limit int,
-) (domain.RelationshipSuggestionsResponse, error) {
+// Suggestions возвращает до 20 возможных знакомых из согласованного снимка БД.
+func (r *RelationshipRepository) Suggestions(ctx context.Context, profileID int64) (domain.RelationshipSuggestionsResponse, error) {
 	if profileID <= 0 {
 		return domain.RelationshipSuggestionsResponse{}, ErrProfileNotFound
 	}
-	limit = normalizeLimit(limit, 10)
-
-	response := domain.RelationshipSuggestionsResponse{
-		Profiles: make([]domain.RelationshipSuggestion, 0),
-		Cursor:   cursor,
-		Limit:    limit,
-	}
-
-	connections, err := r.findMyConnectionIDs(ctx, profileID)
+	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return response, err
+		return domain.RelationshipSuggestionsResponse{}, err
 	}
-	if len(connections) == 0 {
-		return response, nil
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"); err != nil {
+		return domain.RelationshipSuggestionsResponse{}, err
 	}
-
-	candidates, err := r.findSuggestionCandidates(ctx, connections)
+	rows, err := tx.Query(ctx, suggestionCandidatesQuery, profileID)
 	if err != nil {
-		return response, err
+		return domain.RelationshipSuggestionsResponse{}, err
 	}
-	if len(candidates) == 0 {
-		return response, nil
-	}
-
-	candidateIDs := make([]int64, 0, len(candidates))
-	for _, candidate := range candidates {
-		candidateIDs = append(candidateIDs, candidate.ProfileID)
-	}
-
-	profiles, err := r.loadShortProfiles(ctx, candidateIDs)
-	if err != nil {
-		return response, err
-	}
-	directIDs, err := r.findDirectRelationshipProfiles(ctx, profileID, candidateIDs)
-	if err != nil {
-		return response, err
-	}
-
-	filtered := make([]domain.RelationshipSuggestion, 0, len(candidates))
-	for _, candidate := range candidates {
-		if candidate.ProfileID == profileID || directIDs[candidate.ProfileID] {
-			continue
+	response := domain.RelationshipSuggestionsResponse{Profiles: make([]domain.RelationshipSuggestion, 0)}
+	for rows.Next() {
+		var p domain.ShortProfile
+		var uid pgtype.UUID
+		var name, surname, patronymic, avatar pgtype.Text
+		var count int64
+		var friend bool
+		var visibility map[string]string
+		if err = rows.Scan(&p.ID, &uid, &p.Nickname, &name, &surname, &patronymic, &avatar, &count, &friend, &visibility); err != nil {
+			rows.Close()
+			return domain.RelationshipSuggestionsResponse{}, err
 		}
-		profile, exists := profiles[candidate.ProfileID]
-		if !exists {
-			continue
+		p.UID = uuidString(uid)
+		p.ProfileName = textPointer(name)
+		p.Surname = textPointer(surname)
+		p.Patronymic = textPointer(patronymic)
+		p.AvatarURL = textPointer(avatar)
+		policy := domain.SocialPrivacyPolicy{Friend: friend, Visibility: visibility}
+		p = policy.ProjectShortProfile(p, "")
+		item := domain.RelationshipSuggestion{Profile: p}
+		if policy.CanView("friends") {
+			item.CommonCount = &count
 		}
-		filtered = append(filtered, domain.RelationshipSuggestion{
-			Profile:     profile,
-			CommonCount: candidate.CommonCount,
-		})
+		response.Profiles = append(response.Profiles, item)
 	}
-
-	page := suggestionPage(filtered, cursor, limit)
-	response.Profiles, response.NextCursor, response.HasMore = paginateSuggestions(page, limit)
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return domain.RelationshipSuggestionsResponse{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return domain.RelationshipSuggestionsResponse{}, err
+	}
 	return response, nil
-}
-
-// findMyConnectionIDs возвращает id подтверждённых связей пользователя
-func (r *RelationshipRepository) findMyConnectionIDs(ctx context.Context, profileID int64) ([]int64, error) {
-	rows, err := r.pool.Query(ctx, myConnectionsQuery, profileID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	connections := make([]int64, 0)
-	for rows.Next() {
-		var connectionID int64
-		if err := rows.Scan(&connectionID); err != nil {
-			return nil, err
-		}
-		connections = append(connections, connectionID)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return connections, nil
-}
-
-// findSuggestionCandidates возвращает пользователей и количество общих связей с ними
-func (r *RelationshipRepository) findSuggestionCandidates(ctx context.Context, connections []int64) ([]suggestionCandidate, error) {
-	rows, err := r.pool.Query(ctx, suggestionCandidatesQuery, connections)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	candidates := make([]suggestionCandidate, 0)
-	for rows.Next() {
-		var candidate suggestionCandidate
-		if err := rows.Scan(&candidate.ProfileID, &candidate.CommonCount); err != nil {
-			return nil, err
-		}
-		candidates = append(candidates, candidate)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return candidates, nil
 }
 
 // loadShortProfiles загружает краткие данные профилей одним запросом
 func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileIDs []int64) (map[int64]domain.ShortProfile, error) {
+	return r.loadShortProfilesMode(ctx, profileIDs, true)
+}
+func (r *RelationshipRepository) loadShortProfilesWithoutPrivacy(ctx context.Context, profileIDs []int64) (map[int64]domain.ShortProfile, error) {
+	return r.loadShortProfilesMode(ctx, profileIDs, false)
+}
+func (r *RelationshipRepository) loadShortProfilesMode(ctx context.Context, profileIDs []int64, applyPrivacy bool) (map[int64]domain.ShortProfile, error) {
 	rows, err := r.pool.Query(ctx, shortProfilesQuery, profileIDs)
 	if err != nil {
 		return nil, err
@@ -662,48 +611,29 @@ func (r *RelationshipRepository) loadShortProfiles(ctx context.Context, profileI
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return profiles, nil
-}
-
-// findDirectRelationshipProfiles возвращает профили, с которыми уже есть активная связь
-func (r *RelationshipRepository) findDirectRelationshipProfiles(ctx context.Context, profileID int64, candidateIDs []int64) (map[int64]bool, error) {
-	rows, err := r.pool.Query(ctx, directRelationshipProfilesQuery, profileID, candidateIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	directIDs := make(map[int64]bool)
-	for rows.Next() {
-		var directID int64
-		if err := rows.Scan(&directID); err != nil {
+	rows.Close()
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok && applyPrivacy && len(profiles) > 0 {
+		uids := make([]string, 0, len(profiles))
+		for _, profile := range profiles {
+			uids = append(uids, profile.UID)
+		}
+		policies, err := NewSocialPrivacyRepository(r.pool).Policies(ctx, viewer.ID, uids)
+		if err != nil {
 			return nil, err
 		}
-		directIDs[directID] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return directIDs, nil
-}
-
-// suggestionPage оставляет текущую страницу и один дополнительный элемент для проверки HasMore
-func suggestionPage(items []domain.RelationshipSuggestion, cursor string, limit int) []domain.RelationshipSuggestion {
-	start := 0
-	if cursor != "" {
-		start = len(items)
-		for index, item := range items {
-			if item.Profile.UID == cursor {
-				start = index + 1
-				break
+		byUID := make(map[string]domain.SocialPrivacyPolicy, len(policies))
+		for _, p := range policies {
+			byUID[p.UID] = p
+		}
+		for id, profile := range profiles {
+			p, ok := byUID[profile.UID]
+			if !ok {
+				p = domain.SocialPrivacyPolicy{Blocked: true}
 			}
+			profiles[id] = p.ProjectShortProfile(profile, viewer.Preview)
 		}
 	}
-	end := start + limit + 1
-	if end > len(items) {
-		end = len(items)
-	}
-	return items[start:end]
+	return profiles, nil
 }
 
 // Accept подтверждает входящий запрос на связь
@@ -905,21 +835,14 @@ func paginateRelationships(
 	return items, items[len(items)-1].Profile.UID, true
 }
 
-func paginateSuggestions(
-	items []domain.RelationshipSuggestion,
-	limit int,
-) ([]domain.RelationshipSuggestion, string, bool) {
-	hasMore := len(items) > limit
-	if hasMore {
-		items = items[:limit]
-	}
-	if !hasMore {
-		return items, "", false
-	}
-	return items, items[len(items)-1].Profile.UID, true
+func privateError(err error) bool {
+	var e interface{ SQLState() string }
+	return errors.As(err, &e) && e.SQLState() == "P4003"
 }
-
 func normalizeRelationshipError(err error) error {
+	if privateError(err) {
+		return ErrPrivate
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrRelationshipNotFound
 	}

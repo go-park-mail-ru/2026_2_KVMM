@@ -16,18 +16,22 @@ import (
 func messageRows(ids ...int64) *pgxmock.Rows {
 	rows := pgxmock.NewRows([]string{
 		"id", "uid", "chat_id", "author_id", "message_text", "repost_from", "reply_from",
-		"created_at", "updated_at", "deleted_at", "author_uid",
+		"created_at", "updated_at", "deleted_at", "author_uid", "repost_from_uid", "reply_from_uid", "saved_post",
 	})
 	for _, id := range ids {
 		var repost any
 		var reply any
+		var repostUID any
+		var replyUID any
 		if id == 12 {
 			repost = int64(10)
 			reply = int64(11)
+			repostUID = pgtype.UUID{Bytes: [16]byte{10}, Valid: true}
+			replyUID = pgtype.UUID{Bytes: [16]byte{11}, Valid: true}
 		}
 		rows.AddRow(
 			id,
-			pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
+			pgtype.UUID{Bytes: [16]byte{byte(id)}, Valid: true},
 			1,
 			2,
 			"message",
@@ -37,6 +41,8 @@ func messageRows(ids ...int64) *pgxmock.Rows {
 			nil,
 			nil,
 			pgtype.UUID{Bytes: [16]byte{2}, Valid: true},
+			repostUID,
+			replyUID, nil,
 		)
 	}
 	return rows
@@ -88,6 +94,12 @@ func TestMessageRepositoryCreateAndList(t *testing.T) {
 	}
 	if got := response.Messages[0].AuthorUID; got != message.AuthorUID {
 		t.Fatalf("ListMessages() author_uid = %q", got)
+	}
+	if got := response.Messages[0].ReplyFromUID; got == nil || *got != "0b000000-0000-0000-0000-000000000000" {
+		t.Fatalf("ListMessages() reply_from = %v", got)
+	}
+	if got := response.Messages[0].RepostFromUID; got == nil || *got != "0a000000-0000-0000-0000-000000000000" {
+		t.Fatalf("ListMessages() repost_from = %v", got)
 	}
 
 	mock.ExpectBegin()

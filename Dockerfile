@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 WORKDIR /src
 
@@ -10,8 +10,8 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG GIT_BRANCH=unknown
 ARG GIT_COMMIT=unknown
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w -X main.gitBranch=${GIT_BRANCH} -X main.gitCommit=${GIT_COMMIT}" -o /out/kvmm-backend ./cmd/server && \
+RUN export CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} && \
+    go build -trimpath -ldflags="-s -w -X main.gitBranch=${GIT_BRANCH} -X main.gitCommit=${GIT_COMMIT}" -o /out/kvmm-relationship ./cmd/relationship && \
     go build -trimpath -ldflags="-s -w" -o /out/kvmm-auth ./cmd/auth && \
     go build -trimpath -ldflags="-s -w" -o /out/kvmm-user ./cmd/user && \
     go build -trimpath -ldflags="-s -w" -o /out/kvmm-posts ./cmd/posts && \
@@ -21,9 +21,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 FROM alpine:3.20
 
 RUN adduser -D -H -s /sbin/nologin appuser
-RUN mkdir -p /data/media && chown -R appuser:appuser /data
+RUN mkdir -p /data/media /data/media-attachments && chown -R appuser:appuser /data
 
-COPY --from=build /out/kvmm-backend /kvmm-backend
+COPY --from=build /out/kvmm-relationship /kvmm-relationship
 COPY --from=build /out/kvmm-auth /kvmm-auth
 COPY --from=build /out/kvmm-user /kvmm-user
 COPY --from=build /out/kvmm-posts /kvmm-posts
@@ -35,4 +35,4 @@ RUN chown -R appuser:appuser /data/media
 EXPOSE 8080
 
 USER appuser
-ENTRYPOINT ["/kvmm-backend"]
+ENTRYPOINT ["/kvmm-relationship"]

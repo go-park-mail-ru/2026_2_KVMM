@@ -12,15 +12,15 @@ import (
 
 	"go.uber.org/zap"
 
+	"kvmm/internal/authgrpc"
 	"kvmm/internal/config"
 	"kvmm/internal/handler/relationship"
+	privacyhandler "kvmm/internal/handler/socialprivacy"
 	"kvmm/internal/httpapi"
 	"kvmm/internal/logging"
 	"kvmm/internal/repository"
 	relationshipusecase "kvmm/internal/usecase/relationship"
 	sessionusecase "kvmm/internal/usecase/session"
-
-	"kvmm/internal/authgrpc"
 )
 
 var (
@@ -28,7 +28,7 @@ var (
 	gitCommit = "unknown"
 )
 
-// main запускает HTTP-сервер backend API.
+// main запускает HTTP-сервер API отношений.
 func main() {
 	appConfig, err := config.Load()
 	if err != nil {
@@ -77,7 +77,7 @@ func main() {
 		Addr: appConfig.HTTP.Addr,
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
 			Config:       appConfig,
-			ServiceName:  "backend",
+			ServiceName:  "relationship",
 			Relationship: relationship.NewRelationshipHandler(relationshipUseCase),
 		}),
 		ReadTimeout:  10 * time.Second,
@@ -85,6 +85,7 @@ func main() {
 	}
 
 	serverErrors := make(chan error, 1)
+	server.Handler = privacyhandler.Protect(server.Handler, sessionReader)
 	go func() {
 		serverErrors <- server.ListenAndServe()
 	}()

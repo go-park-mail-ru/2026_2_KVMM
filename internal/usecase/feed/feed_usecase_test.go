@@ -50,10 +50,10 @@ func TestListByUIDWithViewerStatsAndParents(t *testing.T) {
 	post := domain.Post{ID: 1}
 	parent := domain.Post{ID: 2}
 	session.EXPECT().Read("session").Return(int64(7), "csrf", nil)
-	posts.EXPECT().ReadFeedPostsByUUID(ctx, "cursor", 10).Return([]domain.Post{post}, "next", true, nil)
-	likes.EXPECT().AttachLikeStats(ctx, []domain.Post{post}, int64(7)).Return(nil)
-	parents.EXPECT().ReadPostParents(ctx, []domain.Post{post}).Return([]domain.Post{parent}, nil)
-	likes.EXPECT().AttachLikeStats(ctx, []domain.Post{parent}, int64(7)).Return(nil)
+	posts.EXPECT().ReadFeedPostsByUUID(gomock.Any(), "cursor", 10).Return([]domain.Post{post}, "next", true, nil)
+	likes.EXPECT().AttachLikeStats(gomock.Any(), []domain.Post{post}, int64(7)).Return(nil)
+	parents.EXPECT().ReadPostParents(gomock.Any(), []domain.Post{post}).Return([]domain.Post{parent}, nil)
+	likes.EXPECT().AttachLikeStats(gomock.Any(), []domain.Post{parent}, int64(7)).Return(nil)
 	response, err := useCase.ListByUID(ctx, "cursor", 10, "session")
 	if err != nil || len(response.Parents) != 1 || response.NextCursorUID != "next" || !response.HasMore {
 		t.Fatalf("ListByUID() = %+v, %v", response, err)

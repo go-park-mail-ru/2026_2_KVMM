@@ -3,6 +3,7 @@ package metrics
 
 import (
 	"bufio"
+	"context"
 	"net"
 	"net/http"
 	"strconv"
@@ -21,6 +22,22 @@ var (
 	duration      *prometheus.HistogramVec
 )
 
+type routeKey struct{}
+
+// RouteMiddleware сохраняет шаблон маршрута внутри gorilla/mux.
+func RouteMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if route, ok := r.Context().Value(routeKey{}).(*string); ok {
+			if current := mux.CurrentRoute(r); current != nil {
+				if template, err := current.GetPathTemplate(); err == nil && template != "" {
+					*route = template
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Handler возвращает обработчик endpoint /metrics в формате Prometheus.
 func Handler() http.Handler {
 	register()
@@ -33,15 +50,10 @@ func HTTPMiddleware(service string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		startedAt := time.Now()
 		response := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		route := "unmatched"
+		r = r.WithContext(context.WithValue(r.Context(), routeKey{}, &route))
 
 		next.ServeHTTP(response, r)
-
-		route := r.URL.Path
-		if currentRoute := mux.CurrentRoute(r); currentRoute != nil {
-			if template, err := currentRoute.GetPathTemplate(); err == nil && template != "" {
-				route = template
-			}
-		}
 
 		labels := prometheus.Labels{
 			"service": service,

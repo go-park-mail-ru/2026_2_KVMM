@@ -11,13 +11,15 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"kvmm/internal/domain"
 )
 
 const redisSessionKeyPrefix = "kvmm:session:"
 
 var (
-	ErrSessionNotFound = errors.New("session not found")  // сессия не существует
-	ErrInvalidCSRF     = errors.New("invalid csrf token") // CSRF-токен не совпал с токеном сессии
+	ErrSessionNotFound = domain.ErrSessionNotFound // сессия не существует
+	ErrInvalidCSRF     = domain.ErrInvalidCSRF     // CSRF-токен не совпал с токеном сессии
 	ErrNoToken         = errors.New("please use session id")
 )
 

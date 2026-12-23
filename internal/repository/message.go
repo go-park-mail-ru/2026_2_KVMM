@@ -10,13 +10,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	createMessageStickerQuery = `
+	INSERT INTO message_sticker(message_id,sticker_id) 
+	SELECT $1,s.id FROM sticker s JOIN sticker_pack p ON p.id=s.sticker_pack WHERE s.uid::text=$2 AND s.deleted_at IS NULL AND p.published 
+	RETURNING sticker_id`
+	readMessageStickerQuery = `SELECT uid::text,sticker_path,COALESCE(description,'') FROM sticker WHERE uid::text=$1`
+)
+
 var (
-	ErrMessageNotFound    = errors.New("message not found")
-	ErrNotChatParticipant = errors.New("user is not a chat participant")
-	ErrRepostForbidden    = errors.New("repost source message is not accessible")
-	ErrReplyForbidden     = errors.New("reply message does not belong to target chat")
-	ErrEmptyMessage       = errors.New("message text is empty")
-	ErrMessageTooLong     = errors.New("message text exceeds 256 characters")
+	ErrMessageNotFound    = domain.ErrMessageNotFound
+	ErrNotChatParticipant = domain.ErrNotChatParticipant
+	ErrRepostForbidden    = domain.ErrRepostForbidden
+	ErrReplyForbidden     = domain.ErrReplyForbidden
+	ErrEmptyMessage       = domain.ErrEmptyMessage
+	ErrMessageTooLong     = domain.ErrMessageTooLong
 )
 
 type MessageRepository struct {
@@ -38,7 +46,14 @@ const messageColumns = `
 	created_at,
 	updated_at,
 	deleted_at,
-	(SELECT p.uid FROM profile p WHERE p.id = message.author_id) AS author_uid`
+	(SELECT p.uid FROM profile p WHERE p.id = message.author_id) AS author_uid,
+	(SELECT parent.uid FROM message parent WHERE parent.id = message.repost_from) AS repost_from_uid,
+	(SELECT parent.uid FROM message parent WHERE parent.id = message.reply_from) AS reply_from_uid,
+    (SELECT jsonb_build_object('uid',p.uid,'text',coalesce(p.post_text,''),'profile',u.uid,'community',c.uid,
+    'files',ARRAY(SELECT jsonb_build_object('uid',m.uid,'name',a.file_name,'size',a.file_size,'url','/api/attachments/'||m.uid)
+    FROM post_media pm JOIN media m ON m.id=pm.media_id JOIN attachment a ON a.media_id=m.id WHERE pm.post_id=p.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL))
+    FROM post p LEFT JOIN profile u ON p.author_profile_id=u.id LEFT JOIN community c ON p.author_community_id=c.id
+    WHERE p.id=message.saved_post_id AND p.deleted_at IS NULL AND (p.suggestion_status IS NULL OR p.suggestion_status='approved')) AS saved_post`
 
 const createMessageQuery = `
 	INSERT INTO message (
@@ -150,22 +165,10 @@ const createMessageByUUIDQuery = `
 	RETURNING ` + messageColumns
 
 // CreateMessageParams содержит данные для создания сообщения.
-type CreateMessageParams struct {
-	ChatID      int64
-	AuthorID    int64
-	MessageText *string
-	RepostFrom  *int64
-	ReplyFrom   *int64
-}
+type CreateMessageParams = domain.CreateMessageParams
 
 // CreateMessageByUUIDParams содержит внешние UUID чата и родительских сообщений.
-type CreateMessageByUUIDParams struct {
-	ChatUID       string
-	AuthorID      int64
-	MessageText   *string
-	RepostFromUID string
-	ReplyFromUID  string
-}
+type CreateMessageByUUIDParams = domain.CreateMessageByUUIDParams
 
 // CreateByUUID создаёт сообщение, используя UUID непосредственно в SQL.
 func (r *MessageRepository) CreateByUUID(ctx context.Context, params CreateMessageByUUIDParams) (domain.Message, error) {
@@ -202,6 +205,27 @@ func (r *MessageRepository) CreateByUUID(ctx context.Context, params CreateMessa
 	message, err := scanMessage(tx.QueryRow(ctx, createMessageByUUIDQuery, params.ChatUID, params.AuthorID, nullableString(params.MessageText), params.RepostFromUID, params.ReplyFromUID))
 	if err != nil {
 		return domain.Message{}, normalizeMessageError(err)
+	}
+	if params.StickerUID != "" {
+		var sticker domain.Sticker
+		err = tx.QueryRow(ctx, createMessageStickerQuery, message.ID, params.StickerUID).Scan(new(int64))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Message{}, ErrStickerNotFound
+		}
+		if err != nil {
+			return domain.Message{}, err
+		}
+		err = tx.QueryRow(ctx, readMessageStickerQuery, params.StickerUID).Scan(&sticker.UID, &sticker.ImageURL, &sticker.Description)
+		if err != nil {
+			return domain.Message{}, err
+		}
+		message.Sticker = &sticker
+	}
+	if len(params.AttachmentUIDs) > 0 {
+		message.Attachments, err = claimAttachments(ctx, tx, "message", message.ID, params.AuthorID, params.AttachmentUIDs)
+		if err != nil {
+			return domain.Message{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.Message{}, err
@@ -254,7 +278,9 @@ func (r *MessageRepository) ListMessagesByUUID(ctx context.Context, chatUID, cur
 			return response, err
 		}
 		for i := range response.Parents {
-			response.Parents[i].ChatUID = chatUID
+			if len(response.Messages) > 0 && response.Parents[i].ChatID == response.Messages[0].ChatID {
+				response.Parents[i].ChatUID = chatUID
+			}
 		}
 	}
 	return response, nil
@@ -265,6 +291,8 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 		message   domain.Message
 		uid       pgtype.UUID
 		authorUID pgtype.UUID
+		repostUID pgtype.UUID
+		replyUID  pgtype.UUID
 		text      pgtype.Text
 		repost    pgtype.Int8
 		reply     pgtype.Int8
@@ -285,6 +313,8 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 		&updatedAt,
 		&deletedAt,
 		&authorUID,
+		&repostUID,
+		&replyUID, &message.SavedPost,
 	)
 	if err != nil {
 		return domain.Message{}, err
@@ -295,6 +325,14 @@ func scanMessage(row rowScanner) (domain.Message, error) {
 	message.AuthorUID = uuidString(authorUID)
 	message.RepostFrom = int64Pointer(repost)
 	message.ReplyFrom = int64Pointer(reply)
+	if repostUID.Valid {
+		value := uuidString(repostUID)
+		message.RepostFromUID = &value
+	}
+	if replyUID.Valid {
+		value := uuidString(replyUID)
+		message.ReplyFromUID = &value
+	}
 	message.CreatedAt = createdAt.Time
 	message.UpdatedAt = timestampPointer(updatedAt)
 	message.DeletedAt = timestampPointer(deletedAt)
@@ -498,6 +536,9 @@ func collectParentIDs(messages []domain.Message) []int64 {
 }
 
 func normalizeMessageError(err error) error {
+	if privateError(err) {
+		return ErrPrivate
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMessageNotFound
 	}

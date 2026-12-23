@@ -1,28 +1,24 @@
 package auth
 
 import (
-	"context"
-	"kvmm/internal/domain"
 	"net/http"
+
+	"github.com/gorilla/mux"
 
 	"kvmm/internal/handler/helpers"
 	"kvmm/internal/metrics"
 	authusecase "kvmm/internal/usecase/auth"
-
-	"github.com/gorilla/mux"
 )
 
 type AuthHandler struct {
-	useCase *authusecase.UseCase
-	search  interface {
-		IndexProfile(context.Context, domain.Profile) error
-	}
+	useCase        *authusecase.UseCase
 	cookieSettings helpers.CookieSettings
 }
 
 // NewRouter создаёт HTTP-маршруты, которыми владеет Auth service
 func NewRouter(handler *AuthHandler) http.Handler {
 	router := mux.NewRouter()
+	router.Use(metrics.RouteMiddleware)
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/api/auth/register", handler.Register).Methods(http.MethodPost)
 	router.HandleFunc("/api/auth/register/email/send/code", handler.RequestRegisterCode).Methods(http.MethodPost)
@@ -44,16 +40,4 @@ func NewAuthHandler(useCase *authusecase.UseCase, settings ...helpers.CookieSett
 		cookieSettings = settings[0]
 	}
 	return &AuthHandler{useCase: useCase, cookieSettings: cookieSettings}
-}
-
-func (h *AuthHandler) SetSearchClient(s interface {
-	IndexProfile(context.Context, domain.Profile) error
-}) {
-	h.search = s
-}
-func (h *AuthHandler) index(ctx context.Context, p domain.Profile) error {
-	if h.search != nil {
-		return h.search.IndexProfile(ctx, p)
-	}
-	return nil
 }

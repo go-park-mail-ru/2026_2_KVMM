@@ -4,14 +4,13 @@ import (
 	"context"
 	"time"
 
-	communityv1 "kvmm/api/gen/community/v1"
-	"kvmm/internal/domain"
-	"kvmm/internal/repository"
-
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+
+	communityv1 "kvmm/api/gen/community/v1"
+	"kvmm/internal/domain"
 )
 
 type Client struct {
@@ -49,9 +48,9 @@ func (c *Client) AuthorizePostWrite(ctx context.Context, profileID int64, uid st
 func normalizeGRPCError(err error) error {
 	switch status.Code(err) {
 	case codes.NotFound:
-		return repository.ErrCommunityNotFound
+		return domain.ErrCommunityNotFound
 	case codes.PermissionDenied:
-		return repository.ErrCommunityForbidden
+		return domain.ErrCommunityForbidden
 	default:
 		return err
 	}

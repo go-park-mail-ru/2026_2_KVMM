@@ -1,0 +1,212 @@
+openapi: 3.0.3
+info:
+  title: Nexly • Настройки и знакомство недели
+  version: 1.0.0
+security:
+  - cookie: []
+paths:
+  /api/profile/safety:
+    post:
+      summary: Блокировка от имени владельца сессии
+      parameters: [{ $ref: "#/components/parameters/csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, target, id]
+              properties:
+                action: {type: string, enum: [block]}
+                target: {type: string, enum: [profile, match]}
+                id: {type: string, format: uuid}
+      responses:
+        '200': {description: Действие выполнено}
+  /api/profile/note:
+    post:
+      summary: Сохранить публикацию или изменить сообщение в своём Избранном
+      parameters: [{ $ref: "#/components/parameters/csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, id]
+              properties:
+                action: {type: string, enum: [save, edit, delete]}
+                id: {type: string, format: uuid}
+                text: {type: string, maxLength: 256}
+      responses:
+        '200': {description: Действие выполнено}
+  /api/profile/settings:
+    get:
+      summary: Настройки текущего аккаунта, справочник интересов и блокировки
+      responses:
+        '200':
+          description: Персональные настройки
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  general: { $ref: "#/components/schemas/general" }
+                  privacy: { $ref: "#/components/schemas/privacy" }
+                  notifications: { $ref: "#/components/schemas/notifications" }
+                  matching: { $ref: "#/components/schemas/matching" }
+                  catalog: { type: array, items: {type: string} }
+                  blocks: { type: array, items: {type: object} }
+        '401': { description: Требуется вход }
+  /api/profile/settings/{section}:
+    patch:
+      summary: Обновить поля одной категории
+      parameters:
+        - { $ref: "#/components/parameters/csrf" }
+        - in: path
+          name: section
+          required: true
+          schema: { type: string, enum: [general, privacy, notifications, matching] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - { $ref: "#/components/schemas/general" }
+                - { $ref: "#/components/schemas/privacy" }
+                - { $ref: "#/components/schemas/notifications" }
+                - { $ref: "#/components/schemas/matching" }
+      responses:
+        '200': { description: Актуальный ответ GET settings }
+        '400': { description: Недопустимые поля или возраст }
+        '401': { description: Требуется вход }
+        '403': { description: Недоступная функция или неверный CSRF }
+  /api/profile/weekly:
+    get:
+      summary: Текущая карточка и личная история
+      parameters:
+        - in: query
+          name: id
+          description: UUID своего знакомства для просмотра итогов
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { $ref: "#/components/responses/weekly" }
+        '404': { description: Знакомство недоступно }
+    post:
+      summary: Действие участника с атомарным переходом состояния
+      parameters:
+        - { $ref: "#/components/parameters/csrf" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                id: { type: string, format: uuid, description: UUID знакомства. Для unblock — UUID профиля. Для request не нужен. }
+                action:
+                  type: string
+                  enum: [request, accept, decline, cancel, answer, skip, start, submit, friend, finish, block, unblock]
+                round: {type: integer, minimum: 0, maximum: 7, description: Номер дня или ноль для финала }
+                text: {type: string, maxLength: 500}
+                guess: {type: boolean, description: Этап предсказаний }
+                answers:
+                  type: array
+                  description: Номера вариантов по порядку вопросов. Ноль пропускает вопрос.
+                  items: {type: integer, minimum: 0, maximum: 5}
+      responses:
+        '200': { $ref: "#/components/responses/weekly" }
+        '400': {description: Ошибка формата}
+        '401': {description: Требуется вход}
+        '403': {description: Доступ закрыт}
+        '404': {description: Знакомство недоступно}
+        '409': {description: Этап недоступен}
+        '429': {description: Подбор пока недоступен}
+components:
+  securitySchemes:
+    cookie: {type: apiKey, in: cookie, name: session_id}
+  parameters:
+    csrf: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+  responses:
+    weekly:
+      description: История и текущая карточка при наличии
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              history: {type: array, items: {type: object}}
+              match:
+                type: object
+                properties:
+                  id: {type: string, format: uuid}
+                  status: {type: string, enum: [pending, active, final, completed, expired, declined, cancelled]}
+                  peer: {type: object}
+                  days: {type: array, items: {type: integer}}
+                  xp: {type: integer}
+                  daily:
+                    type: object
+                    properties:
+                      stage: {type: string, enum: [self, waiting, skipped, results]}
+                      question: {type: object}
+                      mine: {type: string}
+                      peer: {type: string}
+                      xp: {type: integer}
+                  game:
+                    type: object
+                    properties:
+                      stage: {type: string, enum: [start, self, wait_self, guess, wait_results, results]}
+                      questions: {type: array, nullable: true, items: {type: object}}
+  schemas:
+    general:
+      type: object
+      properties:
+        theme: { type: string, enum: [system, light, dark] }
+        timezone: { type: string, example: Europe/Moscow }
+        seasonal_effects: { type: boolean, default: true }
+        animations_enabled: { type: boolean, default: true }
+    privacy:
+      type: object
+      properties:
+        profile_name: { type: string, enum: [all, friends, self] }
+        surname: { type: string, enum: [all, friends, self] }
+        patronymic: { type: string, enum: [all, friends, self] }
+        gender: { type: string, enum: [all, friends, self] }
+        age: { type: string, enum: [all, friends, self] }
+        birthday: { type: string, enum: [all, friends, self] }
+        bio: { type: string, enum: [all, friends, self] }
+        city: { type: string, enum: [all, friends, self] }
+        education: { type: string, enum: [all, friends, self] }
+        workplace: { type: string, enum: [all, friends, self] }
+        interests: { type: string, enum: [all, friends, self] }
+        friends: { type: string, enum: [all, friends, self] }
+        communities: { type: string, enum: [all, friends, self] }
+        messages: { type: string, enum: [all, friends, nobody] }
+        requests: { type: string, enum: [all, friends, nobody] }
+    notifications:
+      type: object
+      properties:
+        messages: { type: boolean, default: true }
+        friend_requests: { type: boolean, default: true }
+        likes: { type: boolean, default: true }
+        comments: { type: boolean, default: true }
+        reposts: { type: boolean, default: true }
+        community: { type: boolean, default: true }
+        matching: { type: boolean, default: true }
+        reminders: { type: boolean, default: true }
+        final: { type: boolean, default: true }
+    matching:
+      type: object
+      properties:
+        enabled: { type: boolean, default: false }
+        frequency: { type: string, enum: [weekly, fortnight, monthly, manual] }
+        mode: { type: string, enum: [similar, mixed, surprise] }
+        goal: { type: string, enum: [friend, interests, talk] }
+        pace: { type: string, enum: [daily, slow, often] }
+        auto_rematch: { type: boolean, default: true }
+        games_enabled: { type: boolean, default: true }
+        paused: { type: boolean, default: false }
+        skip_next: { type: boolean, default: false }
+        use_interests: { type: boolean, default: true }

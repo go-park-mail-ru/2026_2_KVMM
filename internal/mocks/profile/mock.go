@@ -12,7 +12,6 @@ package profilemock
 import (
 	context "context"
 	domain "kvmm/internal/domain"
-	repository "kvmm/internal/repository"
 	reflect "reflect"
 
 	gomock "go.uber.org/mock/gomock"
@@ -40,6 +39,21 @@ func NewMockprofileRepository(ctrl *gomock.Controller) *MockprofileRepository {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockprofileRepository) EXPECT() *MockprofileRepositoryMockRecorder {
 	return m.recorder
+}
+
+// ProjectPublicProfile mocks base method.
+func (m *MockprofileRepository) ProjectPublicProfile(arg0 context.Context, arg1 domain.Profile, arg2 int64, arg3 string) (domain.Profile, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ProjectPublicProfile", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].(domain.Profile)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ProjectPublicProfile indicates an expected call of ProjectPublicProfile.
+func (mr *MockprofileRepositoryMockRecorder) ProjectPublicProfile(arg0, arg1, arg2, arg3 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProjectPublicProfile", reflect.TypeOf((*MockprofileRepository)(nil).ProjectPublicProfile), arg0, arg1, arg2, arg3)
 }
 
 // ReadByID mocks base method.
@@ -88,7 +102,7 @@ func (mr *MockprofileRepositoryMockRecorder) SearchByUUID(arg0, arg1 any) *gomoc
 }
 
 // Update mocks base method.
-func (m *MockprofileRepository) Update(arg0 context.Context, arg1 int64, arg2 repository.UpdateProfileParams) (domain.Profile, error) {
+func (m *MockprofileRepository) Update(arg0 context.Context, arg1 int64, arg2 domain.UpdateProfileParams) (domain.Profile, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Update", arg0, arg1, arg2)
 	ret0, _ := ret[0].(domain.Profile)
@@ -278,17 +292,17 @@ func (mr *MockinterestRepositoryMockRecorder) Delete(arg0, arg1, arg2 any) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockinterestRepository)(nil).Delete), arg0, arg1, arg2)
 }
 
-// List mocks base method.
-func (m *MockinterestRepository) List(arg0 context.Context, arg1 string) (domain.ProfileInterestsResponse, error) {
+// ListVisible mocks base method.
+func (m *MockinterestRepository) ListVisible(arg0 context.Context, arg1 string, arg2 int64, arg3 string) (domain.ProfileInterestsResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "List", arg0, arg1)
+	ret := m.ctrl.Call(m, "ListVisible", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(domain.ProfileInterestsResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// List indicates an expected call of List.
-func (mr *MockinterestRepositoryMockRecorder) List(arg0, arg1 any) *gomock.Call {
+// ListVisible indicates an expected call of ListVisible.
+func (mr *MockinterestRepositoryMockRecorder) ListVisible(arg0, arg1, arg2, arg3 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockinterestRepository)(nil).List), arg0, arg1)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListVisible", reflect.TypeOf((*MockinterestRepository)(nil).ListVisible), arg0, arg1, arg2, arg3)
 }

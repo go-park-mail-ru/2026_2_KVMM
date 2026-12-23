@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -238,9 +239,11 @@ func Load() (Config, error) {
 	if err := settings.Unmarshal(&cfg); err != nil {
 		return Config{}, fmt.Errorf("decode config %s: %w", configPath, err)
 	}
-	cfg.DatabaseURL = fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		settings.GetString("postgres.user"),
-		settings.GetString("postgres.password"),
+	if strings.TrimSpace(settings.GetString("postgres.app_user")) == "" || settings.GetString("postgres.app_password") == "" {
+		return Config{}, errors.New("POSTGRES_APP_USER and POSTGRES_APP_PASSWORD are required")
+	}
+	cfg.DatabaseURL = fmt.Sprintf("postgres://%s@%s:%s/%s?sslmode=disable",
+		url.UserPassword(settings.GetString("postgres.app_user"), settings.GetString("postgres.app_password")),
 		settings.GetString("postgres.host"),
 		settings.GetString("postgres.port"),
 		settings.GetString("postgres.db"),
@@ -284,6 +287,8 @@ func bindEnvironment(settings *viper.Viper) error {
 		"postgres.db":                         "POSTGRES_DB",
 		"postgres.user":                       "POSTGRES_USER",
 		"postgres.password":                   "POSTGRES_PASSWORD",
+		"postgres.app_user":                   "POSTGRES_APP_USER",
+		"postgres.app_password":               "POSTGRES_APP_PASSWORD",
 		"postgres.host":                       "POSTGRES_HOST",
 		"postgres.port":                       "POSTGRES_PORT",
 		"smtp.host":                           "SMTP_HOST",

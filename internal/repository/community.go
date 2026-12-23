@@ -8,17 +8,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	"kvmm/internal/domain"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"kvmm/internal/domain"
 )
 
 var (
-	ErrCommunityNotFound       = errors.New("community not found")
-	ErrCommunityForbidden      = errors.New("community permission denied")
-	ErrCommunityMemberNotFound = errors.New("community membership not found")
-	ErrCommunityConflict       = errors.New("community name already exists")
+	ErrCommunityNotFound       = domain.ErrCommunityNotFound
+	ErrCommunityForbidden      = domain.ErrCommunityForbidden
+	ErrCommunityMemberNotFound = domain.ErrCommunityMemberNotFound
+	ErrCommunityConflict       = domain.ErrCommunityConflict
 )
 
 const communitySelectColumns = `
@@ -393,6 +393,16 @@ func (r *CommunityRepository) ReadByIDs(ctx context.Context, ids []int64) ([]dom
 	return scanCommunities(rows)
 }
 
+// ReadByUIDs resolves search hits against active communities in one query.
+func (r *CommunityRepository) ReadByUIDs(ctx context.Context, uids []string) ([]domain.Community, error) {
+	rows, err := r.pool.Query(ctx, "SELECT "+communitySelectColumns+" FROM community c WHERE c.uid = ANY($1::uuid[]) AND c.deleted_at IS NULL", uids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanCommunities(rows)
+}
+
 // CommunityIDByUID возращает ID по UID
 func (r *CommunityRepository) CommunityIDByUID(ctx context.Context, uid string) (int64, error) {
 	var id int64
@@ -493,6 +503,18 @@ func (r *CommunityRepository) ListSubscriptions(ctx context.Context, profileID i
 		nextCursor = items[len(items)-1].UID
 	}
 	return domain.CommunityPage{Communities: items, Cursor: cursor, Limit: limit, HasMore: more, NextCursor: nextCursor}, nil
+}
+
+// ListVisibleSubscriptions ограничивает выдачу подписок настройками профиля.
+func (r *CommunityRepository) ListVisibleSubscriptions(ctx context.Context, profileUID string, profileID, viewer int64, preview, cursor string, limit int) (domain.CommunityPage, error) {
+	allowed, err := NewSocialPrivacyRepository(r.pool).canView(ctx, viewer, profileUID, preview, "communities")
+	if err != nil {
+		return domain.CommunityPage{}, err
+	}
+	if !allowed {
+		return domain.CommunityPage{Communities: []domain.Community{}, HasMore: false}, nil
+	}
+	return r.ListSubscriptions(ctx, profileID, cursor, limit)
 }
 
 // ListSubscriberIDs возвращает внутренние ID активных участников сообщества одной страницей.
@@ -634,6 +656,24 @@ func (r *CommunityRepository) ListMembers(ctx context.Context, uid string, viewe
 		}
 		members = append(members, member)
 	}
+	if err := rows.Err(); err != nil {
+		return domain.CommunityMembersPage{}, err
+	}
+	rows.Close()
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok {
+		profiles := make([]domain.ShortProfile, len(members))
+		for i := range members {
+			profiles[i] = members[i].ShortProfile
+		}
+		profiles, err = NewSocialPrivacyRepository(r.pool).projectShortProfiles(ctx, viewer, profiles)
+		if err != nil {
+			return domain.CommunityMembersPage{}, err
+		}
+		for i := range members {
+			members[i].ShortProfile = profiles[i]
+		}
+	}
+
 	more := len(members) > limit
 	if more {
 		members = members[:limit]
@@ -660,6 +700,24 @@ func (r *CommunityRepository) ListAdmins(ctx context.Context, uid, cursor string
 		}
 		admins = append(admins, admin)
 	}
+	if err := rows.Err(); err != nil {
+		return domain.CommunityAdminsPage{}, err
+	}
+	rows.Close()
+	if viewer, ok := domain.PrivacyViewerFromContext(ctx); ok {
+		profiles := make([]domain.ShortProfile, len(admins))
+		for i := range admins {
+			profiles[i] = admins[i].ShortProfile
+		}
+		profiles, err = NewSocialPrivacyRepository(r.pool).projectShortProfiles(ctx, viewer, profiles)
+		if err != nil {
+			return domain.CommunityAdminsPage{}, err
+		}
+		for i := range admins {
+			admins[i].ShortProfile = profiles[i]
+		}
+	}
+
 	more := len(admins) > limit
 	if more {
 		admins = admins[:limit]

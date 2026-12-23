@@ -21,31 +21,16 @@ func chatRows(ids ...int64) *pgxmock.Rows {
 	return rows
 }
 
-func chatParticipantRows(chatID, profileID int64, nickname string) *pgxmock.Rows {
+func chatParticipantRows(chatID int64, nickname string) *pgxmock.Rows {
 	return pgxmock.NewRows([]string{
-		"chat_id", "id", "nickname", "email", "phone_number", "profile_name", "surname",
-		"patronymic", "gender", "birthday", "bio", "city", "education", "workplace",
-		"created_at", "updated_at", "deleted_at",
-		"uid", "avatar_url",
+		"chat_id", "uid", "nickname", "profile_name", "surname", "patronymic", "avatar_url",
 	}).AddRow(
 		chatID,
-		profileID,
+		pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
 		nickname,
-		"user@example.com",
-		nil,
 		"User",
 		"Example",
 		nil,
-		"male",
-		nil,
-		"bio",
-		"Moscow",
-		nil,
-		nil,
-		time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
-		nil,
-		nil,
-		pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
 		"/api/media/avatars/bob.png",
 	)
 }
@@ -53,7 +38,7 @@ func chatParticipantRows(chatID, profileID int64, nickname string) *pgxmock.Rows
 func chatMessageRows(chatID, messageID int64) *pgxmock.Rows {
 	return pgxmock.NewRows([]string{
 		"id", "uid", "chat_id", "author_id", "message_text", "repost_from", "reply_from",
-		"created_at", "updated_at", "deleted_at", "author_uid",
+		"created_at", "updated_at", "deleted_at", "author_uid", "repost_from_uid", "reply_from_uid", "saved_post",
 	}).AddRow(
 		messageID,
 		pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
@@ -65,7 +50,9 @@ func chatMessageRows(chatID, messageID int64) *pgxmock.Rows {
 		time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
 		nil,
 		nil,
-		pgtype.UUID{Bytes: [16]byte{2}, Valid: true},
+		pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, nil,
+		nil,
+		nil,
 	)
 }
 
@@ -88,6 +75,7 @@ func TestChatRepositoryCreate(t *testing.T) {
 	mock.ExpectQuery(queryPattern(findPrivateChatQuery)).
 		WithArgs(int64(1), int64(2)).
 		WillReturnRows(pgxmock.NewRows([]string{"chat_id"}).AddRow(7))
+	mock.ExpectQuery("SELECT permit_message").WithArgs(int64(2), int64(1), int64(7)).WillReturnRows(pgxmock.NewRows([]string{"allowed"}).AddRow(true))
 	mock.ExpectExec(queryPattern(upsertParticipantsQuery)).
 		WithArgs(pgxmock.AnyArg(), int64(7)).
 		WillReturnResult(pgxmock.NewResult("INSERT", 1))
@@ -95,9 +83,9 @@ func TestChatRepositoryCreate(t *testing.T) {
 	mock.ExpectQuery(queryPattern(readChatQuery)).
 		WithArgs(int64(7)).
 		WillReturnRows(chatRows(7))
-	mock.ExpectQuery(queryPattern(readParticipantsQuery)).
-		WithArgs(int64(7)).
-		WillReturnRows(profileRows(1, "alice"))
+	mock.ExpectQuery(queryPattern(readParticipantsBatchQuery)).
+		WithArgs(pgxmock.AnyArg(), int64(2)).
+		WillReturnRows(chatParticipantRows(7, "alice"))
 	chat, err := repository.Create(ctx, 2, 1)
 	if err != nil || chat.ID != 7 || len(chat.Participants) != 1 {
 		t.Fatalf("Create() = %+v, %v", chat, err)
@@ -116,8 +104,8 @@ func TestChatRepositoryListAndParticipant(t *testing.T) {
 		WithArgs(int64(1), int64(0), 2).
 		WillReturnRows(chatRows(7, 6))
 	mock.ExpectQuery(queryPattern(readParticipantsBatchQuery)).
-		WithArgs(pgxmock.AnyArg()).
-		WillReturnRows(chatParticipantRows(7, 2, "bob"))
+		WithArgs(pgxmock.AnyArg(), int64(1)).
+		WillReturnRows(chatParticipantRows(7, "bob"))
 	mock.ExpectQuery(queryPattern(readLastMessagesBatchQuery)).
 		WithArgs(pgxmock.AnyArg()).
 		WillReturnRows(chatMessageRows(7, 9))
@@ -125,11 +113,8 @@ func TestChatRepositoryListAndParticipant(t *testing.T) {
 	if err != nil || len(response.Chats) != 1 || response.NextCursor != 7 || !response.HasMore || response.Chats[0].LastMessage == nil {
 		t.Fatalf("ListChats() = %+v, %v", response, err)
 	}
-	if got := response.Chats[0].Participants[0].AvatarURLs; len(got) != 1 || got[0] != "/api/media/avatars/bob.png" {
-		t.Fatalf("ListChats() avatar_urls = %v", got)
-	}
-	if city := response.Chats[0].Participants[0].City; city == nil || *city != "Moscow" {
-		t.Fatalf("ListChats() city = %v", city)
+	if got := response.Chats[0].Participants[0].AvatarURL; got == nil || *got != "/api/media/avatars/bob.png" {
+		t.Fatalf("ListChats() avatar_url = %v", got)
 	}
 	if got := response.Chats[0].LastMessage.AuthorUID; got != "02000000-0000-0000-0000-000000000000" {
 		t.Fatalf("ListChats() last message author_uid = %q", got)

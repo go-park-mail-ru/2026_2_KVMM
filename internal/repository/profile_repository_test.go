@@ -35,6 +35,21 @@ func queryPattern(query string) string {
 	return regexp.QuoteMeta(query)
 }
 
+func TestProfileLoginUsesSQLParameters(t *testing.T) {
+	for _, login := range []string{"alice", "O'Brien", "' OR 1=1 --"} {
+		t.Run(login, func(t *testing.T) {
+			mock := newMockPool(t)
+			mock.ExpectQuery(queryPattern(readProfileByLoginQuery)).
+				WithArgs(login).
+				WillReturnError(pgx.ErrNoRows)
+			_, err := NewProfileRepository(mock).ReadByLogin(context.Background(), login)
+			if !errors.Is(err, ErrProfileNotFound) {
+				t.Fatalf("ReadByLogin(%q) error = %v", login, err)
+			}
+		})
+	}
+}
+
 func profileRows(id int64, nickname string, passwordHash ...string) *pgxmock.Rows {
 	createdAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	row := pgxmock.NewRows([]string{

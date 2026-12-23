@@ -17,7 +17,7 @@ import (
 func postRows(ids ...int64) *pgxmock.Rows {
 	rows := pgxmock.NewRows([]string{
 		"id", "uid", "post_text", "author_profile_id", "author_community_id", "repost_from",
-		"created_at", "updated_at", "deleted_at",
+		"created_at", "updated_at", "deleted_at", "likes_count", "comments_count", "reposts_count",
 	})
 	for _, id := range ids {
 		rows.AddRow(
@@ -30,6 +30,7 @@ func postRows(ids ...int64) *pgxmock.Rows {
 			time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
 			nil,
 			nil,
+			int64(3), int64(4), int64(2),
 		)
 	}
 	return rows
@@ -50,6 +51,18 @@ func (postTestProfileService) GetProfilesByIDs(_ context.Context, ids []int64) (
 	return profiles, nil
 }
 
+func (s postTestProfileService) GetVisibleProfilesByIDs(ctx context.Context, ids []int64, _ int64, _ string) ([]domain.VisibleProfile, error) {
+	profiles, err := s.GetProfilesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.VisibleProfile, 0, len(profiles))
+	for _, p := range profiles {
+		out = append(out, domain.VisibleProfile{Profile: p})
+	}
+	return out, nil
+}
+
 type unavailablePostTestProfileService struct{}
 
 func (unavailablePostTestProfileService) GetProfileIDByUID(context.Context, string) (int64, error) {
@@ -57,6 +70,10 @@ func (unavailablePostTestProfileService) GetProfileIDByUID(context.Context, stri
 }
 
 func (unavailablePostTestProfileService) GetProfilesByIDs(context.Context, []int64) ([]domain.Profile, error) {
+	return nil, ErrProfileServiceUnavailable
+}
+
+func (unavailablePostTestProfileService) GetVisibleProfilesByIDs(context.Context, []int64, int64, string) ([]domain.VisibleProfile, error) {
 	return nil, ErrProfileServiceUnavailable
 }
 
@@ -210,10 +227,10 @@ func TestPostRepositoryRepostAndParents(t *testing.T) {
 
 	repostRows := pgxmock.NewRows([]string{
 		"id", "uid", "post_text", "author_profile_id", "author_community_id", "repost_from",
-		"created_at", "updated_at", "deleted_at",
+		"created_at", "updated_at", "deleted_at", "likes_count", "comments_count", "reposts_count",
 	}).AddRow(
 		int64(10), pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, nil, int64(1), nil, int64(5),
-		time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), nil, nil,
+		time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), nil, nil, int64(0), int64(0), int64(0),
 	)
 	mock.ExpectQuery(queryPattern(createRepostByUUIDQuery)).
 		WithArgs(int64(1), sourceUID).
@@ -290,12 +307,12 @@ func TestPostRepositoryUUIDCommunityAndLikeOperations(t *testing.T) {
 		t.Fatalf("UnlikeByUUID() = %v", err)
 	}
 
-	stats := []domain.Post{{ID: 11}}
-	mock.ExpectQuery(queryPattern(postLikeSummaryQuery)).WithArgs([]int64{11}, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"post_id", "count", "liked_by_me"}).AddRow(int64(11), int64(3), true))
+	stats := []domain.Post{{ID: 11, LikesCount: 3, RepostsCount: 2}}
+	mock.ExpectQuery(queryPattern(postLikeSummaryQuery)).WithArgs([]int64{11}, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"post_id"}).AddRow(int64(11)))
 	if err := repository.AttachLikeStats(ctx, stats, 1); err != nil || stats[0].LikesCount != 3 || !stats[0].IsLikedByMe {
 		t.Fatalf("AttachLikeStats() = %+v, %v", stats, err)
 	}
-	mock.ExpectQuery(queryPattern(postRepostSummaryQuery)).WithArgs([]int64{11}, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"post_id", "count", "reposted_by_me"}).AddRow(int64(11), int64(2), true))
+	mock.ExpectQuery(queryPattern(postRepostSummaryQuery)).WithArgs([]int64{11}, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"post_id"}).AddRow(int64(11)))
 	if err := repository.AttachRepostStats(ctx, stats, 1); err != nil || stats[0].RepostsCount != 2 || !stats[0].IsRepostedByMe {
 		t.Fatalf("AttachRepostStats() = %+v, %v", stats, err)
 	}

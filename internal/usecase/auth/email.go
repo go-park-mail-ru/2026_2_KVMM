@@ -12,11 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-	"kvmm/internal/repository"
-
 	"golang.org/x/crypto/bcrypt"
+
+	"kvmm/internal/domain"
+	"kvmm/internal/usecase/report"
 )
 
 const (
@@ -39,8 +38,8 @@ func (u *UseCase) RequestRegisterEmailCode(ctx context.Context, email string) er
 		// но резервируем адрес на время общего cooldown.
 		u.sender.ReserveAuthCode(email)
 		return nil
-	} else if !errors.Is(err, repository.ErrProfileNotFound) {
-		logging.LogUseCaseErrorContext(ctx, "auth", "check registration email", err)
+	} else if !errors.Is(err, domain.ErrProfileNotFound) {
+		report.Failure(ctx, "auth", "check registration email", err)
 		return err
 	}
 	return u.sendEmailCode(ctx, email, registerEmailPurpose, 0)
@@ -66,16 +65,16 @@ func (u *UseCase) RegisterByEmail(ctx context.Context, req domain.RegisterByEmai
 		return domain.AuthResponse{}, "", err
 	}
 
-	profile, err := u.profiles.Create(ctx, repository.CreateProfileParams{
+	profile, err := u.profiles.Create(ctx, domain.CreateProfileParams{
 		Nickname:     nickname,
 		Email:        &email,
 		PasswordHash: string(hash),
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "register by email", err)
+		report.Failure(ctx, "auth", "register by email", err)
 		return domain.AuthResponse{}, "", err
 	}
-	return u.createAuthResponse(ctx, profile)
+	return u.finishRegistration(ctx, profile)
 }
 
 // RequestLoginEmailCode отправляет код входа существующему пользователю
@@ -83,11 +82,11 @@ func (u *UseCase) RequestLoginEmailCode(ctx context.Context, email string) error
 	email = normalizeEmail(email)
 	profile, err := u.profiles.ReadByLoginAuth(ctx, email)
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			u.sender.ReserveAuthCode(email)
 			return nil
 		}
-		logging.LogUseCaseErrorContext(ctx, "auth", "check login email", err)
+		report.Failure(ctx, "auth", "check login email", err)
 		return err
 	}
 	return u.sendEmailCode(ctx, email, loginEmailPurpose, profile.Profile.ID)
@@ -115,8 +114,8 @@ func (u *UseCase) RequestEmailChange(ctx context.Context, sessionToken, csrfToke
 	email = normalizeEmail(email)
 	if profile, readErr := u.profiles.ReadByLoginAuth(ctx, email); readErr == nil && profile.Profile.ID != userID {
 		return ErrConflict
-	} else if readErr != nil && !errors.Is(readErr, repository.ErrProfileNotFound) {
-		logging.LogUseCaseErrorContext(ctx, "auth", "check new email", readErr)
+	} else if readErr != nil && !errors.Is(readErr, domain.ErrProfileNotFound) {
+		report.Failure(ctx, "auth", "check new email", readErr)
 		return readErr
 	}
 	return u.sendEmailCode(ctx, email, changeEmailPurpose, userID)
@@ -132,9 +131,9 @@ func (u *UseCase) ConfirmEmailChange(ctx context.Context, sessionToken, csrfToke
 	if !u.verifyEmailCode(email, changeEmailPurpose, userID, req.Code) {
 		return domain.Profile{}, ErrInvalidEmailCode
 	}
-	profile, err := u.profiles.Update(ctx, userID, repository.UpdateProfileParams{Email: &email})
+	profile, err := u.profiles.Update(ctx, userID, domain.UpdateProfileParams{Email: &email})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "confirm email change", err)
+		report.Failure(ctx, "auth", "confirm email change", err)
 	}
 	return profile, err
 }
@@ -146,7 +145,7 @@ func (u *UseCase) sendEmailCode(ctx context.Context, email, purpose string, user
 		return err
 	}
 	if err := u.sender.SendAuthCode(email, code); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "auth", "send email code", err)
+		report.Failure(ctx, "auth", "send email code", err)
 		return fmt.Errorf("%w: %v", ErrEmailDelivery, err)
 	}
 
@@ -289,7 +288,7 @@ func (u *UseCase) generatedEmailNickname(ctx context.Context, email string) (str
 func (u *UseCase) isFreeNick(ctx context.Context, nickname string) (bool, error) {
 	if _, err := u.profiles.ReadByLoginAuth(ctx, nickname); err == nil {
 		return false, nil
-	} else if !errors.Is(err, repository.ErrProfileNotFound) {
+	} else if !errors.Is(err, domain.ErrProfileNotFound) {
 		return false, err
 	}
 	return true, nil

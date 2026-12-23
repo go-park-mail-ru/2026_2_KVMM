@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/repository"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -17,17 +16,17 @@ var (
 	ErrForbidden     = errors.New("onlineconf admin access required")
 	ErrInvalidEntry  = errors.New("invalid onlineconf entry")
 	ErrInvalidAdmin  = errors.New("invalid onlineconf administrator")
-	ErrEntryNotFound = repository.ErrOnlineConfEntryNotFound
-	ErrEntryConflict = repository.ErrOnlineConfEntryConflict
-	ErrAdminNotFound = repository.ErrOnlineConfAdminNotFound
-	ErrAdminConflict = repository.ErrOnlineConfAdminConflict
+	ErrEntryNotFound = domain.ErrOnlineConfEntryNotFound
+	ErrEntryConflict = domain.ErrOnlineConfEntryConflict
+	ErrAdminNotFound = domain.ErrOnlineConfAdminNotFound
+	ErrAdminConflict = domain.ErrOnlineConfAdminConflict
 )
 
 var onlineConfNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,127}$`)
 
 type entryRepository interface {
-	CreateEntry(context.Context, repository.CreateOnlineConfEntryParams) (domain.OnlineConfEntry, error)
-	UpdateEntry(context.Context, string, repository.UpdateOnlineConfEntryParams) (domain.OnlineConfEntry, error)
+	CreateEntry(context.Context, domain.CreateOnlineConfEntryParams) (domain.OnlineConfEntry, error)
+	UpdateEntry(context.Context, string, domain.UpdateOnlineConfEntryParams) (domain.OnlineConfEntry, error)
 	ReadEntry(context.Context, string) (domain.OnlineConfEntry, error)
 	ReadEntryByScopeName(context.Context, domain.OnlineConfScope, string) (domain.OnlineConfEntry, error)
 	ListEntries(context.Context, domain.OnlineConfScope, string) ([]domain.OnlineConfEntry, error)
@@ -62,7 +61,7 @@ func (u *AdminUseCase) EvaluateFlag(
 	}
 	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			return domain.FeatureFlagEvaluationResponse{}, fmt.Errorf("%w: profile does not exist", ErrInvalidEntry)
 		}
 		return domain.FeatureFlagEvaluationResponse{}, err
@@ -90,7 +89,7 @@ func (u *AdminUseCase) EvaluateFlag(
 }
 
 type adminRepository interface {
-	CreateAdmin(context.Context, repository.CreateOnlineConfAdminParams) (domain.OnlineConfAdmin, error)
+	CreateAdmin(context.Context, domain.CreateOnlineConfAdminParams) (domain.OnlineConfAdmin, error)
 	ReadAdminByProfileID(context.Context, int64) (domain.OnlineConfAdmin, error)
 	ListAdmins(context.Context) ([]domain.OnlineConfAdmin, error)
 	DeleteAdmin(context.Context, int64) error
@@ -160,7 +159,7 @@ func (u *AdminUseCase) GrantAdmin(
 	}
 	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			return domain.OnlineConfAdmin{}, fmt.Errorf("%w: profile does not exist", ErrInvalidAdmin)
 		}
 		return domain.OnlineConfAdmin{}, err
@@ -168,7 +167,7 @@ func (u *AdminUseCase) GrantAdmin(
 	if profileID == u.bootstrap.ID {
 		return domain.OnlineConfAdmin{}, fmt.Errorf("%w: bootstrap administrator already has access", ErrInvalidAdmin)
 	}
-	return u.admins.CreateAdmin(ctx, repository.CreateOnlineConfAdminParams{
+	return u.admins.CreateAdmin(ctx, domain.CreateOnlineConfAdminParams{
 		ProfileID:          profileID,
 		ProfileUID:         profileUID,
 		GrantedByProfileID: grantedByID,
@@ -191,7 +190,7 @@ func (u *AdminUseCase) RevokeAdmin(
 	}
 	profileID, err := u.profiles.GetProfileIDByUID(ctx, profileUID)
 	if err != nil {
-		if errors.Is(err, repository.ErrProfileNotFound) {
+		if errors.Is(err, domain.ErrProfileNotFound) {
 			return fmt.Errorf("%w: profile does not exist", ErrInvalidAdmin)
 		}
 		return err
@@ -242,7 +241,7 @@ func (u *AdminUseCase) CreateEntry(
 	if err != nil {
 		return domain.OnlineConfEntry{}, err
 	}
-	return u.entries.CreateEntry(ctx, repository.CreateOnlineConfEntryParams{
+	return u.entries.CreateEntry(ctx, domain.CreateOnlineConfEntryParams{
 		Scope:              req.Scope,
 		Name:               strings.TrimSpace(req.Name),
 		Kind:               req.Kind,
@@ -270,7 +269,7 @@ func (u *AdminUseCase) UpdateEntry(
 		return domain.OnlineConfEntry{}, err
 	}
 
-	params := repository.UpdateOnlineConfEntryParams{
+	params := domain.UpdateOnlineConfEntryParams{
 		Value:              req.Value,
 		Rollout:            req.Rollout,
 		UpdatedByProfileID: adminID,
@@ -349,7 +348,7 @@ func (u *AdminUseCase) ensureAdmin(ctx context.Context, profileID int64) error {
 		return nil
 	}
 	if _, err := u.admins.ReadAdminByProfileID(ctx, profileID); err != nil {
-		if errors.Is(err, repository.ErrOnlineConfAdminNotFound) {
+		if errors.Is(err, domain.ErrOnlineConfAdminNotFound) {
 			return ErrForbidden
 		}
 		return err
@@ -416,7 +415,7 @@ func (u *AdminUseCase) resolveTargets(
 			}
 			profileID, err := u.profiles.GetProfileIDByUID(ctx, uid)
 			if err != nil {
-				if errors.Is(err, repository.ErrProfileNotFound) {
+				if errors.Is(err, domain.ErrProfileNotFound) {
 					return fmt.Errorf("%w: profile %s does not exist", ErrInvalidEntry, uid)
 				}
 				return err
@@ -456,4 +455,10 @@ func containsUID(values []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// AuthorizeStickerWrite проверяет права администратора и CSRF перед изменением стикерпаков.
+func (u *AdminUseCase) AuthorizeStickerWrite(ctx context.Context, sessionToken, csrfToken string) error {
+	_, err := u.authorizeWrite(ctx, sessionToken, csrfToken)
+	return err
 }

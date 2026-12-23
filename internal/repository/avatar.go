@@ -20,9 +20,9 @@ import (
 const maxProfileAvatars = 10
 
 var (
-	ErrAvatarLimit    = errors.New("avatar limit reached") // уже загрузил максимум аватарок (10)
-	ErrAvatarNotFound = errors.New("avatar not found")
-	ErrInvalidAvatar  = errors.New("invalid avatar image")
+	ErrAvatarLimit    = domain.ErrAvatarLimit // уже загрузил максимум аватарок (10)
+	ErrAvatarNotFound = domain.ErrAvatarNotFound
+	ErrInvalidAvatar  = domain.ErrInvalidAvatar
 )
 
 // AvatarRepository хранит файлы аватарок и связи с профилями

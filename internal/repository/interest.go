@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"kvmm/internal/domain"
-
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"kvmm/internal/domain"
 )
 
 var (
-	ErrInterestLimit    = errors.New("profile interest limit reached")
-	ErrInterestNotFound = errors.New("profile interest not found")
-	ErrInterestConflict = errors.New("profile interest already exists")
+	ErrInterestLimit    = domain.ErrInterestLimit
+	ErrInterestNotFound = domain.ErrInterestNotFound
+	ErrInterestConflict = domain.ErrInterestConflict
 )
 
 const interestLockQuery = `
@@ -138,6 +138,22 @@ func (r *InterestRepository) List(ctx context.Context, profileUID string) (domai
 		return domain.ProfileInterestsResponse{}, err
 	}
 	return response, nil
+}
+
+// ListVisible возвращает интересы только если они доступны зрителю.
+func (r *InterestRepository) ListVisible(ctx context.Context, profileUID string, viewer int64, preview string) (domain.ProfileInterestsResponse, error) {
+	result, err := r.List(ctx, profileUID)
+	if err != nil {
+		return domain.ProfileInterestsResponse{}, err
+	}
+	allowed, err := NewSocialPrivacyRepository(r.pool).canView(ctx, viewer, profileUID, preview, "interests")
+	if err != nil {
+		return domain.ProfileInterestsResponse{}, err
+	}
+	if !allowed {
+		result.Interests = []domain.Interest{}
+	}
+	return result, nil
 }
 
 // Delete мягко удаляет интерес, если он принадлежит текущему профилю.

@@ -19,15 +19,19 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UserService_GetProfileByUID_FullMethodName = "/user.v1.UserService/GetProfileByUID"
-	UserService_GetProfilesByID_FullMethodName = "/user.v1.UserService/GetProfilesByID"
+	UserService_ResolveProfileID_FullMethodName       = "/user.v1.UserService/ResolveProfileID"
+	UserService_GetProfileByUID_FullMethodName        = "/user.v1.UserService/GetProfileByUID"
+	UserService_GetVisibleProfilesByID_FullMethodName = "/user.v1.UserService/GetVisibleProfilesByID"
+	UserService_GetProfilesByID_FullMethodName        = "/user.v1.UserService/GetProfilesByID"
 )
 
 // UserServiceClient is the client API for UserService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type UserServiceClient interface {
+	ResolveProfileID(ctx context.Context, in *ResolveProfileIDRequest, opts ...grpc.CallOption) (*ResolveProfileIDResponse, error)
 	GetProfileByUID(ctx context.Context, in *GetProfileByUIDRequest, opts ...grpc.CallOption) (*GetProfileByUIDResponse, error)
+	GetVisibleProfilesByID(ctx context.Context, in *GetVisibleProfilesByIDRequest, opts ...grpc.CallOption) (*GetVisibleProfilesByIDResponse, error)
 	GetProfilesByID(ctx context.Context, in *GetProfilesByIDRequest, opts ...grpc.CallOption) (*GetProfilesByIDResponse, error)
 }
 
@@ -39,10 +43,30 @@ func NewUserServiceClient(cc grpc.ClientConnInterface) UserServiceClient {
 	return &userServiceClient{cc}
 }
 
+func (c *userServiceClient) ResolveProfileID(ctx context.Context, in *ResolveProfileIDRequest, opts ...grpc.CallOption) (*ResolveProfileIDResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveProfileIDResponse)
+	err := c.cc.Invoke(ctx, UserService_ResolveProfileID_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userServiceClient) GetProfileByUID(ctx context.Context, in *GetProfileByUIDRequest, opts ...grpc.CallOption) (*GetProfileByUIDResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetProfileByUIDResponse)
 	err := c.cc.Invoke(ctx, UserService_GetProfileByUID_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userServiceClient) GetVisibleProfilesByID(ctx context.Context, in *GetVisibleProfilesByIDRequest, opts ...grpc.CallOption) (*GetVisibleProfilesByIDResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetVisibleProfilesByIDResponse)
+	err := c.cc.Invoke(ctx, UserService_GetVisibleProfilesByID_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +87,9 @@ func (c *userServiceClient) GetProfilesByID(ctx context.Context, in *GetProfiles
 // All implementations must embed UnimplementedUserServiceServer
 // for forward compatibility.
 type UserServiceServer interface {
+	ResolveProfileID(context.Context, *ResolveProfileIDRequest) (*ResolveProfileIDResponse, error)
 	GetProfileByUID(context.Context, *GetProfileByUIDRequest) (*GetProfileByUIDResponse, error)
+	GetVisibleProfilesByID(context.Context, *GetVisibleProfilesByIDRequest) (*GetVisibleProfilesByIDResponse, error)
 	GetProfilesByID(context.Context, *GetProfilesByIDRequest) (*GetProfilesByIDResponse, error)
 	mustEmbedUnimplementedUserServiceServer()
 }
@@ -75,8 +101,14 @@ type UserServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedUserServiceServer struct{}
 
+func (UnimplementedUserServiceServer) ResolveProfileID(context.Context, *ResolveProfileIDRequest) (*ResolveProfileIDResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResolveProfileID not implemented")
+}
 func (UnimplementedUserServiceServer) GetProfileByUID(context.Context, *GetProfileByUIDRequest) (*GetProfileByUIDResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProfileByUID not implemented")
+}
+func (UnimplementedUserServiceServer) GetVisibleProfilesByID(context.Context, *GetVisibleProfilesByIDRequest) (*GetVisibleProfilesByIDResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetVisibleProfilesByID not implemented")
 }
 func (UnimplementedUserServiceServer) GetProfilesByID(context.Context, *GetProfilesByIDRequest) (*GetProfilesByIDResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProfilesByID not implemented")
@@ -102,6 +134,24 @@ func RegisterUserServiceServer(s grpc.ServiceRegistrar, srv UserServiceServer) {
 	s.RegisterService(&UserService_ServiceDesc, srv)
 }
 
+func _UserService_ResolveProfileID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveProfileIDRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).ResolveProfileID(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_ResolveProfileID_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).ResolveProfileID(ctx, req.(*ResolveProfileIDRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserService_GetProfileByUID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetProfileByUIDRequest)
 	if err := dec(in); err != nil {
@@ -116,6 +166,24 @@ func _UserService_GetProfileByUID_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(UserServiceServer).GetProfileByUID(ctx, req.(*GetProfileByUIDRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserService_GetVisibleProfilesByID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetVisibleProfilesByIDRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).GetVisibleProfilesByID(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_GetVisibleProfilesByID_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).GetVisibleProfilesByID(ctx, req.(*GetVisibleProfilesByIDRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -146,8 +214,16 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*UserServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "ResolveProfileID",
+			Handler:    _UserService_ResolveProfileID_Handler,
+		},
+		{
 			MethodName: "GetProfileByUID",
 			Handler:    _UserService_GetProfileByUID_Handler,
+		},
+		{
+			MethodName: "GetVisibleProfilesByID",
+			Handler:    _UserService_GetVisibleProfilesByID_Handler,
 		},
 		{
 			MethodName: "GetProfilesByID",

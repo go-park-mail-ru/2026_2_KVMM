@@ -31,7 +31,7 @@ func (h *FriendsHandler) List(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return
 	}
-	response, err := h.useCase.List(r.Context(), helpers.SessionCookie(r), domain.ListRelationshipsRequest{
+	response, err := h.useCase.List(viewerContext(r), helpers.SessionCookie(r), domain.ListRelationshipsRequest{
 		RelationshipsStatus: domain.RelationshipStatus(r.URL.Query().Get("relationships_status")),
 		RelationshipsType:   r.URL.Query().Get("relationships_type"),
 		Cursor:              cursor,
@@ -59,7 +59,7 @@ func (h *FriendsHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Failure 500 {object} domain.ErrorResponse
 // @Router /api/relationships/typeslist [get]
 func (h *FriendsHandler) TypesList(w http.ResponseWriter, r *http.Request) {
-	response, err := h.useCase.Types(r.Context(), helpers.SessionCookie(r))
+	response, err := h.useCase.Types(viewerContext(r), helpers.SessionCookie(r))
 	if err != nil {
 		h.writeError(w, err)
 		return

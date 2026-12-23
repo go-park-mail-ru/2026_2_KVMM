@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	ErrCommunityTopicLimit    = errors.New("community topic limit reached")
-	ErrCommunityTopicNotFound = errors.New("community topic not found")
-	ErrCommunityTopicConflict = errors.New("community topic already exists")
+	ErrCommunityTopicLimit    = domain.ErrCommunityTopicLimit
+	ErrCommunityTopicNotFound = domain.ErrCommunityTopicNotFound
+	ErrCommunityTopicConflict = domain.ErrCommunityTopicConflict
 )
 
 const communityTopicLockQuery = `

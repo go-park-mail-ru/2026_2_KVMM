@@ -1,5 +1,5 @@
 services:
-  backend:
+  relationship:
     volumes:
       - ./deploy/config.local.yml:/deploy/config.yml:ro
 

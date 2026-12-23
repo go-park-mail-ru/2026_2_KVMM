@@ -35,7 +35,12 @@ func TestCommunityUseCaseCreateAndUpdate(t *testing.T) {
 	useCase, communities, _, _, sessions := newUseCase(t)
 	authorize(sessions, "session", "csrf", 7)
 	communities.EXPECT().Create(ctx, int64(7), domain.CreateCommunityRequest{Name: "Go", Bio: "Описание"}).Return(domain.Community{UID: "community"}, nil)
+	index := &failingIndex{}
+	useCase.SetSearchIndex(index)
 	community, err := useCase.Create(ctx, "session", "csrf", domain.CreateCommunityRequest{Name: "  Go ", Bio: " Описание "})
+	if index.uid != "community" {
+		t.Fatal("missing index update")
+	}
 	if err != nil || community.UID != "community" {
 		t.Fatalf("Create() = %+v, %v", community, err)
 	}
@@ -97,7 +102,7 @@ func TestCommunityUseCaseSubscribersTopicsAndActions(t *testing.T) {
 	communities.EXPECT().CommunityIDByUID(ctx, "community").Return(int64(3), nil)
 	communities.EXPECT().ListSubscriberIDs(ctx, int64(3), "", 10).Return([]int64{2, 1}, "one", true, nil)
 	avatar := "/avatar.png"
-	profiles.EXPECT().GetProfilesByIDs(ctx, []int64{2, 1}).Return([]domain.Profile{{ID: 1, UID: "one", Nickname: "one"}, {ID: 2, UID: "two", Nickname: "two", AvatarURLs: []string{avatar}}}, nil)
+	profiles.EXPECT().GetVisibleProfilesByIDs(ctx, []int64{2, 1}, int64(0), "").Return([]domain.VisibleProfile{{Profile: domain.Profile{ID: 1, UID: "one", Nickname: "one"}}, {Profile: domain.Profile{ID: 2, UID: "two", Nickname: "two", AvatarURLs: []string{avatar}}}}, nil)
 	subscribers, err := useCase.Subscribers(ctx, "community", "", 10)
 	if err != nil || len(subscribers.Profiles) != 2 || subscribers.Profiles[0].UID != "two" || subscribers.Profiles[0].AvatarURL == nil {
 		t.Fatalf("Subscribers() = %+v, %v", subscribers, err)
@@ -148,7 +153,7 @@ func TestCommunityUseCaseSubscriptionsAdminsAndAvatar(t *testing.T) {
 	}
 
 	profiles.EXPECT().GetProfileIDByUID(ctx, profileUID).Return(int64(8), nil)
-	communities.EXPECT().ListSubscriptions(ctx, int64(8), "", 10).Return(domain.CommunityPage{}, nil)
+	communities.EXPECT().ListVisibleSubscriptions(ctx, profileUID, int64(8), int64(0), "", "", 10).Return(domain.CommunityPage{}, nil)
 	if _, err := useCase.ProfileSubscriptions(ctx, profileUID, "", 10); err != nil {
 		t.Fatalf("ProfileSubscriptions() error = %v", err)
 	}
@@ -173,4 +178,14 @@ func TestCommunityUseCaseSubscriptionsAdminsAndAvatar(t *testing.T) {
 	if _, err := useCase.UploadAvatar(ctx, "session", "csrf", communityUID, domain.UploadAvatarRequest{Data: []byte("image")}); err != nil {
 		t.Fatalf("UploadAvatar() error = %v", err)
 	}
+}
+
+type failingIndex struct{ uid string }
+
+func (i *failingIndex) IndexCommunity(ctx context.Context, c domain.Community) error {
+	i.uid = c.UID
+	return errors.New("search offline")
+}
+func (i *failingIndex) DeleteDocument(context.Context, string, string) error {
+	return errors.New("search offline")
 }

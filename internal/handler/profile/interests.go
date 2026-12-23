@@ -27,7 +27,7 @@ func (h *ProfileHandler) Interests(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "validation_error", "uid must be a valid UUID")
 		return
 	}
-	response, err := h.useCase.Interests(r.Context(), profileUID)
+	response, err := h.useCase.Interests(r.Context(), profileUID, helpers.SessionCookie(r), r.URL.Query().Get("preview"))
 	if err != nil {
 		h.writeInterestError(w, err)
 		return

@@ -17,6 +17,7 @@ import (
 	"kvmm/internal/config"
 	"kvmm/internal/handler/feed"
 	"kvmm/internal/handler/posts"
+	privacyhandler "kvmm/internal/handler/socialprivacy"
 	"kvmm/internal/httpapi"
 	"kvmm/internal/logging"
 	"kvmm/internal/onlineconfgrpc"
@@ -101,6 +102,7 @@ func main() {
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+	server.Handler = privacyhandler.Protect(server.Handler, sessionReader)
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("posts service failed", zap.Error(err))

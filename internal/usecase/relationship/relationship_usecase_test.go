@@ -24,13 +24,13 @@ func TestRelationshipUseCaseMethods(t *testing.T) {
 
 	session.EXPECT().Read("session").Return(int64(7), "csrf", nil).Times(7)
 	session.EXPECT().ValidateCSRF("session", "csrf").Return(nil).Times(3)
-	relationships.EXPECT().Create(ctx, int64(7), gomock.Any()).Return(relationship, nil)
-	relationships.EXPECT().List(ctx, int64(7), gomock.Any()).Return(domain.RelationshipsResponse{}, nil)
+	relationships.EXPECT().Create(gomock.Any(), int64(7), gomock.Any()).Return(relationship, nil)
+	relationships.EXPECT().List(gomock.Any(), int64(7), gomock.Any()).Return(domain.RelationshipsResponse{}, nil)
 	relationships.EXPECT().Types(ctx, int64(7)).Return(domain.RelationshipTypes{}, nil)
-	relationships.EXPECT().Requests(ctx, int64(7), "friendship", "", 10).Return(domain.RelationshipsResponse{}, nil)
-	relationships.EXPECT().Suggestions(ctx, int64(7), "", 10).Return(domain.RelationshipSuggestionsResponse{}, nil)
-	relationships.EXPECT().Accept(ctx, int64(7), gomock.Any()).Return(relationship, nil)
-	relationships.EXPECT().Cancel(ctx, int64(7), gomock.Any()).Return(relationship, nil)
+	relationships.EXPECT().Requests(gomock.Any(), int64(7), "friendship", "", 10).Return(domain.RelationshipsResponse{}, nil)
+	relationships.EXPECT().Suggestions(gomock.Any(), int64(7)).Return(domain.RelationshipSuggestionsResponse{}, nil)
+	relationships.EXPECT().Accept(gomock.Any(), int64(7), gomock.Any()).Return(relationship, nil)
+	relationships.EXPECT().Cancel(gomock.Any(), int64(7), gomock.Any()).Return(relationship, nil)
 
 	if _, err := useCase.Create(ctx, "session", "csrf", domain.CreateRelationshipRequest{RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestRelationshipUseCaseMethods(t *testing.T) {
 	if _, err := useCase.Requests(ctx, "session", "friendship", "", 10); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := useCase.Suggestions(ctx, "session", "", 10); err != nil {
+	if _, err := useCase.Suggestions(ctx, "session"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := useCase.Accept(ctx, "session", "csrf", domain.AcceptRelationshipRequest{RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {
@@ -92,9 +92,9 @@ func TestRelationshipUseCaseUUIDOperations(t *testing.T) {
 	relationship := domain.ProfileRelationship{ProfileIDMaster: 7, ProfileIDSlave: 2}
 	session.EXPECT().Read("session").Return(int64(7), "csrf", nil).Times(3)
 	session.EXPECT().ValidateCSRF("session", "csrf").Return(nil).Times(3)
-	relationships.EXPECT().CreateByUUID(ctx, int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
-	relationships.EXPECT().AcceptByUUID(ctx, int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
-	relationships.EXPECT().CancelByUUID(ctx, int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
+	relationships.EXPECT().CreateByUUID(gomock.Any(), int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
+	relationships.EXPECT().AcceptByUUID(gomock.Any(), int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
+	relationships.EXPECT().CancelByUUID(gomock.Any(), int64(7), uid, domain.RelationshipTypeFriendship).Return(relationship, nil)
 	if _, err := useCase.CreateByUID(ctx, "session", "csrf", domain.CreateRelationshipRequest{ProfileUIDSlave: uid, RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {
 		t.Fatalf("CreateByUID() error = %v", err)
 	}

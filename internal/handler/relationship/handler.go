@@ -1,7 +1,9 @@
 package relationship
 
 import (
+	"context"
 	"errors"
+	"kvmm/internal/domain"
 	"net/http"
 
 	"kvmm/internal/handler/helpers"
@@ -19,6 +21,8 @@ func NewRelationshipHandler(useCase *relusecase.UseCase) *FriendsHandler {
 
 func (h *FriendsHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, domain.ErrPrivate):
+		helpers.WriteError(w, 403, "privacy_denied", "Действие ограничено настройками приватности")
 	case errors.Is(err, relusecase.ErrUnauthorized):
 		helpers.WriteError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 	case errors.Is(err, relusecase.ErrInvalidCSRF):
@@ -32,4 +36,9 @@ func (h *FriendsHandler) writeError(w http.ResponseWriter, err error) {
 	default:
 		helpers.WriteInternalError(w, "relationship", err)
 	}
+}
+
+// viewerContext переносит режим предпросмотра в сценарий без привязки к маршруту.
+func viewerContext(r *http.Request) context.Context {
+	return domain.WithPrivacyViewer(r.Context(), domain.PrivacyViewer{Preview: r.URL.Query().Get("preview")})
 }

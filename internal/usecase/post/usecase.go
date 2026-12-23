@@ -7,9 +7,7 @@ import (
 	"unicode/utf8"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-	"kvmm/internal/postsconfig"
-	"kvmm/internal/repository"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -20,34 +18,34 @@ var (
 	ErrInvalidCSRF                 = sessionusecase.ErrInvalidCSRF
 	ErrForbidden                   = errors.New("post belongs to another profile")
 	ErrInvalidPost                 = errors.New("post text must be at most 2048 characters")
-	ErrPostNotFound                = repository.ErrPostNotFound
-	ErrProfileNotFound             = repository.ErrProfileNotFound
-	ErrCommunityNotFound           = repository.ErrCommunityNotFound
-	ErrCommunityForbidden          = repository.ErrCommunityForbidden
-	ErrCommunityServiceUnavailable = repository.ErrCommunityServiceUnavailable
+	ErrPostNotFound                = domain.ErrPostNotFound
+	ErrProfileNotFound             = domain.ErrProfileNotFound
+	ErrCommunityNotFound           = domain.ErrCommunityNotFound
+	ErrCommunityForbidden          = domain.ErrCommunityForbidden
+	ErrCommunityServiceUnavailable = domain.ErrCommunityServiceUnavailable
 	ErrPostLikeUnavailable         = errors.New("post like repository unavailable")
 	ErrPostRepostUnavailable       = errors.New("post repost repository unavailable")
-	ErrPostAlreadyReposted         = repository.ErrPostAlreadyReposted
-	ErrRepostNotFound              = repository.ErrRepostNotFound
+	ErrPostAlreadyReposted         = domain.ErrPostAlreadyReposted
+	ErrRepostNotFound              = domain.ErrRepostNotFound
 )
 
 type postRepository interface {
-	Create(context.Context, repository.CreatePostParams) (domain.Post, error)
+	Create(context.Context, domain.CreatePostParams) (domain.Post, error)
 	ReadByID(context.Context, int64) (domain.Post, error)
-	UpdateByUUID(context.Context, string, int64, repository.UpdatePostParams) (domain.Post, error)
+	UpdateByUUID(context.Context, string, int64, domain.UpdatePostParams) (domain.Post, error)
 	DeleteByUUID(context.Context, string, int64) error
 	ReadProfilePostsByUUID(context.Context, string, string, int) ([]domain.Post, string, bool, error)
 	ReadProfilePosts(context.Context, int64, int64, int) ([]domain.Post, int64, bool, error)
-	Update(context.Context, int64, repository.UpdatePostParams) (domain.Post, error)
+	Update(context.Context, int64, domain.UpdatePostParams) (domain.Post, error)
 	Delete(context.Context, int64) error
 }
 
 type communityPostRepository interface {
-	Create(context.Context, repository.CreatePostParams) (domain.Post, error)
-	UpdateCommunityPostByUUID(context.Context, string, int64, repository.UpdatePostParams) (domain.Post, error)
+	Create(context.Context, domain.CreatePostParams) (domain.Post, error)
+	UpdateCommunityPostByUUID(context.Context, string, int64, domain.UpdatePostParams) (domain.Post, error)
 	DeleteCommunityPostByUUID(context.Context, string, int64) error
 	ReadCommunityPostsByUID(context.Context, string, string, int) ([]domain.Post, string, bool, error)
-	CreateSuggestedCommunityPost(context.Context, repository.CreateSuggestedCommunityPostParams) (domain.Post, error)
+	CreateSuggestedCommunityPost(context.Context, domain.CreateSuggestedCommunityPostParams) (domain.Post, error)
 	ReadSuggestedCommunityPosts(context.Context, int64, string, int) ([]domain.Post, string, bool, error)
 	ApproveSuggestedCommunityPost(context.Context, string, int64) (domain.Post, error)
 	RejectSuggestedCommunityPost(context.Context, string, int64) error
@@ -78,9 +76,14 @@ type postParentsReader interface {
 	ReadPostParents(context.Context, []domain.Post) ([]domain.Post, error)
 }
 
+type RuntimeProvider interface {
+	Values(int64) domain.PostRuntimeValues
+	Runtime(int64) map[string]any
+}
+
 // UseCase содержит бизнес-логику публикаций
 type UseCase struct {
-	runtime        *postsconfig.Cache
+	runtime        RuntimeProvider
 	posts          postRepository
 	communityPosts communityPostRepository
 	communities    communityPostAuthorizer
@@ -103,7 +106,7 @@ func New(posts postRepository, sessions *sessionusecase.UseCase, communities ...
 	return useCase
 }
 
-func NewWithRuntime(posts postRepository, sessions *sessionusecase.UseCase, runtime *postsconfig.Cache, communities communityPostAuthorizer) *UseCase {
+func NewWithRuntime(posts postRepository, sessions *sessionusecase.UseCase, runtime RuntimeProvider, communities communityPostAuthorizer) *UseCase {
 	useCase := New(posts, sessions, communities)
 	useCase.runtime = runtime
 	return useCase
@@ -124,9 +127,9 @@ func (u *UseCase) Runtime(sessionToken string) (map[string]any, error) {
 	return map[string]any{"max_text_length": values.MaxTextLength, "likes_enabled": values.LikesEnabled}, nil
 }
 
-func (u *UseCase) runtimeValues(userID int64) postsconfig.Values {
+func (u *UseCase) runtimeValues(userID int64) domain.PostRuntimeValues {
 	if u.runtime == nil {
-		return postsconfig.Values{MaxTextLength: 2048, LikesEnabled: true}
+		return domain.PostRuntimeValues{MaxTextLength: 2048, LikesEnabled: true}
 	}
 	return u.runtime.Values(userID)
 }
@@ -160,12 +163,13 @@ func (u *UseCase) Create(
 	if text != "" {
 		postText = &text
 	}
-	post, err := u.posts.Create(ctx, repository.CreatePostParams{
-		PostText:        postText,
-		AuthorProfileID: &userID,
+	post, err := u.posts.Create(ctx, domain.CreatePostParams{
+		PostText:          postText,
+		AuthorProfileID:   &userID,
+		AttachmentOwnerID: userID, AttachmentUIDs: req.AttachmentUIDs,
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "create post", err)
+		report.Failure(ctx, "post", "create post", err)
 	}
 	return post, err
 }
@@ -182,7 +186,7 @@ func (u *UseCase) Repost(ctx context.Context, sessionToken, csrfToken string, re
 	}
 	post, err := repository.CreateRepostByUUID(ctx, userID, req.RepostFromUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "repost", err)
+		report.Failure(ctx, "post", "repost", err)
 		return domain.RepostPostResponse{}, err
 	}
 	posts := []domain.Post{post}
@@ -208,7 +212,7 @@ func (u *UseCase) RemoveRepost(ctx context.Context, sessionToken, csrfToken, sou
 	}
 	repostUID, err := repository.RemoveRepostByUUID(ctx, userID, sourceUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "remove repost", err)
+		report.Failure(ctx, "post", "remove repost", err)
 		return domain.RemoveRepostResponse{}, err
 	}
 	return domain.RemoveRepostResponse{RepostUID: repostUID}, nil
@@ -234,15 +238,15 @@ func (u *UseCase) Update(
 	}
 	post, err := u.posts.ReadByID(ctx, req.PostID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "read post for update", err)
+		report.Failure(ctx, "post", "read post for update", err)
 		return domain.Post{}, err
 	}
 	if post.AuthorProfileID == nil || *post.AuthorProfileID != userID {
 		return domain.Post{}, ErrForbidden
 	}
-	updated, err := u.posts.Update(ctx, req.PostID, repository.UpdatePostParams{PostText: &text})
+	updated, err := u.posts.Update(ctx, req.PostID, domain.UpdatePostParams{PostText: &text})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "update post", err)
+		report.Failure(ctx, "post", "update post", err)
 	}
 	return updated, err
 }
@@ -260,15 +264,16 @@ func (u *UseCase) UpdateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err := u.validatePostText(text, userID); err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, repository.UpdatePostParams{PostText: &text})
+	post, err := u.posts.UpdateByUUID(ctx, req.PostUID, userID, domain.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: userID})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "update post", err)
+		report.Failure(ctx, "post", "update post", err)
 		return domain.Post{}, err
 	}
-	if err := u.attachLikeStats(ctx, []domain.Post{post}, userID); err != nil {
+	posts := []domain.Post{post}
+	if err := u.attachLikeStats(ctx, posts, userID); err != nil {
 		return domain.Post{}, err
 	}
-	return post, nil
+	return posts[0], nil
 }
 
 // Delete удаляет собственную публикацию
@@ -284,7 +289,7 @@ func (u *UseCase) Delete(
 	}
 	post, err := u.posts.ReadByID(ctx, postID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "read post for delete", err)
+		report.Failure(ctx, "post", "read post for delete", err)
 		return err
 	}
 	if post.AuthorProfileID == nil || *post.AuthorProfileID != userID {
@@ -292,7 +297,7 @@ func (u *UseCase) Delete(
 	}
 	err = u.posts.Delete(ctx, postID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "delete post", err)
+		report.Failure(ctx, "post", "delete post", err)
 	}
 	return err
 }
@@ -304,7 +309,7 @@ func (u *UseCase) DeleteByUID(ctx context.Context, sessionToken, csrfToken, post
 		return err
 	}
 	if err := u.posts.DeleteByUUID(ctx, postUID, userID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "delete post", err)
+		report.Failure(ctx, "post", "delete post", err)
 		return err
 	}
 	return nil
@@ -319,7 +324,7 @@ func (u *UseCase) UserPosts(
 ) (domain.UserPostsResponse, error) {
 	posts, nextCursor, hasMore, err := u.posts.ReadProfilePosts(ctx, profileID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "read profile posts", err)
+		report.Failure(ctx, "post", "read profile posts", err)
 		return domain.UserPostsResponse{}, err
 	}
 	parents, err := u.readPostParents(ctx, posts, 0)
@@ -377,9 +382,9 @@ func (u *UseCase) CreateCommunityPost(ctx context.Context, session, csrf string,
 			text = &clean
 		}
 	}
-	post, err := u.communityPosts.Create(ctx, repository.CreatePostParams{PostText: text, AuthorCommunityID: &communityID})
+	post, err := u.communityPosts.Create(ctx, domain.CreatePostParams{PostText: text, AuthorCommunityID: &communityID, AttachmentOwnerID: profileID, AttachmentUIDs: req.AttachmentUIDs})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "create community post", err)
+		report.Failure(ctx, "post", "create community post", err)
 		return domain.Post{}, err
 	}
 	post.Author = domain.Author{Name: name, Type: domain.AuthorCommunity}
@@ -400,20 +405,21 @@ func (u *UseCase) SuggestCommunityPost(ctx context.Context, session, csrf string
 	if req.PostText != nil {
 		text = strings.TrimSpace(*req.PostText)
 	}
-	if text == "" || len([]rune(text)) > u.runtimeValues(profileID).MaxTextLength {
+	if (text == "" && len(req.AttachmentUIDs) == 0) || len([]rune(text)) > u.runtimeValues(profileID).MaxTextLength {
 		return domain.Post{}, ErrInvalidPost
 	}
 	communityID, err := u.communities.CommunityIDByUID(ctx, req.CommunityUID)
 	if err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.communityPosts.CreateSuggestedCommunityPost(ctx, repository.CreateSuggestedCommunityPostParams{
+	post, err := u.communityPosts.CreateSuggestedCommunityPost(ctx, domain.CreateSuggestedCommunityPostParams{
 		PostText:             &text,
 		AuthorProfileID:      profileID,
 		SuggestedCommunityID: communityID,
+		AttachmentUIDs:       req.AttachmentUIDs,
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "suggest community post", err)
+		report.Failure(ctx, "post", "suggest community post", err)
 	}
 	return post, err
 }
@@ -438,16 +444,18 @@ func (u *UseCase) UpdateCommunityPost(ctx context.Context, session, csrf string,
 	if err := u.validatePostText(text, profileID); err != nil {
 		return domain.Post{}, err
 	}
-	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, repository.UpdatePostParams{PostText: &text})
+	post, err := u.communityPosts.UpdateCommunityPostByUUID(ctx, req.PostUID, communityID, domain.UpdatePostParams{PostText: &text, AttachmentUIDs: req.AttachmentUIDs, AttachmentOwnerID: profileID})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "update community post", err)
+		report.Failure(ctx, "post", "update community post", err)
 	}
 	if err == nil {
 		post.Author = domain.Author{Name: name, Type: domain.AuthorCommunity}
 		post.AuthorCommunityUID = &req.CommunityUID
-		if err = u.attachLikeStats(ctx, []domain.Post{post}, profileID); err != nil {
+		posts := []domain.Post{post}
+		if err = u.attachLikeStats(ctx, posts, profileID); err != nil {
 			return domain.Post{}, err
 		}
+		post = posts[0]
 	}
 	return post, err
 }
@@ -466,7 +474,7 @@ func (u *UseCase) DeleteCommunityPost(ctx context.Context, session, csrf, commun
 		return err
 	}
 	if err := u.communityPosts.DeleteCommunityPostByUUID(ctx, postUID, communityID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "delete community post", err)
+		report.Failure(ctx, "post", "delete community post", err)
 		return err
 	}
 	return nil
@@ -479,7 +487,7 @@ func (u *UseCase) CommunityPosts(ctx context.Context, communityUID, cursorUID st
 	}
 	posts, nextUID, hasMore, err := u.communityPosts.ReadCommunityPostsByUID(ctx, communityUID, cursorUID, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "list community posts", err)
+		report.Failure(ctx, "post", "list community posts", err)
 		return domain.CommunityPostsResponse{}, err
 	}
 	if err := u.attachLikeStats(ctx, posts, u.optionalViewerID(sessionToken)); err != nil {
@@ -507,7 +515,7 @@ func (u *UseCase) SuggestedCommunityPosts(ctx context.Context, sessionToken, com
 	}
 	posts, nextCursor, hasMore, err := u.communityPosts.ReadSuggestedCommunityPosts(ctx, communityID, cursorUID, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "list suggested community posts", err)
+		report.Failure(ctx, "post", "list suggested community posts", err)
 		return domain.CommunityPostSuggestionsResponse{}, err
 	}
 	if err := u.attachLikeStats(ctx, posts, profileID); err != nil {
@@ -534,7 +542,7 @@ func (u *UseCase) ApproveSuggestedCommunityPost(ctx context.Context, session, cs
 	}
 	post, err := u.communityPosts.ApproveSuggestedCommunityPost(ctx, postUID, communityID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "approve suggested community post", err)
+		report.Failure(ctx, "post", "approve suggested community post", err)
 		return domain.Post{}, err
 	}
 	return post, nil
@@ -554,7 +562,7 @@ func (u *UseCase) RejectSuggestedCommunityPost(ctx context.Context, session, csr
 		return err
 	}
 	if err := u.communityPosts.RejectSuggestedCommunityPost(ctx, postUID, communityID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "reject suggested community post", err)
+		report.Failure(ctx, "post", "reject suggested community post", err)
 		return err
 	}
 	return nil
@@ -573,7 +581,7 @@ func (u *UseCase) Like(ctx context.Context, sessionToken, csrfToken, postUID str
 		return ErrPostLikeUnavailable
 	}
 	if err := u.likes.LikeByUUID(ctx, profileID, postUID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "like post", err)
+		report.Failure(ctx, "post", "like post", err)
 		return err
 	}
 	return nil
@@ -592,7 +600,7 @@ func (u *UseCase) Unlike(ctx context.Context, sessionToken, csrfToken, postUID s
 		return ErrPostLikeUnavailable
 	}
 	if err := u.likes.UnlikeByUUID(ctx, profileID, postUID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "unlike post", err)
+		report.Failure(ctx, "post", "unlike post", err)
 		return err
 	}
 	return nil
@@ -612,7 +620,7 @@ func (u *UseCase) PostLikers(ctx context.Context, sessionToken, postUID, cursorU
 	}
 	response, err := u.likes.ListPostFriendLikers(ctx, profileID, postUID, cursorUID, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "list post friend likers", err)
+		report.Failure(ctx, "post", "list post friend likers", err)
 	}
 	return response, err
 }
@@ -629,15 +637,23 @@ func (u *UseCase) optionalViewerID(sessionToken []string) int64 {
 }
 
 func (u *UseCase) attachLikeStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if files, ok := u.posts.(interface {
+		AttachPostAttachments(context.Context, []domain.Post) error
+	}); ok {
+		if err := files.AttachPostAttachments(ctx, posts); err != nil {
+			return err
+		}
+	}
+
 	if u.likes != nil {
 		if err := u.likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "post", "attach like stats", err)
+			report.Failure(ctx, "post", "attach like stats", err)
 			return err
 		}
 	}
 	if reposts, ok := u.posts.(repostStatsReader); ok {
 		if err := reposts.AttachRepostStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "post", "attach repost stats", err)
+			report.Failure(ctx, "post", "attach repost stats", err)
 			return err
 		}
 	}
@@ -652,7 +668,7 @@ func (u *UseCase) readPostParents(ctx context.Context, posts []domain.Post, view
 	}
 	parents, err := reader.ReadPostParents(ctx, posts)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "post", "read repost parents", err)
+		report.Failure(ctx, "post", "read repost parents", err)
 		return nil, err
 	}
 	if err := u.attachLikeStats(ctx, parents, viewerID); err != nil {

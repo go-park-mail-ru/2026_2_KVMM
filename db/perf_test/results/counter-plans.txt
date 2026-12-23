@@ -1,0 +1,128 @@
+Timing is on.
+                 uid                  | likes_count | comments_count | reposts_count 
+--------------------------------------+-------------+----------------+---------------
+ 5ad22445-873f-44b1-8988-7c4c8e3efaa2 |         955 |            955 |             0
+ a705eaa8-f689-4985-ab3c-2dca2d28d693 |         955 |            955 |             0
+ fc643912-e1e5-4b7f-aadd-e7b9f7d61dbe |         955 |            955 |             0
+ 8bf592ec-d3dd-4b6f-9b1f-0901d5e63eed |         955 |            955 |             0
+ 3365872f-0e8d-4883-b1d5-4630280922f0 |         955 |            955 |             0
+ d78dfa69-e079-4b47-bde4-c8d7c6f65bcb |         955 |            955 |             0
+ 274772c2-4308-4731-96ce-c20e6a69c924 |         955 |            955 |             0
+ 8349fe06-71b3-45a5-899b-234b0ab80c38 |         955 |            955 |             0
+ c9eb9103-a942-404c-96b3-9e7fc7e75201 |         956 |            956 |             0
+ 270a50fb-5ea3-4d4e-80ca-8ebccec40a00 |         955 |            955 |             0
+(10 rows)
+
+Time: 22.761 ms
+Time: 17.164 ms
+=== Прежний подсчёт лайков ===
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate  (cost=653.52..660.13 rows=661 width=17) (actual time=18.817..18.827 rows=10 loops=1)
+   Group Key: post_id
+   Batches: 1  Memory Usage: 49kB
+   Buffers: shared read=188
+   ->  Seq Scan on profile_like  (cost=0.03..564.27 rows=8925 width=16) (actual time=1.388..16.007 rows=9551 loops=1)
+         Filter: ((deleted_at IS NULL) AND (post_id = ANY ('{100715,100714,100713,100712,100711,100710,100709,100708,100707,100706}'::bigint[])))
+         Rows Removed by Filter: 15298
+         Buffers: shared read=188
+ Planning:
+   Buffers: shared hit=57
+ Planning Time: 3.991 ms
+ Execution Time: 22.459 ms
+(12 rows)
+
+Time: 32.505 ms
+=== Прежний подсчёт комментариев ===
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate  (cost=298.90..301.81 rows=291 width=16) (actual time=10.841..10.846 rows=10 loops=1)
+   Group Key: post_id
+   Batches: 1  Memory Usage: 37kB
+   Buffers: shared read=99
+   ->  Seq Scan on comment  (cost=0.03..250.81 rows=9618 width=8) (actual time=1.291..8.417 rows=9551 loops=1)
+         Filter: ((deleted_at IS NULL) AND (post_id = ANY ('{100715,100714,100713,100712,100711,100710,100709,100708,100707,100706}'::bigint[])))
+         Rows Removed by Filter: 471
+         Buffers: shared read=99
+ Planning:
+   Buffers: shared hit=35 read=3
+ Planning Time: 5.012 ms
+ Execution Time: 10.992 ms
+(12 rows)
+
+Time: 18.466 ms
+=== Прежний подсчёт репостов ===
+                                                                           QUERY PLAN                                                                            
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=4955.35..5037.15 rows=10 width=17) (actual time=277.832..277.865 rows=10 loops=1)
+   Group Key: source.id
+   Buffers: shared hit=54 read=3619
+   ->  Sort  (cost=4955.35..4955.37 rows=10 width=16) (actual time=274.850..274.857 rows=10 loops=1)
+         Sort Key: source.id
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=41 read=3619
+         ->  Hash Right Join  (cost=47.23..4955.18 rows=10 width=16) (actual time=274.766..274.772 rows=10 loops=1)
+               Hash Cond: (repost.repost_from = source.id)
+               Buffers: shared hit=38 read=3619
+               ->  Seq Scan on post repost  (cost=0.00..4641.41 rows=101541 width=16) (actual time=0.951..257.969 rows=100701 loops=1)
+                     Filter: (deleted_at IS NULL)
+                     Buffers: shared hit=7 read=3619
+               ->  Hash  (cost=47.10..47.10 rows=10 width=8) (actual time=0.117..0.118 rows=10 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=31
+                     ->  Index Only Scan using post_pkey on post source  (cost=0.29..47.10 rows=10 width=8) (actual time=0.085..0.103 rows=10 loops=1)
+                           Index Cond: (id = ANY ('{100715,100714,100713,100712,100711,100710,100709,100708,100707,100706}'::bigint[]))
+                           Heap Fetches: 10
+                           Buffers: shared hit=31
+   SubPlan 1
+     ->  Index Only Scan using post_active_profile_repost_unique on post own_repost  (cost=0.14..8.16 rows=1 width=0) (actual time=0.297..0.297 rows=0 loops=10)
+           Index Cond: ((author_profile_id = 1012) AND (repost_from = source.id))
+           Heap Fetches: 0
+           Buffers: shared hit=13
+ Planning:
+   Buffers: shared hit=42 read=3
+ Planning Time: 5.458 ms
+ Execution Time: 278.506 ms
+(29 rows)
+
+Time: 285.906 ms
+=== Текущее чтение страницы со счётчиками ===
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..0.97 rows=11 width=305) (actual time=0.026..0.037 rows=11 loops=1)
+   Buffers: shared hit=9
+   ->  Index Scan Backward using post_pkey on post  (cost=0.29..6276.47 rows=101541 width=305) (actual time=0.025..0.034 rows=11 loops=1)
+         Filter: (deleted_at IS NULL)
+         Buffers: shared hit=9
+ Planning:
+   Buffers: shared hit=44
+ Planning Time: 3.193 ms
+ Execution Time: 0.080 ms
+(9 rows)
+
+Time: 3.805 ms
+=== Текущая проверка лайков пользователя ===
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Index Only Scan using profile_like_active_unique on profile_like  (cost=0.31..8.36 rows=1 width=8) (actual time=0.069..0.070 rows=0 loops=1)
+   Index Cond: (profile_id = 1012)
+   Filter: (post_id = ANY ('{100715,100714,100713,100712,100711,100710,100709,100708,100707,100706}'::bigint[]))
+   Heap Fetches: 0
+   Buffers: shared hit=2
+ Planning Time: 0.118 ms
+ Execution Time: 0.110 ms
+(7 rows)
+
+Time: 3.466 ms
+=== Текущая проверка репостов пользователя ===
+                                                                        QUERY PLAN                                                                        
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Only Scan using post_active_profile_repost_unique on post  (cost=0.14..15.38 rows=10 width=8) (actual time=0.047..0.048 rows=0 loops=1)
+   Index Cond: ((author_profile_id = 1012) AND (repost_from = ANY ('{100715,100714,100713,100712,100711,100710,100709,100708,100707,100706}'::bigint[])))
+   Heap Fetches: 0
+   Buffers: shared hit=10
+ Planning Time: 0.132 ms
+ Execution Time: 0.089 ms
+(6 rows)
+
+Time: 0.812 ms

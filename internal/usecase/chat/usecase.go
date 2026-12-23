@@ -5,18 +5,17 @@ import (
 	"strings"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
-	"kvmm/internal/repository"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
 var (
 	ErrUnauthorized   = sessionusecase.ErrUnauthorized
 	ErrInvalidCSRF    = sessionusecase.ErrInvalidCSRF
-	ErrChatNotFound   = repository.ErrChatNotFound
-	ErrNotParticipant = repository.ErrNotChatParticipant
-	ErrEmptyMessage   = repository.ErrEmptyMessage
-	ErrMessageTooLong = repository.ErrMessageTooLong
+	ErrChatNotFound   = domain.ErrChatNotFound
+	ErrNotParticipant = domain.ErrNotChatParticipant
+	ErrEmptyMessage   = domain.ErrEmptyMessage
+	ErrMessageTooLong = domain.ErrMessageTooLong
 )
 
 type chatRepository interface {
@@ -29,10 +28,10 @@ type chatRepository interface {
 }
 
 type messageRepository interface {
-	Create(context.Context, repository.CreateMessageParams) (domain.Message, error)
+	Create(context.Context, domain.CreateMessageParams) (domain.Message, error)
 	ListMessages(context.Context, int64, int64, int) (domain.MessagesResponse, error)
 	ListMessagesByUUID(context.Context, string, string, int) (domain.MessagesResponse, error)
-	CreateByUUID(context.Context, repository.CreateMessageByUUIDParams) (domain.Message, error)
+	CreateByUUID(context.Context, domain.CreateMessageByUUIDParams) (domain.Message, error)
 }
 
 // UseCase содержит бизнес-логику личных чатов и сообщений
@@ -58,9 +57,9 @@ func (u *UseCase) Create(
 	if err != nil {
 		return domain.Chat{}, err
 	}
-	chat, err := u.chats.Create(ctx, userID, req.ProfileID)
+	chat, err := u.chats.Create(chatViewerContext(ctx, userID), userID, req.ProfileID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "create chat", err)
+		report.Failure(ctx, "chat", "create chat", err)
 	}
 	return chat, err
 }
@@ -71,9 +70,9 @@ func (u *UseCase) CreateByUID(ctx context.Context, sessionToken, csrfToken strin
 	if err != nil {
 		return domain.Chat{}, err
 	}
-	chat, err := u.chats.CreateByUUID(ctx, userID, req.ProfileUID)
+	chat, err := u.chats.CreateByUUID(chatViewerContext(ctx, userID), userID, req.ProfileUID)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "create chat", err)
+		report.Failure(ctx, "chat", "create chat", err)
 	}
 	return chat, err
 }
@@ -90,9 +89,9 @@ func (u *UseCase) List(
 	if err != nil {
 		return domain.ChatsResponse{}, err
 	}
-	response, err := u.chats.ListChats(ctx, userID, cursor, limit)
+	response, err := u.chats.ListChats(chatViewerContext(ctx, userID), userID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "list chats", err)
+		report.Failure(ctx, "chat", "list chats", err)
 	}
 	return response, err
 }
@@ -103,9 +102,45 @@ func (u *UseCase) ListByUID(ctx context.Context, sessionToken, csrfToken, cursor
 	if err != nil {
 		return domain.ChatsResponse{}, err
 	}
-	response, err := u.chats.ListChatsByUUID(ctx, userID, cursorUID, limit)
+	response, err := u.chats.ListChatsByUUID(chatViewerContext(ctx, userID), userID, cursorUID, limit)
 	if err != nil {
 		return domain.ChatsResponse{}, err
+	}
+	if stickers, ok := u.messages.(interface {
+		AttachMessageStickers(context.Context, []domain.Message) error
+	}); ok {
+		messages := make([]domain.Message, 0, len(response.Chats))
+		indexes := make([]int, 0, len(response.Chats))
+		for i := range response.Chats {
+			if response.Chats[i].LastMessage != nil {
+				messages = append(messages, *response.Chats[i].LastMessage)
+				indexes = append(indexes, i)
+			}
+		}
+		if err := stickers.AttachMessageStickers(ctx, messages); err != nil {
+			return domain.ChatsResponse{}, err
+		}
+		for i, index := range indexes {
+			response.Chats[index].LastMessage.Sticker = messages[i].Sticker
+		}
+	}
+	if files, ok := u.messages.(interface {
+		AttachMessageAttachments(context.Context, []domain.Message, int64) error
+	}); ok {
+		messages := make([]domain.Message, 0, len(response.Chats))
+		indexes := make([]int, 0, len(response.Chats))
+		for i := range response.Chats {
+			if response.Chats[i].LastMessage != nil {
+				messages = append(messages, *response.Chats[i].LastMessage)
+				indexes = append(indexes, i)
+			}
+		}
+		if err := files.AttachMessageAttachments(ctx, messages, userID); err != nil {
+			return domain.ChatsResponse{}, err
+		}
+		for i, index := range indexes {
+			response.Chats[index].LastMessage.Attachments = messages[i].Attachments
+		}
 	}
 	response.CursorUID = cursorUID
 	if len(response.Chats) > 0 {
@@ -128,12 +163,12 @@ func (u *UseCase) Messages(
 		return domain.MessagesResponse{}, err
 	}
 	if err := u.chats.IsParticipant(ctx, chatID, userID); err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "check chat participant", err)
+		report.Failure(ctx, "chat", "check chat participant", err)
 		return domain.MessagesResponse{}, err
 	}
 	response, err := u.messages.ListMessages(ctx, chatID, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "list messages", err)
+		report.Failure(ctx, "chat", "list messages", err)
 	}
 	return response, err
 }
@@ -151,6 +186,26 @@ func (u *UseCase) MessagesByUID(ctx context.Context, sessionToken, csrfToken, ch
 	if err != nil {
 		return domain.MessagesResponse{}, err
 	}
+	if files, ok := u.messages.(interface {
+		AttachMessageAttachments(context.Context, []domain.Message, int64) error
+	}); ok {
+		if err := files.AttachMessageAttachments(ctx, response.Messages, userID); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+		if err := files.AttachMessageAttachments(ctx, response.Parents, userID); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+	}
+	if stickers, ok := u.messages.(interface {
+		AttachMessageStickers(context.Context, []domain.Message) error
+	}); ok {
+		if err := stickers.AttachMessageStickers(ctx, response.Messages); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+		if err := stickers.AttachMessageStickers(ctx, response.Parents); err != nil {
+			return domain.MessagesResponse{}, err
+		}
+	}
 	return response, nil
 }
 
@@ -166,12 +221,12 @@ func (u *UseCase) Send(
 		return domain.Message{}, err
 	}
 	if req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "" {
-		return domain.Message{}, repository.ErrEmptyMessage
+		return domain.Message{}, domain.ErrEmptyMessage
 	}
 	if len([]rune(*req.MessageText)) > 256 {
-		return domain.Message{}, repository.ErrMessageTooLong
+		return domain.Message{}, domain.ErrMessageTooLong
 	}
-	message, err := u.messages.Create(ctx, repository.CreateMessageParams{
+	message, err := u.messages.Create(ctx, domain.CreateMessageParams{
 		ChatID:      req.ChatID,
 		AuthorID:    userID,
 		MessageText: req.MessageText,
@@ -179,7 +234,7 @@ func (u *UseCase) Send(
 		ReplyFrom:   req.ReplyFrom,
 	})
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "send message", err)
+		report.Failure(ctx, "chat", "send message", err)
 	}
 	return message, err
 }
@@ -190,13 +245,17 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 	if err != nil {
 		return domain.Message{}, err
 	}
-	if req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "" {
-		return domain.Message{}, repository.ErrEmptyMessage
+	if (req.MessageText == nil || strings.TrimSpace(*req.MessageText) == "") && len(req.AttachmentUIDs) == 0 && req.StickerUID == "" {
+		return domain.Message{}, domain.ErrEmptyMessage
 	}
-	if len([]rune(*req.MessageText)) > 256 {
-		return domain.Message{}, repository.ErrMessageTooLong
+	if req.MessageText != nil && len([]rune(*req.MessageText)) > 256 {
+		return domain.Message{}, domain.ErrMessageTooLong
 	}
-	params := repository.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText}
+	if req.MessageText == nil {
+		empty := ""
+		req.MessageText = &empty
+	}
+	params := domain.CreateMessageByUUIDParams{ChatUID: req.ChatUID, AuthorID: userID, MessageText: req.MessageText, AttachmentUIDs: req.AttachmentUIDs, StickerUID: req.StickerUID}
 	if req.RepostFromUID != nil {
 		params.RepostFromUID = *req.RepostFromUID
 	}
@@ -205,7 +264,16 @@ func (u *UseCase) SendByUID(ctx context.Context, sessionToken, csrfToken string,
 	}
 	message, err := u.messages.CreateByUUID(ctx, params)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "chat", "send message", err)
+		report.Failure(ctx, "chat", "send message", err)
 	}
 	return message, err
+}
+
+func chatViewerContext(ctx context.Context, id int64) context.Context {
+	viewer, ok := domain.PrivacyViewerFromContext(ctx)
+	if !ok {
+		return ctx
+	}
+	viewer.ID = id
+	return domain.WithPrivacyViewer(ctx, viewer)
 }

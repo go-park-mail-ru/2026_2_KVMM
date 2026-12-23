@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 
-	communityv1 "kvmm/api/gen/community/v1"
-	"kvmm/internal/domain"
-	"kvmm/internal/repository"
-
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	communityv1 "kvmm/api/gen/community/v1"
+	"kvmm/internal/domain"
 )
 
 type reader interface {
@@ -20,13 +19,13 @@ type reader interface {
 
 type Server struct {
 	communityv1.UnimplementedCommunityServiceServer
-	repository reader
+	directory reader
 }
 
-func NewServer(repo reader) *Server { return &Server{repository: repo} }
+func NewServer(repo reader) *Server { return &Server{directory: repo} }
 
 func (s *Server) GetCommunityIDByUID(ctx context.Context, req *communityv1.GetCommunityIDByUIDRequest) (*communityv1.GetCommunityIDByUIDResponse, error) {
-	id, err := s.repository.CommunityIDByUID(ctx, req.GetCommunityUid())
+	id, err := s.directory.CommunityIDByUID(ctx, req.GetCommunityUid())
 	if err != nil {
 		return nil, grpcError(err)
 	}
@@ -34,7 +33,7 @@ func (s *Server) GetCommunityIDByUID(ctx context.Context, req *communityv1.GetCo
 }
 
 func (s *Server) AuthorizePostWrite(ctx context.Context, req *communityv1.AuthorizePostWriteRequest) (*communityv1.AuthorizePostWriteResponse, error) {
-	id, name, err := s.repository.AuthorizePostWrite(ctx, req.GetProfileId(), req.GetCommunityUid())
+	id, name, err := s.directory.AuthorizePostWrite(ctx, req.GetProfileId(), req.GetCommunityUid())
 	if err != nil {
 		return nil, grpcError(err)
 	}
@@ -42,7 +41,7 @@ func (s *Server) AuthorizePostWrite(ctx context.Context, req *communityv1.Author
 }
 
 func (s *Server) GetCommunitiesByID(ctx context.Context, req *communityv1.GetCommunitiesByIDRequest) (*communityv1.GetCommunitiesByIDResponse, error) {
-	items, err := s.repository.ReadByIDs(ctx, req.GetCommunityIds())
+	items, err := s.directory.ReadByIDs(ctx, req.GetCommunityIds())
 	if err != nil {
 		return nil, grpcError(err)
 	}
@@ -64,9 +63,9 @@ func (s *Server) GetCommunitiesByID(ctx context.Context, req *communityv1.GetCom
 
 func grpcError(err error) error {
 	switch {
-	case errors.Is(err, repository.ErrCommunityNotFound):
+	case errors.Is(err, domain.ErrCommunityNotFound):
 		return status.Error(codes.NotFound, "community not found")
-	case errors.Is(err, repository.ErrCommunityForbidden):
+	case errors.Is(err, domain.ErrCommunityForbidden):
 		return status.Error(codes.PermissionDenied, "community post permission denied")
 	default:
 		return status.Error(codes.Internal, "community service failure")

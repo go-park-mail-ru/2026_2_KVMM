@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"kvmm/internal/domain"
 	"net/http"
 
 	"kvmm/internal/handler/helpers"
@@ -26,7 +27,7 @@ func (h *ChatHandler) List(w http.ResponseWriter, r *http.Request) {
 		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
 		return
 	}
-	response, err := h.useCase.ListByUID(r.Context(), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), cursor, limit)
+	response, err := h.useCase.ListByUID(domain.WithPrivacyViewer(r.Context(), domain.PrivacyViewer{Preview: r.URL.Query().Get("preview")}), helpers.SessionCookie(r), r.Header.Get("X-CSRF-Token"), cursor, limit)
 	if err != nil {
 		h.writeError(w, err)
 		return

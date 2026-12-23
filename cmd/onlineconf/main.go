@@ -11,6 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
+
 	onlineconfv1 "kvmm/api/gen/onlineconf/v1"
 	"kvmm/internal/authgrpc"
 	"kvmm/internal/config"
@@ -18,12 +21,11 @@ import (
 	"kvmm/internal/logging"
 	"kvmm/internal/onlineconfgrpc"
 	"kvmm/internal/repository"
+	"kvmm/internal/storage"
 	onlineconfusecase "kvmm/internal/usecase/onlineconf"
 	sessionusecase "kvmm/internal/usecase/session"
+	stickerusecase "kvmm/internal/usecase/sticker"
 	"kvmm/internal/usergrpc"
-
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
 )
 
 // main запускает сервис OnlineConf и подготавливает bootstrap-администратора.
@@ -112,9 +114,12 @@ func main() {
 		}
 	}()
 
+	stickerRepo := repository.NewStickerRepository(database)
+	adminHandler := onlineconfhandler.NewHandler(adminUseCase)
+	adminHandler.SetStickers(stickerusecase.NewAdministration(adminUseCase, stickerusecase.NewAdmin(stickerRepo, storage.StickerDirectory(cfg.Media.Dir)), stickerRepo))
 	server := &http.Server{
 		Addr:              cfg.OnlineConf.HTTPAddr,
-		Handler:           onlineconfhandler.NewRouter(onlineconfhandler.NewHandler(adminUseCase)),
+		Handler:           onlineconfhandler.NewRouter(adminHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

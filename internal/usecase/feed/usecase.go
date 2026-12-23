@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"kvmm/internal/domain"
-	"kvmm/internal/logging"
+	"kvmm/internal/usecase/report"
 	sessionusecase "kvmm/internal/usecase/session"
 )
 
@@ -44,7 +44,7 @@ func New(posts postRepository, sessions ...*sessionusecase.UseCase) *UseCase {
 func (u *UseCase) List(ctx context.Context, cursor int64, limit int) (domain.FeedResponse, error) {
 	posts, nextCursor, hasMore, err := u.posts.ReadFeedPosts(ctx, cursor, limit)
 	if err != nil {
-		logging.LogUseCaseErrorContext(ctx, "feed", "read feed posts", err)
+		report.Failure(ctx, "feed", "read feed posts", err)
 		return domain.FeedResponse{}, err
 	}
 	if err := u.attachPostStats(ctx, posts, 0); err != nil {
@@ -65,15 +65,20 @@ func (u *UseCase) List(ctx context.Context, cursor int64, limit int) (domain.Fee
 
 // ListByUID возвращает страницу ленты с UUID-курсором
 func (u *UseCase) ListByUID(ctx context.Context, cursorUID string, limit int, sessionToken ...string) (domain.FeedResponse, error) {
-	posts, nextUID, hasMore, err := u.posts.ReadFeedPostsByUUID(ctx, cursorUID, limit)
-	if err != nil {
-		return domain.FeedResponse{}, err
-	}
 	var viewerID int64
 	if u.sessions != nil && len(sessionToken) > 0 && sessionToken[0] != "" {
 		if id, _, readErr := u.sessions.Read(sessionToken[0]); readErr == nil {
 			viewerID = id
 		}
+	}
+	preview := ""
+	if len(sessionToken) > 1 {
+		preview = sessionToken[1]
+	}
+	ctx = domain.WithPrivacyViewer(ctx, domain.PrivacyViewer{ID: viewerID, Preview: preview})
+	posts, nextUID, hasMore, err := u.posts.ReadFeedPostsByUUID(ctx, cursorUID, limit)
+	if err != nil {
+		return domain.FeedResponse{}, err
 	}
 	if err := u.attachPostStats(ctx, posts, viewerID); err != nil {
 		return domain.FeedResponse{}, err
@@ -103,15 +108,23 @@ func (u *UseCase) readPostParents(ctx context.Context, posts []domain.Post, view
 
 // attachPostStats добавляет пакетные состояния лайков и репостов для зрителя.
 func (u *UseCase) attachPostStats(ctx context.Context, posts []domain.Post, viewerID int64) error {
+	if files, ok := u.posts.(interface {
+		AttachPostAttachments(context.Context, []domain.Post) error
+	}); ok {
+		if err := files.AttachPostAttachments(ctx, posts); err != nil {
+			return err
+		}
+	}
+
 	if likes, ok := u.posts.(likeStatsReader); ok {
 		if err := likes.AttachLikeStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "feed", "attach like stats", err)
+			report.Failure(ctx, "feed", "attach like stats", err)
 			return err
 		}
 	}
 	if reposts, ok := u.posts.(repostStatsReader); ok {
 		if err := reposts.AttachRepostStats(ctx, posts, viewerID); err != nil {
-			logging.LogUseCaseErrorContext(ctx, "feed", "attach repost stats", err)
+			report.Failure(ctx, "feed", "attach repost stats", err)
 			return err
 		}
 	}
