@@ -1,6 +1,7 @@
 package domain
 
 // SearchProfilesResponse описывает страницу результатов поиска пользователей
+//
 //easyjson:json
 type SearchProfilesResponse struct {
 	Query      string         `json:"query"`
@@ -12,6 +13,7 @@ type SearchProfilesResponse struct {
 }
 
 // SearchCommunitiesResponse описывает страницу результатов поиска сообществ
+//
 //easyjson:json
 type SearchCommunitiesResponse struct {
 	Query       string      `json:"query"`

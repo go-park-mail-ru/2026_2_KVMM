@@ -1,6 +1,7 @@
 package domain
 
 // AuthResponse — ответ после успешной регистрации/авторизации
+//
 //easyjson:json
 type AuthResponse struct {
 	Profile   Profile `json:"profile"`
@@ -15,12 +16,14 @@ type EmailCodeRequest struct {
 }
 
 // EmailCodeResponse — ответ после отправки кода на email
+//
 //easyjson:json
 type EmailCodeResponse struct {
 	Message string `json:"message" example:"verification code sent"`
 }
 
 // MeResponse — GET /api/auth/me
+//
 //easyjson:json
 type MeResponse struct {
 	Profile   Profile `json:"profile"`

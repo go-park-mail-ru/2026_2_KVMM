@@ -3,6 +3,7 @@ package domain
 import "time"
 
 // Comment — текстовый комментарий к публикации.
+//
 //easyjson:json
 type Comment struct {
 	Attachments []Attachment `json:"attachments,omitempty"`

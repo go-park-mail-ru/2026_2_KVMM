@@ -5,6 +5,7 @@ import "time"
 const MaxCommunityTopics = 20
 
 // Community описывает сообщество
+//
 //easyjson:json
 type Community struct {
 	ID               int64      `json:"-"`
@@ -19,6 +20,7 @@ type Community struct {
 }
 
 // CreateCommunityRequest содержит данные нового сообщества
+//
 //easyjson:json
 type CreateCommunityRequest struct {
 	Name string `json:"community_name" validate:"required,min=2,max=128"`
@@ -26,6 +28,7 @@ type CreateCommunityRequest struct {
 }
 
 // CommunityDetails содержит карточку и права текущего пользователя.
+//
 //easyjson:json
 type CommunityDetails struct {
 	Community
@@ -54,6 +57,7 @@ type CommunityMembersPage struct {
 
 // CommunityAdminsPage содержит назначенных администраторов сообщества.
 // Владелец не включается в этот список: он не является назначенным администратором.
+//
 //easyjson:json
 type CommunityAdminsPage struct {
 	Admins     []CommunityMember `json:"admins"`
@@ -64,6 +68,7 @@ type CommunityAdminsPage struct {
 }
 
 // UpdateCommunityRequest содержит изменяемые поля сообщества
+//
 //easyjson:json
 type UpdateCommunityRequest struct {
 	Name *string `json:"community_name,omitempty" validate:"omitempty,min=2,max=128"`
@@ -71,6 +76,7 @@ type UpdateCommunityRequest struct {
 }
 
 // CommunityPage содержит страницу сообществ
+//
 //easyjson:json
 type CommunityPage struct {
 	Communities []Community `json:"communities"`
@@ -81,6 +87,7 @@ type CommunityPage struct {
 }
 
 // CommunitySubscribersResponse содержит страницу активных участников сообщества.
+//
 //easyjson:json
 type CommunitySubscribersResponse struct {
 	Profiles     []ShortProfile `json:"profiles"`
@@ -92,6 +99,7 @@ type CommunitySubscribersResponse struct {
 }
 
 // CommunityTopic описывает одну тематику сообщества.
+//
 //easyjson:json
 type CommunityTopic struct {
 	UID       string    `json:"uid" example:"550e8400-e29b-41d4-a716-446655440000"`
@@ -100,6 +108,7 @@ type CommunityTopic struct {
 }
 
 // CommunityTopicsResponse содержит публичные тематики сообщества.
+//
 //easyjson:json
 type CommunityTopicsResponse struct {
 	CommunityUID string           `json:"community_uid"`
@@ -107,18 +116,21 @@ type CommunityTopicsResponse struct {
 }
 
 // CreateCommunityTopicRequest содержит новую тематику.
+//
 //easyjson:json
 type CreateCommunityTopicRequest struct {
 	Name string `json:"name" example:"Программирование"`
 }
 
 // AssignCommunityAdminRequest указывает UUID участника, которому назначают администратора
+//
 //easyjson:json
 type AssignCommunityAdminRequest struct {
 	ProfileUID string `json:"profile_uid" validate:"required"`
 }
 
 // CommunityPostsResponse содержит страницу публикаций сообщества
+//
 //easyjson:json
 type CommunityPostsResponse struct {
 	Posts        []Post `json:"posts"`
@@ -131,6 +143,7 @@ type CommunityPostsResponse struct {
 }
 
 // CommunityPostRequest содержит данные публикации сообщества
+//
 //easyjson:json
 type CommunityPostRequest struct {
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
@@ -139,6 +152,7 @@ type CommunityPostRequest struct {
 }
 
 // SuggestCommunityPostRequest содержит публикацию, предложенную пользователем сообществу.
+//
 //easyjson:json
 type SuggestCommunityPostRequest struct {
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
@@ -147,6 +161,7 @@ type SuggestCommunityPostRequest struct {
 }
 
 // CommunityPostSuggestionsResponse содержит ожидающие решения публикации сообщества.
+//
 //easyjson:json
 type CommunityPostSuggestionsResponse struct {
 	Posts        []Post `json:"posts"`
@@ -158,6 +173,7 @@ type CommunityPostSuggestionsResponse struct {
 }
 
 // UpdateCommunityPostRequest содержит UUID публикации и её новый текст
+//
 //easyjson:json
 type UpdateCommunityPostRequest struct {
 	AttachmentUIDs []string `json:"attachment_uids,omitempty"`
