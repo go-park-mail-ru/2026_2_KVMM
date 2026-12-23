@@ -13,20 +13,13 @@ import (
 // @Tags relationships
 // @Security SessionCookie
 // @Produce json
-// @Param cursor query string false "UUID последнего профиля предыдущей страницы"
-// @Param limit query int false "Размер страницы (максимум 10)" default(10) maximum(10)
 // @Success 200 {object} domain.RelationshipSuggestionsResponse
 // @Failure 400 {object} domain.ErrorResponse
 // @Failure 401 {object} domain.ErrorResponse
 // @Failure 500 {object} domain.ErrorResponse
 // @Router /api/relationships/suggestions [get]
 func (h *FriendsHandler) Suggestions(w http.ResponseWriter, r *http.Request) {
-	cursor, limit, err := helpers.UUIDPagination(r, 10)
-	if err != nil {
-		helpers.WriteError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
-		return
-	}
-	response, err := h.useCase.Suggestions(viewerContext(r), helpers.SessionCookie(r), cursor, limit)
+	response, err := h.useCase.Suggestions(viewerContext(r), helpers.SessionCookie(r))
 	if err != nil {
 		h.writeError(w, err)
 		return

@@ -292,14 +292,6 @@ func easyjsonC0edf306DecodeKvmmInternalDomain2(in *jlexer.Lexer, out *Relationsh
 				}
 				in.Delim(']')
 			}
-		case "cursor":
-			out.Cursor = string(in.String())
-		case "limit":
-			out.Limit = int(in.Int())
-		case "has_more":
-			out.HasMore = bool(in.Bool())
-		case "next_cursor":
-			out.NextCursor = string(in.String())
 		default:
 			in.AddError(&jlexer.LexerError{
 				Offset: in.GetPos(),
@@ -333,26 +325,6 @@ func easyjsonC0edf306EncodeKvmmInternalDomain2(out *jwriter.Writer, in Relations
 			}
 			out.RawByte(']')
 		}
-	}
-	if in.Cursor != "" {
-		const prefix string = ",\"cursor\":"
-		out.RawString(prefix)
-		out.String(string(in.Cursor))
-	}
-	{
-		const prefix string = ",\"limit\":"
-		out.RawString(prefix)
-		out.Int(int(in.Limit))
-	}
-	{
-		const prefix string = ",\"has_more\":"
-		out.RawString(prefix)
-		out.Bool(bool(in.HasMore))
-	}
-	if in.NextCursor != "" {
-		const prefix string = ",\"next_cursor\":"
-		out.RawString(prefix)
-		out.String(string(in.NextCursor))
 	}
 	out.RawByte('}')
 }

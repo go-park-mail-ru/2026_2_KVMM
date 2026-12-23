@@ -24,7 +24,7 @@ type relationshipRepository interface {
 	List(context.Context, int64, domain.ListRelationshipsRequest) (domain.RelationshipsResponse, error)
 	Requests(context.Context, int64, string, string, int) (domain.RelationshipsResponse, error)
 	Types(context.Context, int64) (domain.RelationshipTypes, error)
-	Suggestions(context.Context, int64, string, int) (domain.RelationshipSuggestionsResponse, error)
+	Suggestions(context.Context, int64) (domain.RelationshipSuggestionsResponse, error)
 	Accept(context.Context, int64, domain.AcceptRelationshipRequest) (domain.ProfileRelationship, error)
 	Cancel(context.Context, int64, domain.CancleRelationshipRequest) (domain.ProfileRelationship, error)
 }
@@ -140,17 +140,12 @@ func (u *UseCase) Requests(
 }
 
 // Suggestions возвращает друзей друзей, отсортированных по числу общих связей
-func (u *UseCase) Suggestions(
-	ctx context.Context,
-	sessionToken string,
-	cursor string,
-	limit int,
-) (domain.RelationshipSuggestionsResponse, error) {
+func (u *UseCase) Suggestions(ctx context.Context, sessionToken string) (domain.RelationshipSuggestionsResponse, error) {
 	userID, _, err := u.sessions.Read(sessionToken)
 	if err != nil {
 		return domain.RelationshipSuggestionsResponse{}, err
 	}
-	response, err := u.relationships.Suggestions(withViewer(ctx, userID), userID, cursor, limit)
+	response, err := u.relationships.Suggestions(withViewer(ctx, userID), userID)
 	if err != nil {
 		report.Failure(ctx, "relationship", "list relationship suggestions", err)
 	}

@@ -89,11 +89,7 @@ type RelationshipSuggestion struct {
 //
 //easyjson:json
 type RelationshipSuggestionsResponse struct {
-	Profiles   []RelationshipSuggestion `json:"profiles"`
-	Cursor     string                   `json:"cursor,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
-	Limit      int                      `json:"limit" example:"10"`
-	HasMore    bool                     `json:"has_more" example:"true"`
-	NextCursor string                   `json:"next_cursor,omitempty" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Profiles []RelationshipSuggestion `json:"profiles"`
 }
 
 // RelationshipTypes — типы отношений пользователя

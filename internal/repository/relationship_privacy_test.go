@@ -11,16 +11,18 @@ import (
 	"kvmm/internal/domain"
 )
 
+func suggestionRows(id, count int64, visibility map[string]string) *pgxmock.Rows {
+	return pgxmock.NewRows([]string{"id", "uid", "nickname", "name", "surname", "patronymic", "avatar", "count", "friend", "visibility"}).AddRow(id, pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, "user", "User", "Example", nil, nil, count, false, visibility)
+}
+
 func TestRelationshipSuggestionsHidePrivateFields(t *testing.T) {
 	pool := newMockPool(t)
-	pool.ExpectQuery(queryPattern(myConnectionsQuery)).WithArgs(int64(1)).WillReturnRows(pgxmock.NewRows([]string{"profile_id"}).AddRow(2))
-	pool.ExpectQuery(queryPattern(suggestionCandidatesQuery)).WithArgs(pgxmock.AnyArg()).WillReturnRows(pgxmock.NewRows([]string{"profile_id", "common_count"}).AddRow(3, 2))
-	pool.ExpectQuery(queryPattern(shortProfilesQuery)).WithArgs(pgxmock.AnyArg()).WillReturnRows(shortProfileRows(3))
-	pool.ExpectQuery(queryPattern(directRelationshipProfilesQuery)).WithArgs(int64(1), pgxmock.AnyArg()).WillReturnRows(pgxmock.NewRows([]string{"profile_id"}))
-	uid := uuidString(pgtype.UUID{Bytes: [16]byte{1}, Valid: true})
-	pool.ExpectQuery("SELECT p.uid::text").WithArgs(int64(1), []string{uid}).WillReturnRows(pgxmock.NewRows([]string{"uid", "owner", "friend", "blocked", "mine", "nickname", "age", "visibility"}).AddRow(uid, false, false, false, false, "user", nil, map[string]string{"friends": "self", "profile_name": "self"}))
+	pool.ExpectBegin()
+	pool.ExpectExec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").WillReturnResult(pgxmock.NewResult("SET", 0))
+	pool.ExpectQuery(queryPattern(suggestionCandidatesQuery)).WithArgs(int64(1)).WillReturnRows(suggestionRows(3, 2, map[string]string{"friends": "self", "profile_name": "self"}))
+	pool.ExpectCommit()
 	ctx := domain.WithPrivacyViewer(context.Background(), domain.PrivacyViewer{ID: 1})
-	page, err := NewRelationshipRepository(pool).Suggestions(ctx, 1, "", 10)
+	page, err := NewRelationshipRepository(pool).Suggestions(ctx, 1)
 	if err != nil || len(page.Profiles) != 1 || page.Profiles[0].CommonCount != nil || page.Profiles[0].Profile.ProfileName != nil {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}

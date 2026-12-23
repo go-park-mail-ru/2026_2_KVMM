@@ -162,18 +162,18 @@ func (mr *MockrelationshipRepositoryMockRecorder) Requests(arg0, arg1, arg2, arg
 }
 
 // Suggestions mocks base method.
-func (m *MockrelationshipRepository) Suggestions(arg0 context.Context, arg1 int64, arg2 string, arg3 int) (domain.RelationshipSuggestionsResponse, error) {
+func (m *MockrelationshipRepository) Suggestions(arg0 context.Context, arg1 int64) (domain.RelationshipSuggestionsResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Suggestions", arg0, arg1, arg2, arg3)
+	ret := m.ctrl.Call(m, "Suggestions", arg0, arg1)
 	ret0, _ := ret[0].(domain.RelationshipSuggestionsResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Suggestions indicates an expected call of Suggestions.
-func (mr *MockrelationshipRepositoryMockRecorder) Suggestions(arg0, arg1, arg2, arg3 any) *gomock.Call {
+func (mr *MockrelationshipRepositoryMockRecorder) Suggestions(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Suggestions", reflect.TypeOf((*MockrelationshipRepository)(nil).Suggestions), arg0, arg1, arg2, arg3)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Suggestions", reflect.TypeOf((*MockrelationshipRepository)(nil).Suggestions), arg0, arg1)
 }
 
 // Types mocks base method.

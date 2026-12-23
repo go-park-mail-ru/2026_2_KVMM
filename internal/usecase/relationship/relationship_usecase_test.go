@@ -28,7 +28,7 @@ func TestRelationshipUseCaseMethods(t *testing.T) {
 	relationships.EXPECT().List(gomock.Any(), int64(7), gomock.Any()).Return(domain.RelationshipsResponse{}, nil)
 	relationships.EXPECT().Types(ctx, int64(7)).Return(domain.RelationshipTypes{}, nil)
 	relationships.EXPECT().Requests(gomock.Any(), int64(7), "friendship", "", 10).Return(domain.RelationshipsResponse{}, nil)
-	relationships.EXPECT().Suggestions(gomock.Any(), int64(7), "", 10).Return(domain.RelationshipSuggestionsResponse{}, nil)
+	relationships.EXPECT().Suggestions(gomock.Any(), int64(7)).Return(domain.RelationshipSuggestionsResponse{}, nil)
 	relationships.EXPECT().Accept(gomock.Any(), int64(7), gomock.Any()).Return(relationship, nil)
 	relationships.EXPECT().Cancel(gomock.Any(), int64(7), gomock.Any()).Return(relationship, nil)
 
@@ -44,7 +44,7 @@ func TestRelationshipUseCaseMethods(t *testing.T) {
 	if _, err := useCase.Requests(ctx, "session", "friendship", "", 10); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := useCase.Suggestions(ctx, "session", "", 10); err != nil {
+	if _, err := useCase.Suggestions(ctx, "session"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := useCase.Accept(ctx, "session", "csrf", domain.AcceptRelationshipRequest{RelationshipsType: domain.RelationshipTypeFriendship}); err != nil {

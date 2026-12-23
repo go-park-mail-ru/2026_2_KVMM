@@ -42,7 +42,7 @@ func TestRelationshipHandlers(t *testing.T) {
 	relationships.EXPECT().List(ctx, int64(7), gomock.Any()).Return(domain.RelationshipsResponse{}, nil)
 	relationships.EXPECT().Types(ctx, int64(7)).Return(domain.RelationshipTypes{}, nil)
 	relationships.EXPECT().Requests(ctx, int64(7), "", "", 10).Return(domain.RelationshipsResponse{}, nil)
-	relationships.EXPECT().Suggestions(ctx, int64(7), "", 10).Return(domain.RelationshipSuggestionsResponse{}, nil)
+	relationships.EXPECT().Suggestions(ctx, int64(7)).Return(domain.RelationshipSuggestionsResponse{}, nil)
 	relationships.EXPECT().AcceptByUUID(ctx, int64(7), "550e8400-e29b-41d4-a716-446655440000", "friendship").Return(domain.ProfileRelationship{}, nil)
 	relationships.EXPECT().CancelByUUID(ctx, int64(7), "550e8400-e29b-41d4-a716-446655440000", "friendship").Return(domain.ProfileRelationship{}, nil)
 	relationships.EXPECT().CreateByUUID(ctx, int64(7), "550e8400-e29b-41d4-a716-446655440000", "friendship").Return(domain.ProfileRelationship{}, nil)

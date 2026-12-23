@@ -121,22 +121,14 @@ func TestRelationshipRepositorySuggestionsAndActions(t *testing.T) {
 	mock := newMockPool(t)
 	repository := NewRelationshipRepository(mock)
 
-	if _, err := repository.Suggestions(ctx, 0, "", 10); !errors.Is(err, ErrProfileNotFound) {
+	if _, err := repository.Suggestions(ctx, 0); !errors.Is(err, ErrProfileNotFound) {
 		t.Fatalf("Suggestions(invalid) error = %v", err)
 	}
-	mock.ExpectQuery(queryPattern(myConnectionsQuery)).
-		WithArgs(int64(1)).
-		WillReturnRows(pgxmock.NewRows([]string{"profile_id"}).AddRow(2))
-	mock.ExpectQuery(queryPattern(suggestionCandidatesQuery)).
-		WithArgs(pgxmock.AnyArg()).
-		WillReturnRows(pgxmock.NewRows([]string{"profile_id", "common_count"}).AddRow(3, 2))
-	mock.ExpectQuery(queryPattern(shortProfilesQuery)).
-		WithArgs(pgxmock.AnyArg()).
-		WillReturnRows(shortProfileRows(3))
-	mock.ExpectQuery(queryPattern(directRelationshipProfilesQuery)).
-		WithArgs(int64(1), pgxmock.AnyArg()).
-		WillReturnRows(pgxmock.NewRows([]string{"profile_id"}))
-	suggestions, err := repository.Suggestions(ctx, 1, "", 10)
+	mock.ExpectBegin()
+	mock.ExpectExec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").WillReturnResult(pgxmock.NewResult("SET", 0))
+	mock.ExpectQuery(queryPattern(suggestionCandidatesQuery)).WithArgs(int64(1)).WillReturnRows(suggestionRows(3, 2, map[string]string{}))
+	mock.ExpectCommit()
+	suggestions, err := repository.Suggestions(ctx, 1)
 	if err != nil || len(suggestions.Profiles) != 1 || (suggestions.Profiles[0].CommonCount == nil || *suggestions.Profiles[0].CommonCount != 2) {
 		t.Fatalf("Suggestions() = %+v, %v", suggestions, err)
 	}
@@ -180,10 +172,6 @@ func TestRelationshipHelpers(t *testing.T) {
 	page, next, more = paginateRelationships(append(items, domain.ProfileRelationship{ProfileIDMaster: 1, ProfileIDSlave: 3, Profile: domain.ShortProfile{UID: "two"}}), 1)
 	if len(page) != 1 || next != "one" || !more {
 		t.Fatal("relationship pagination with next page is incorrect")
-	}
-	suggestions := []domain.RelationshipSuggestion{{Profile: domain.ShortProfile{UID: "one"}}, {Profile: domain.ShortProfile{UID: "two"}}}
-	if len(suggestionPage(suggestions, "one", 1)) != 1 || len(suggestionPage(suggestions, "missing", 1)) != 0 {
-		t.Fatal("suggestion page is incorrect")
 	}
 	if minID(2, 1) != 1 || maxID(1, 2) != 2 {
 		t.Fatal("minID/maxID is incorrect")

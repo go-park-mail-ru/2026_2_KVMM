@@ -350,6 +350,12 @@
                         "example": "/api/media/avatar1.png",
                         "type": "string"
                     },
+                    "blocked_by_me": {
+                        "type": "boolean"
+                    },
+                    "interaction_disabled": {
+                        "type": "boolean"
+                    },
                     "nickname": {
                         "example": "ivan_petrov",
                         "type": "string"
@@ -942,6 +948,9 @@
                         "example": "550e8400-e29b-41d4-a716-446655440000",
                         "type": "string"
                     },
+                    "saved_post": {
+                        "$ref": "#/components/schemas/domain.SavedPost"
+                    },
                     "sticker": {
                         "$ref": "#/components/schemas/domain.Sticker"
                     },
@@ -1255,6 +1264,9 @@
             },
             "domain.Profile": {
                 "properties": {
+                    "age": {
+                        "type": "integer"
+                    },
                     "avatar_urls": {
                         "example": [
                             "/api/media/avatar1.png"
@@ -1272,6 +1284,9 @@
                     "birthday": {
                         "example": "2000-05-14T00:00:00Z",
                         "type": "string"
+                    },
+                    "blocked_by_me": {
+                        "type": "boolean"
                     },
                     "city": {
                         "example": "Москва",
@@ -1295,6 +1310,9 @@
                     "gender": {
                         "$ref": "#/components/schemas/domain.Gender",
                         "example": "male"
+                    },
+                    "interaction_disabled": {
+                        "type": "boolean"
                     },
                     "nickname": {
                         "example": "ivan_petrov",
@@ -1480,22 +1498,6 @@
             },
             "domain.RelationshipSuggestionsResponse": {
                 "properties": {
-                    "cursor": {
-                        "example": "550e8400-e29b-41d4-a716-446655440000",
-                        "type": "string"
-                    },
-                    "has_more": {
-                        "example": true,
-                        "type": "boolean"
-                    },
-                    "limit": {
-                        "example": 10,
-                        "type": "integer"
-                    },
-                    "next_cursor": {
-                        "example": "550e8400-e29b-41d4-a716-446655440000",
-                        "type": "string"
-                    },
                     "profiles": {
                         "items": {
                             "$ref": "#/components/schemas/domain.RelationshipSuggestion"
@@ -1589,6 +1591,30 @@
                 },
                 "type": "object"
             },
+            "domain.SavedPost": {
+                "properties": {
+                    "community": {
+                        "type": "string"
+                    },
+                    "files": {
+                        "items": {
+                            "$ref": "#/components/schemas/domain.Attachment"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "profile": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "uid": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "domain.SearchCommunitiesResponse": {
                 "properties": {
                     "communities": {
@@ -1674,8 +1700,7 @@
                     }
                 },
                 "required": [
-                    "chat_uid",
-                    "message_text"
+                    "chat_uid"
                 ],
                 "type": "object"
             },
@@ -1692,6 +1717,12 @@
                     "avatar_url": {
                         "example": "/api/media/avatar1.png",
                         "type": "string"
+                    },
+                    "blocked_by_me": {
+                        "type": "boolean"
+                    },
+                    "interaction_disabled": {
+                        "type": "boolean"
                     },
                     "nickname": {
                         "example": "ivan_petrov",
@@ -8368,26 +8399,6 @@
         "/api/relationships/suggestions": {
             "get": {
                 "description": "Возвращает список профилей, которым текущий пользователь может имень связь.",
-                "parameters": [
-                    {
-                        "description": "UUID последнего профиля предыдущей страницы",
-                        "in": "query",
-                        "name": "cursor",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "description": "Размер страницы (максимум 10)",
-                        "in": "query",
-                        "name": "limit",
-                        "schema": {
-                            "default": 10,
-                            "maximum": 10,
-                            "type": "integer"
-                        }
-                    }
-                ],
                 "responses": {
                     "200": {
                         "content": {
