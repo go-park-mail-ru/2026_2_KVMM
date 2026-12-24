@@ -3,8 +3,10 @@ package chat
 import (
 	"net/http"
 
+	"go.uber.org/zap"
 	"kvmm/internal/domain"
 	"kvmm/internal/handler/helpers"
+	"kvmm/internal/logging"
 )
 
 // Create создаёт чат с указанным пользователем
@@ -40,6 +42,12 @@ func (h *ChatHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.writeError(w, err)
 		return
+	}
+	participants, err := h.useCase.ActiveParticipantIDs(r.Context(), chat.ID)
+	if err != nil {
+		logging.Logger().Warn("chat subscriptions update failed", zap.Error(err))
+	} else {
+		h.hub.subscribeParticipants(chat.ID, chat.UID, participants)
 	}
 	helpers.WriteJSON(w, http.StatusCreated, chat)
 }

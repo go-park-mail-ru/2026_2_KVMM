@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"kvmm/perf_test/progress"
+	"kvmm/db/perf_test/progress"
 )
 
 type session struct{ cookie, csrf string }

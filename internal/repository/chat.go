@@ -90,6 +90,9 @@ const listChatsQuery = `
 	JOIN chat_profile cp ON cp.chat_id = c.id
 	WHERE cp.profile_id = $1
 		AND cp.deleted_at IS NULL
+		AND (c.saved_owner_id = $1 OR EXISTS (
+			SELECT 1 FROM message m WHERE m.chat_id = c.id AND m.deleted_at IS NULL
+		))
 		AND ($2 = 0 OR c.id < $2)
 	ORDER BY c.id DESC
 	LIMIT $3`
@@ -100,11 +103,22 @@ const listChatsByUUIDQuery = `
 	JOIN chat_profile cp ON cp.chat_id = c.id
 	WHERE cp.profile_id = $1
 		AND cp.deleted_at IS NULL
+		AND (c.saved_owner_id = $1 OR EXISTS (
+			SELECT 1 FROM message m WHERE m.chat_id = c.id AND m.deleted_at IS NULL
+		))
 		AND ($2 = '' OR c.id < (
 			SELECT id FROM chat WHERE uid = NULLIF($2, '')::uuid
 		))
 	ORDER BY c.id DESC
 	LIMIT $3`
+
+// listSubscriptionChatsQuery включает пустые чаты для WebSocket-подписок.
+const listSubscriptionChatsQuery = `
+ SELECT c.id, c.uid, c.created_at FROM chat c
+ JOIN chat_profile cp ON cp.chat_id = c.id
+ WHERE cp.profile_id = $1 AND cp.deleted_at IS NULL
+ AND ($2 = '' OR c.id < (SELECT id FROM chat WHERE uid = NULLIF($2, '')::uuid))
+ ORDER BY c.id DESC LIMIT $3`
 
 const checkParticipantByUUIDQuery = `
 	SELECT EXISTS (
@@ -324,6 +338,77 @@ func (r *ChatRepository) ListChatsByUUID(ctx context.Context, profileID int64, c
 		}
 	}
 	return response, nil
+}
+
+// ListSubscriptionChats возвращает все активные чаты для подписки WebSocket.
+func (r *ChatRepository) ListSubscriptionChats(ctx context.Context, profileID int64, cursor string, limit int) (domain.ChatsResponse, error) {
+	limit = normalizeLimit(limit, 100)
+	rows, err := r.pool.Query(ctx, listSubscriptionChatsQuery, profileID, cursor, limit+1)
+	if err != nil {
+		return domain.ChatsResponse{}, err
+	}
+	defer rows.Close()
+	response := domain.ChatsResponse{Chats: make([]domain.Chat, 0), Limit: limit, CursorUID: cursor}
+	for rows.Next() {
+		var chat domain.Chat
+		var uid pgtype.UUID
+		if err := rows.Scan(&chat.ID, &uid, &chat.CreatedAt); err != nil {
+			return domain.ChatsResponse{}, err
+		}
+		chat.UID = uuidString(uid)
+		response.Chats = append(response.Chats, chat)
+	}
+	if err := rows.Err(); err != nil {
+		return domain.ChatsResponse{}, err
+	}
+	response.HasMore = len(response.Chats) > limit
+	if response.HasMore {
+		response.Chats = response.Chats[:limit]
+	}
+	if len(response.Chats) > 0 {
+		response.NextCursorUID = response.Chats[len(response.Chats)-1].UID
+	}
+	return response, nil
+}
+
+// ActiveParticipantIDs возвращает активных участников чата.
+func (r *ChatRepository) ActiveParticipantIDs(ctx context.Context, chatID int64) ([]int64, error) {
+	const query = `SELECT profile_id FROM chat_profile WHERE chat_id=$1 AND deleted_at IS NULL`
+	rows, err := r.pool.Query(ctx, query, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]int64, 0, 2)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ReadChatByUID возвращает чат только его активному участнику.
+func (r *ChatRepository) ReadChatByUID(ctx context.Context, profileID int64, uid string) (domain.Chat, error) {
+	const query = `SELECT c.id, c.uid, c.created_at FROM chat c JOIN chat_profile cp ON cp.chat_id=c.id WHERE c.uid=$1::uuid AND cp.profile_id=$2 AND cp.deleted_at IS NULL`
+	var chat domain.Chat
+	var chatUID pgtype.UUID
+	err := r.pool.QueryRow(ctx, query, uid, profileID).Scan(&chat.ID, &chatUID, &chat.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Chat{}, ErrChatNotFound
+	}
+	if err != nil {
+		return domain.Chat{}, err
+	}
+	chat.UID = uuidString(chatUID)
+	participants, err := r.readParticipantsBatch(ctx, []int64{chat.ID}, profileID)
+	if err != nil {
+		return domain.Chat{}, err
+	}
+	chat.Participants = participants[chat.ID]
+	return chat, nil
 }
 
 // IsParticipantByUUID проверяет участие пользователя в чате по UUID чата.

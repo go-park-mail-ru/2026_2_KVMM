@@ -19,9 +19,12 @@ var (
 )
 
 type chatRepository interface {
+	ActiveParticipantIDs(context.Context, int64) ([]int64, error)
+	ReadChatByUID(context.Context, int64, string) (domain.Chat, error)
 	Create(context.Context, int64, int64) (domain.Chat, error)
 	CreateByUUID(context.Context, int64, string) (domain.Chat, error)
 	ListChatsByUUID(context.Context, int64, string, int) (domain.ChatsResponse, error)
+	ListSubscriptionChats(context.Context, int64, string, int) (domain.ChatsResponse, error)
 	IsParticipantByUUID(context.Context, string, int64) error
 	ListChats(context.Context, int64, int64, int) (domain.ChatsResponse, error)
 	IsParticipant(context.Context, int64, int64) error
@@ -94,6 +97,29 @@ func (u *UseCase) List(
 		report.Failure(ctx, "chat", "list chats", err)
 	}
 	return response, err
+}
+
+// ActiveParticipantIDs возвращает активных участников существующего чата.
+func (u *UseCase) ActiveParticipantIDs(ctx context.Context, chatID int64) ([]int64, error) {
+	return u.chats.ActiveParticipantIDs(ctx, chatID)
+}
+
+// ReadByUID возвращает сведения о чате текущего участника.
+func (u *UseCase) ReadByUID(ctx context.Context, sessionToken, csrfToken, uid string) (domain.Chat, error) {
+	userID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return domain.Chat{}, err
+	}
+	return u.chats.ReadChatByUID(chatViewerContext(ctx, userID), userID, uid)
+}
+
+// ListForSubscription возвращает все чаты участника для WebSocket.
+func (u *UseCase) ListForSubscription(ctx context.Context, sessionToken, csrfToken, cursor string, limit int) (domain.ChatsResponse, error) {
+	userID, err := u.sessions.Authorize(sessionToken, csrfToken)
+	if err != nil {
+		return domain.ChatsResponse{}, err
+	}
+	return u.chats.ListSubscriptionChats(ctx, userID, cursor, limit)
 }
 
 // ListByUID возвращает чаты с UUID/курсором

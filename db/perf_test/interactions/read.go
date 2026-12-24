@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"kvmm/perf_test/progress"
+	"kvmm/db/perf_test/progress"
 )
 
 type readLatency struct {
