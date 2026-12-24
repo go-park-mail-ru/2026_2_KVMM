@@ -31,8 +31,9 @@ type adminUseCase interface {
 
 // Handler обрабатывает HTTP-запросы административной панели OnlineConf.
 type Handler struct {
-	useCase  adminUseCase
-	stickers *stickerusecase.Administration
+	presentation *presentationHandler
+	useCase      adminUseCase
+	stickers     *stickerusecase.Administration
 }
 
 // NewHandler создаёт HTTP-обработчик административного API OnlineConf.
@@ -44,6 +45,10 @@ func NewHandler(useCase adminUseCase) *Handler {
 func NewRouter(handler *Handler) http.Handler {
 	router := mux.NewRouter()
 	router.Use(metrics.RouteMiddleware)
+	if handler.presentation != nil {
+		router.HandleFunc("/api/onlineconf/admin/presentation", handler.Presentation).Methods("GET", "POST")
+		router.HandleFunc("/api/onlineconf/admin/presentation/ws", handler.Stream).Methods("GET")
+	}
 	router.Handle("/metrics", metrics.Handler()).Methods(http.MethodGet)
 	router.HandleFunc("/health", Health).Methods(http.MethodGet)
 	router.HandleFunc("/internal/onlineconf/admin/access", handler.Access).Methods(http.MethodGet)

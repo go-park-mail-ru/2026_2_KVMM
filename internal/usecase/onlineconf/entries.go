@@ -269,6 +269,9 @@ func (u *AdminUseCase) UpdateEntry(
 		return domain.OnlineConfEntry{}, err
 	}
 
+	if entry.Scope == domain.OnlineConfScopeFrontend && entry.Name == "demo_feed" && (req.Rollout != nil && *req.Rollout != 0 || req.Include != nil && len(*req.Include) > 1 || req.Exclude != nil && len(*req.Exclude) > 0) {
+		return domain.OnlineConfEntry{}, fmt.Errorf("%w: demo_feed requires 0%% rollout and at most one included profile", ErrInvalidEntry)
+	}
 	params := domain.UpdateOnlineConfEntryParams{
 		Value:              req.Value,
 		Rollout:            req.Rollout,
@@ -361,6 +364,9 @@ func validateNewEntry(req domain.CreateOnlineConfEntryRequest) error {
 		return fmt.Errorf("%w: unknown scope", ErrInvalidEntry)
 	}
 	name := strings.TrimSpace(req.Name)
+	if req.Scope == domain.OnlineConfScopeFrontend && name == "demo_feed" && (req.Kind != domain.OnlineConfEntryFlag || req.Rollout == nil || *req.Rollout != 0 || len(req.Include) > 1 || len(req.Exclude) > 0) {
+		return fmt.Errorf("%w: demo_feed requires 0%% rollout and at most one included profile", ErrInvalidEntry)
+	}
 	if !onlineConfNamePattern.MatchString(name) {
 		return fmt.Errorf("%w: name must contain lowercase latin letters, digits and _", ErrInvalidEntry)
 	}

@@ -30,6 +30,15 @@ func New(fetch func(context.Context, domain.OnlineConfScope) (domain.OnlineConfS
 	return &Cache{fetch: fetch}
 }
 
+func (c *Cache) Presentation(userID int64) bool {
+	current := c.current.Load()
+	if current == nil || userID <= 0 {
+		return false
+	}
+	f := current.frontend.Flags["demo_feed"]
+	return f.Rollout == 0 && len(f.IncludeIDs) == 1 && f.IncludeIDs[0] == userID
+}
+
 func (c *Cache) Values(userID int64) Values {
 	return c.current.Load().values(userID)
 }
