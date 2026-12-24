@@ -72,6 +72,17 @@ func (h *chatHub) remove(client *chatClient) {
 	}
 }
 
+// subscribeParticipants подписывает открытые соединения активных участников.
+func (h *chatHub) subscribeParticipants(chatID int64, uid string, participants []int64) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for _, id := range participants {
+		for client := range h.users[id] {
+			client.subscribeUID(uid, chatID)
+		}
+	}
+}
+
 // broadcast отправляет событие подписанным на чат пользователям
 func (h *chatHub) broadcast(chatID int64, event domain.ChatWebSocketEvent) error {
 	payload, err := json.Marshal(event)
@@ -275,7 +286,7 @@ func (h *ChatHandler) subscribeAllChats(
 	cursor := ""
 	chatUIDs := make([]string, 0)
 	for {
-		response, err := h.useCase.ListByUID(
+		response, err := h.useCase.ListForSubscription(
 			r.Context(),
 			sessionToken,
 			csrfToken,
@@ -340,6 +351,13 @@ func (h *ChatHandler) sendMessage(
 	message, err := h.useCase.SendByUID(r.Context(), sessionToken, csrfToken, sendRequest)
 	if err != nil {
 		return h.writeWebSocketError(client, request.ChatUID, err)
+	}
+
+	participants, err := h.useCase.ActiveParticipantIDs(r.Context(), chatID)
+	if err != nil {
+		logging.Logger().Warn("chat subscriptions update failed", zap.Error(err))
+	} else {
+		h.hub.subscribeParticipants(chatID, request.ChatUID, participants)
 	}
 
 	if err := h.hub.broadcast(chatID, domain.ChatWebSocketEvent{

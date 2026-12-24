@@ -12,7 +12,6 @@ package chatmock
 import (
 	context "context"
 	domain "kvmm/internal/domain"
-	repository "kvmm/internal/repository"
 	reflect "reflect"
 
 	gomock "go.uber.org/mock/gomock"
@@ -40,6 +39,21 @@ func NewMockchatRepository(ctrl *gomock.Controller) *MockchatRepository {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockchatRepository) EXPECT() *MockchatRepositoryMockRecorder {
 	return m.recorder
+}
+
+// ActiveParticipantIDs mocks base method.
+func (m *MockchatRepository) ActiveParticipantIDs(arg0 context.Context, arg1 int64) ([]int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ActiveParticipantIDs", arg0, arg1)
+	ret0, _ := ret[0].([]int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ActiveParticipantIDs indicates an expected call of ActiveParticipantIDs.
+func (mr *MockchatRepositoryMockRecorder) ActiveParticipantIDs(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ActiveParticipantIDs", reflect.TypeOf((*MockchatRepository)(nil).ActiveParticipantIDs), arg0, arg1)
 }
 
 // Create mocks base method.
@@ -130,6 +144,36 @@ func (mr *MockchatRepositoryMockRecorder) ListChatsByUUID(arg0, arg1, arg2, arg3
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChatsByUUID", reflect.TypeOf((*MockchatRepository)(nil).ListChatsByUUID), arg0, arg1, arg2, arg3)
 }
 
+// ListSubscriptionChats mocks base method.
+func (m *MockchatRepository) ListSubscriptionChats(arg0 context.Context, arg1 int64, arg2 string, arg3 int) (domain.ChatsResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListSubscriptionChats", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].(domain.ChatsResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListSubscriptionChats indicates an expected call of ListSubscriptionChats.
+func (mr *MockchatRepositoryMockRecorder) ListSubscriptionChats(arg0, arg1, arg2, arg3 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListSubscriptionChats", reflect.TypeOf((*MockchatRepository)(nil).ListSubscriptionChats), arg0, arg1, arg2, arg3)
+}
+
+// ReadChatByUID mocks base method.
+func (m *MockchatRepository) ReadChatByUID(arg0 context.Context, arg1 int64, arg2 string) (domain.Chat, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReadChatByUID", arg0, arg1, arg2)
+	ret0, _ := ret[0].(domain.Chat)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReadChatByUID indicates an expected call of ReadChatByUID.
+func (mr *MockchatRepositoryMockRecorder) ReadChatByUID(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadChatByUID", reflect.TypeOf((*MockchatRepository)(nil).ReadChatByUID), arg0, arg1, arg2)
+}
+
 // MockmessageRepository is a mock of messageRepository interface.
 type MockmessageRepository struct {
 	ctrl     *gomock.Controller
@@ -155,7 +199,7 @@ func (m *MockmessageRepository) EXPECT() *MockmessageRepositoryMockRecorder {
 }
 
 // Create mocks base method.
-func (m *MockmessageRepository) Create(arg0 context.Context, arg1 repository.CreateMessageParams) (domain.Message, error) {
+func (m *MockmessageRepository) Create(arg0 context.Context, arg1 domain.CreateMessageParams) (domain.Message, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Create", arg0, arg1)
 	ret0, _ := ret[0].(domain.Message)
@@ -170,7 +214,7 @@ func (mr *MockmessageRepositoryMockRecorder) Create(arg0, arg1 any) *gomock.Call
 }
 
 // CreateByUUID mocks base method.
-func (m *MockmessageRepository) CreateByUUID(arg0 context.Context, arg1 repository.CreateMessageByUUIDParams) (domain.Message, error) {
+func (m *MockmessageRepository) CreateByUUID(arg0 context.Context, arg1 domain.CreateMessageByUUIDParams) (domain.Message, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateByUUID", arg0, arg1)
 	ret0, _ := ret[0].(domain.Message)

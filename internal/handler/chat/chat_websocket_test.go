@@ -91,3 +91,24 @@ func TestWebSocketHelpers(t *testing.T) {
 		t.Fatal("user entry was not removed after the last connection closed")
 	}
 }
+
+func TestNewChatSubscribesOnlyActiveParticipants(t *testing.T) {
+	hub := newChatHub()
+	makeClient := func(id int64) *chatClient {
+		return &chatClient{userID: id, chats: make(map[int64]struct{}), chatUIDs: make(map[string]int64)}
+	}
+	sender, receiver, other := makeClient(1), makeClient(2), makeClient(3)
+	hub.add(sender)
+	hub.add(receiver)
+	hub.add(other)
+	hub.subscribeParticipants(42, "chat-uid", []int64{1, 2})
+	if id, ok := sender.chatIDByUID("chat-uid"); !ok || id != 42 {
+		t.Fatal("sender not subscribed")
+	}
+	if id, ok := receiver.chatIDByUID("chat-uid"); !ok || id != 42 {
+		t.Fatal("receiver not subscribed")
+	}
+	if other.subscribed(42) {
+		t.Fatal("non-participant subscribed")
+	}
+}
