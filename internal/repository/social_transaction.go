@@ -34,7 +34,7 @@ func (t *socialTransaction) Match(ctx context.Context, id string, user int64, lo
 	if lock {
 		suffix = " FOR UPDATE OF w"
 	}
-	err := t.tx.QueryRow(ctx, socialMatchQuery+suffix, id, user).Scan(&m.Status, &m.Me, &m.Peer, &m.Accepted, &m.Continue, &m.BothGames, &m.Friends, &m.Expires, &m.Start, &m.End, &m.Final, &m.Chat, &m.Day, &m.Days)
+	err := t.tx.QueryRow(ctx, socialMatchQuery+suffix, id, user).Scan(&m.Status, &m.Me, &m.Peer, &m.Accepted, &m.Continue, &m.Friends, &m.Expires, &m.Start, &m.End, &m.Final, &m.Chat, &m.Day, &m.Days)
 	return m, normalizeSocialError(err)
 }
 func (t *socialTransaction) CloseMatch(ctx context.Context, id, status string) error {
@@ -76,7 +76,7 @@ func (t *socialTransaction) ActivateMatch(ctx context.Context, id string, room i
 	return err
 }
 
-const socialPeriod = `CASE frequency WHEN 'monthly' THEN interval '1 month' WHEN 'fortnight' THEN interval '14 days' ELSE interval '7 days' END`
+const socialPeriod = `interval '7 days'`
 
 func (t *socialTransaction) SchedulePair(ctx context.Context, a, b int64) error {
 	_, err := t.tx.Exec(ctx, socialSchedulePairQuery, a, b)
@@ -134,17 +134,16 @@ func (t *socialTransaction) CancelRelationship(ctx context.Context, id, peer int
 
 const (
 	socialLockMatchQuery = "SELECT id FROM weekly_match WHERE id=$1 FOR UPDATE"
-	socialMatchQuery     = `SELECT w.status,a.profile_id,b.profile_id,a.accepted,a.continuation,ma.games_enabled AND mb.games_enabled,
+	socialMatchQuery     = `SELECT w.status,a.profile_id,b.profile_id,a.accepted,a.continuation,
  are_friends(a.profile_id,b.profile_id),expires_at,started_at,ends_at,final_until,coalesce(c.uid::text,''),
  coalesce(floor(extract(epoch FROM now()-w.started_at)/86400)::int+1,0),
  coalesce((extract(epoch FROM w.ends_at-w.started_at)/86400)::int,0)
  FROM weekly_match w JOIN weekly_match_member a ON a.match_id=w.id JOIN weekly_match_member b ON b.match_id=w.id AND a.profile_id<>b.profile_id
- JOIN matching_settings ma ON ma.profile_id=a.profile_id JOIN matching_settings mb ON mb.profile_id=b.profile_id
  LEFT JOIN chat c ON c.id=w.chat_id WHERE w.id=$1 AND (a.profile_id=$2 OR $2=0) LIMIT 1`
 	socialCloseMatchQuery      = `UPDATE weekly_match SET status=$2,closed_at=now() WHERE id=$1 AND closed_at IS NULL`
 	socialReleaseMatchQuery    = `UPDATE weekly_match_member SET reserved=false WHERE match_id=$1`
 	socialScheduleRematchQuery = `UPDATE matching_settings SET next_at=now()+make_interval(hours=>$3)
- WHERE profile_id IN($1,$2) AND auto_rematch AND frequency<>'manual'`
+ WHERE profile_id IN($1,$2)`
 	socialIsUnblockedQuery   = "SELECT NOT is_blocked($1,$2)"
 	socialSetFinalQuery      = "UPDATE weekly_match SET status='final' WHERE id=$1"
 	socialAcceptMatchQuery   = "UPDATE weekly_match_member SET accepted=true WHERE match_id=$1 AND profile_id=$2"

@@ -7,22 +7,22 @@ import (
 
 // SocialMatch описывает состояние пары, загруженное в транзакции.
 type SocialMatch struct {
-	ID, Status                   string
-	Me, Peer                     int64
-	Accepted, BothGames, Friends bool
-	Continue                     *bool
-	Expires                      time.Time
-	Start, End, Final            *time.Time
-	Chat                         string
-	Day, Days                    int
+	ID, Status        string
+	Me, Peer          int64
+	Accepted, Friends bool
+	Continue          *bool
+	Expires           time.Time
+	Start, End, Final *time.Time
+	Chat              string
+	Day, Days         int
 }
 
 type SocialCandidate struct {
-	ID               int64
-	Mode, Goal, Pace string
-	Wait             float64
-	Recent           bool
-	Interests        []string
+	ID         int64
+	Goal, Pace string
+	Wait       float64
+	Recent     bool
+	Interests  []string
 }
 
 type SocialQuestionRow struct {

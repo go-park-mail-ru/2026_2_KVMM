@@ -33,19 +33,26 @@ const createChatQuery = `
 	INSERT INTO chat DEFAULT VALUES
 	RETURNING id`
 
-const findPrivateChatQuery = `
+const privateChatStart = `
 	SELECT cp1.chat_id
 	FROM chat_profile cp1
 	JOIN chat_profile cp2 ON cp2.chat_id = cp1.chat_id
 	WHERE cp1.profile_id = $1
-		AND cp2.profile_id = $2
+		AND cp2.profile_id = `
+
+const privateChatEnd = `
 		AND (
 			SELECT COUNT(*)
 			FROM chat_profile cp
 			WHERE cp.chat_id = cp1.chat_id
-		) = CASE WHEN $1 = $2 THEN 1 ELSE 2 END
+		) = CASE WHEN cp1.profile_id = cp2.profile_id THEN 1 ELSE 2 END
 	ORDER BY cp1.chat_id
 	LIMIT 1`
+
+const findPrivateChatQuery = privateChatStart + "$2" + privateChatEnd
+
+// Проверяем тот же чат, который будет открыт при нажатии «Написать».
+const messageAllowedQuery = `permit_message($1,p.id,(` + privateChatStart + "p.id" + privateChatEnd + `))`
 
 const upsertParticipantsQuery = `
 	INSERT INTO chat_profile (profile_id, chat_id, deleted_at)

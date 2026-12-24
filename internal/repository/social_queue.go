@@ -89,14 +89,14 @@ const (
  OR EXISTS(SELECT FROM weekly_match_member m JOIN profile p ON p.id=m.profile_id WHERE match_id=weekly_match.id
  AND (p.deleted_at IS NOT NULL OR birthday IS NULL OR NOT (` + socialEligibleAge + `)))) ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED`
 	socialClearSkippedQuery = `UPDATE matching_settings SET next_at=now()+` + socialPeriod + `,skip_next=false,requested_at=NULL
- WHERE enabled AND NOT paused AND skip_next AND next_at<=now() AND (frequency<>'manual' OR requested_at IS NOT NULL)
+ WHERE enabled AND NOT paused AND skip_next AND next_at<=now()
  AND NOT EXISTS(SELECT FROM weekly_match_member WHERE profile_id=matching_settings.profile_id AND reserved)`
-	socialCandidatesQuery = `SELECT m.profile_id,mode,goal,pace,extract(epoch FROM now()-m.updated_at)::float8,
- last_active>now()-interval '2 days',CASE WHEN use_interests THEN ARRAY(
- SELECT lower(interest_name) FROM profile_interest i WHERE i.profile_id=p.id AND deleted_at IS NULL) ELSE ARRAY[]::text[] END
+	socialCandidatesQuery = `SELECT m.profile_id,goal,pace,extract(epoch FROM now()-m.updated_at)::float8,
+ last_active>now()-interval '2 days',ARRAY(
+ SELECT lower(interest_name) FROM profile_interest i WHERE i.profile_id=p.id AND deleted_at IS NULL)
  FROM matching_settings m JOIN profile p ON p.id=m.profile_id
  WHERE m.enabled AND NOT paused AND NOT skip_next AND p.deleted_at IS NULL AND ` + socialEligibleAge + `
- AND next_at<=now() AND (frequency<>'manual' OR requested_at IS NOT NULL)
+ AND next_at<=now()
  AND NOT EXISTS(SELECT FROM weekly_match_member WHERE profile_id=p.id AND reserved)
  AND (SELECT count(*) FROM weekly_match_member a JOIN weekly_match w ON w.id=a.match_id
  WHERE profile_id=p.id AND w.created_at>now()-interval '7 days')<$1

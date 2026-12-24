@@ -205,7 +205,7 @@ const suggestionCandidatesQuery = `
  )
  SELECT p.id,p.uid,p.nickname,p.profile_name,p.surname,p.patronymic,avatar.media_path,
         c.common_count, are_friends(p.id,$1),
-        COALESCE(to_jsonb(priv)-'profile_id'-'updated_at','{}'::jsonb)
+        COALESCE(to_jsonb(priv)-'profile_id'-'updated_at','{}'::jsonb),` + messageAllowedQuery + `
  FROM candidates c JOIN profile p ON p.id=c.id AND p.deleted_at IS NULL
  LEFT JOIN profile_privacy priv ON priv.profile_id=p.id
  LEFT JOIN LATERAL (
@@ -536,9 +536,8 @@ func (r *RelationshipRepository) Suggestions(ctx context.Context, profileID int6
 		var uid pgtype.UUID
 		var name, surname, patronymic, avatar pgtype.Text
 		var count int64
-		var friend bool
-		var visibility map[string]string
-		if err = rows.Scan(&p.ID, &uid, &p.Nickname, &name, &surname, &patronymic, &avatar, &count, &friend, &visibility); err != nil {
+		var policy domain.SocialPrivacyPolicy
+		if err = rows.Scan(&p.ID, &uid, &p.Nickname, &name, &surname, &patronymic, &avatar, &count, &policy.Friend, &policy.Visibility, &policy.MessageAllowed); err != nil {
 			rows.Close()
 			return domain.RelationshipSuggestionsResponse{}, err
 		}
@@ -547,7 +546,6 @@ func (r *RelationshipRepository) Suggestions(ctx context.Context, profileID int6
 		p.Surname = textPointer(surname)
 		p.Patronymic = textPointer(patronymic)
 		p.AvatarURL = textPointer(avatar)
-		policy := domain.SocialPrivacyPolicy{Friend: friend, Visibility: visibility}
 		p = policy.ProjectShortProfile(p, "")
 		item := domain.RelationshipSuggestion{Profile: p}
 		if policy.CanView("friends") {

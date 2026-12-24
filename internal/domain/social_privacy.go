@@ -4,6 +4,7 @@ package domain
 type SocialPrivacyPolicy struct {
 	UID                          string
 	Owner, Friend, Blocked, Mine bool
+	MessageAllowed               bool
 	Nickname                     string
 	Age                          *int
 	Visibility                   map[string]string
@@ -14,8 +15,16 @@ func (p SocialPrivacyPolicy) WithPreview(preview string) SocialPrivacyPolicy {
 	if p.Owner && (preview == "friend" || preview == "public") {
 		p.Owner = false
 		p.Friend = preview == "friend"
+		p.MessageAllowed = false
 	}
 	return p
+}
+
+func (p SocialPrivacyPolicy) messageRestriction() string {
+	if p.Blocked || p.MessageAllowed || p.CanView("messages") {
+		return ""
+	}
+	return p.Visibility["messages"]
 }
 
 // CanView проверяет видимость поля для текущего зрителя.
@@ -42,6 +51,7 @@ func (p SocialPrivacyPolicy) ProjectProfile(profile Profile, preview string) Vis
 		profile.Age = p.Age
 	}
 	profile.InteractionDisabled = p.Blocked
+	profile.MessageRestriction = p.messageRestriction()
 	profile.BlockedByMe = p.Blocked && p.Mine
 	if !p.Owner {
 		profile.Email = nil
@@ -90,6 +100,7 @@ func (p SocialPrivacyPolicy) ProjectShortProfile(profile ShortProfile, preview s
 		profile.Patronymic = nil
 	}
 	profile.InteractionDisabled = p.Blocked
+	profile.MessageRestriction = p.messageRestriction()
 	profile.BlockedByMe = p.Blocked && p.Mine
 	return profile
 }

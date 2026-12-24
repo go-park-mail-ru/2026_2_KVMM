@@ -28,15 +28,22 @@ type game struct {
 }
 
 func (m match) game(ctx context.Context, tx domain.SocialTransaction, round int) (game, error) {
-	g := game{Round: round, Stage: "start"}
+	g := game{Round: round, Stage: "start", Questions: []question{}}
 	rows, e := tx.GameQuestions(ctx, m.ID, round, m.Me)
+	if e != nil {
+		return g, e
+	}
+	if len(rows) == 0 {
+		return g, nil
+	}
+	progress, e := tx.GameProgress(ctx, m.ID, round, m.Me)
 	if e != nil {
 		return g, e
 	}
 	for _, row := range rows {
 		q := question{Prompt: row.Prompt, Format: row.Format, Choices: row.Choices}
 		answers := row.Answers
-		if len(answers) == 4 {
+		if progress.Guess == 2 && len(answers) == 4 {
 			q.Reveal = answers
 			for i := 0; i < 2; i++ {
 				if answers[i] != 0 && answers[3-i] != 0 {
@@ -49,31 +56,26 @@ func (m match) game(ctx context.Context, tx domain.SocialTransaction, round int)
 		}
 		g.Questions = append(g.Questions, q)
 	}
-	if len(g.Questions) == 0 {
-		return g, nil
-	}
-	progress, e := tx.GameProgress(ctx, m.ID, round, m.Me)
-	self, guess, mine, predicted := progress.Self, progress.Guess, progress.Mine, progress.Predicted
 	switch {
-	case guess == 2:
+	case progress.Guess == 2:
 		g.Stage = "results"
-	case predicted:
+	case progress.Predicted:
 		g.Stage = "wait_results"
-	case self == 2:
+	case progress.Self == 2:
 		g.Stage = "guess"
-	case mine:
+	case progress.Mine:
 		g.Stage = "wait_self"
 	default:
 		g.Stage = "self"
 	}
-	return g, e
+	return g, nil
 }
 func (m match) available(o *options, round int) bool {
-	if !m.BothGames || !o.pair(m.Me, m.Peer, "settings") {
+	if !o.pair(m.Me, m.Peer, "settings") {
 		return false
 	}
 	if round == 0 {
-		return m.Status == "final" && time.Now().Before(*m.Final)
+		return m.Status == "final" && m.Final != nil && time.Now().Before(*m.Final)
 	}
 	return round >= 1 && round <= 6 && round < m.Days && m.Status == "active" &&
 		m.End != nil && time.Now().Before(*m.End) && m.Day == round
@@ -133,7 +135,7 @@ func (m match) play(ctx context.Context, tx domain.SocialTransaction, o *options
 		return stale
 	}
 	for i, n := range in.Answers {
-		if n < 0 || n > 4 {
+		if n < 0 || n > len(g.Questions[i].Choices) {
 			return invalid
 		}
 		if e = tx.InsertGameAnswer(ctx, m.ID, m.Me, round, i+1, in.Guess, n); e != nil {

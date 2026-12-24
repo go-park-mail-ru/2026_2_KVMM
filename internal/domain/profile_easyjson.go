@@ -422,6 +422,8 @@ func easyjson521a5691DecodeKvmmInternalDomain1(in *jlexer.Lexer, out *ShortProfi
 			}
 		case "interaction_disabled":
 			out.InteractionDisabled = bool(in.Bool())
+		case "message_restriction":
+			out.MessageRestriction = string(in.String())
 		case "blocked_by_me":
 			out.BlockedByMe = bool(in.Bool())
 		default:
@@ -481,6 +483,11 @@ func easyjson521a5691EncodeKvmmInternalDomain1(out *jwriter.Writer, in ShortProf
 		const prefix string = ",\"interaction_disabled\":"
 		out.RawString(prefix)
 		out.Bool(bool(in.InteractionDisabled))
+	}
+	if in.MessageRestriction != "" {
+		const prefix string = ",\"message_restriction\":"
+		out.RawString(prefix)
+		out.String(string(in.MessageRestriction))
 	}
 	if in.BlockedByMe {
 		const prefix string = ",\"blocked_by_me\":"
@@ -657,6 +664,8 @@ func easyjson521a5691DecodeKvmmInternalDomain3(in *jlexer.Lexer, out *Profile) {
 			}
 		case "interaction_disabled":
 			out.InteractionDisabled = bool(in.Bool())
+		case "message_restriction":
+			out.MessageRestriction = string(in.String())
 		case "blocked_by_me":
 			out.BlockedByMe = bool(in.Bool())
 		case "email":
@@ -864,6 +873,11 @@ func easyjson521a5691EncodeKvmmInternalDomain3(out *jwriter.Writer, in Profile) 
 		const prefix string = ",\"interaction_disabled\":"
 		out.RawString(prefix)
 		out.Bool(bool(in.InteractionDisabled))
+	}
+	if in.MessageRestriction != "" {
+		const prefix string = ",\"message_restriction\":"
+		out.RawString(prefix)
+		out.String(string(in.MessageRestriction))
 	}
 	if in.BlockedByMe {
 		const prefix string = ",\"blocked_by_me\":"

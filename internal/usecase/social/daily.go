@@ -17,47 +17,58 @@ var topics = [][]string{
 	{"multi|Что для тебя особенно важно в дружбе?|Юмор|Поддержка|Честность|Общие дела|Свобода", "text|Что для тебя значит быть хорошим другом?", "single|Как ты чаще всего поддерживаешь друзей?|Слушаю|Помогаю делом|Зову гулять|Отправляю что-то смешное"},
 }
 
-// Lock the pair before creating the first snapshot, including concurrent GETs.
-func (m match) dayView(ctx context.Context, tx domain.SocialTransaction) (object, error) {
-	if e := tx.LockMatch(ctx, m.ID); e != nil {
-		return nil, e
+type dailyView struct {
+	Question question `json:"question"`
+	Stage    string   `json:"stage"`
+	Mine     string   `json:"mine,omitempty"`
+	Peer     string   `json:"peer,omitempty"`
+	XP       int      `json:"xp,omitempty"`
+}
+
+func (m match) dailyQuestion(ctx context.Context, tx domain.SocialTransaction) (question, error) {
+	if m.Day < 1 || m.Day > len(topics) {
+		return question{}, stale
 	}
-	g, e := m.game(ctx, tx, m.Day)
-	if e != nil {
-		return nil, e
+	// Serialize the first read so both participants see the same question.
+	if err := tx.LockMatch(ctx, m.ID); err != nil {
+		return question{}, err
 	}
-	if g.Stage == "start" {
-		pool := topics[m.Day-1]
-		p := strings.Split(pool[rand.IntN(len(pool))], "|")
-		if p[0] == "scale" {
-			p = append(p, "1", "2", "3", "4", "5")
-		}
-		if e = tx.InsertDailyQuestion(ctx, m.ID, m.Day, p[1], p[0], p[2:]); e != nil {
-			return nil, e
-		}
-		g, e = m.game(ctx, tx, m.Day)
-		if e != nil {
-			return nil, e
-		}
+	rows, err := tx.GameQuestions(ctx, m.ID, m.Day, m.Me)
+	if err != nil {
+		return question{}, err
 	}
-	q := g.Questions[0]
-	q.Reveal = nil
-	out := object{"question": q, "stage": "self"}
-	answers, e := tx.DailyAnswers(ctx, m.ID, m.Day, m.Me, fmt.Sprint("task:", m.Day))
-	if e != nil {
-		return nil, e
+	if len(rows) > 0 {
+		row := rows[0]
+		return question{Prompt: row.Prompt, Format: row.Format, Choices: row.Choices}, nil
 	}
-	mine, peer, xp := answers.Mine, answers.Peer, answers.XP
+	pool := topics[m.Day-1]
+	p := strings.Split(pool[rand.IntN(len(pool))], "|")
+	if p[0] == "scale" {
+		p = append(p, "1", "2", "3", "4", "5")
+	}
+	q := question{Prompt: p[1], Format: p[0], Choices: p[2:]}
+	return q, tx.InsertDailyQuestion(ctx, m.ID, m.Day, q.Prompt, q.Format, q.Choices)
+}
+
+func (m match) dayView(ctx context.Context, tx domain.SocialTransaction) (dailyView, error) {
+	q, err := m.dailyQuestion(ctx, tx)
+	if err != nil {
+		return dailyView{}, err
+	}
+	answers, err := tx.DailyAnswers(ctx, m.ID, m.Day, m.Me, fmt.Sprint("task:", m.Day))
+	if err != nil {
+		return dailyView{}, err
+	}
+	out := dailyView{Question: q, Stage: "self"}
+	mine, peer := answers.Mine, answers.Peer
 	switch {
 	case mine != nil && *mine == "" || peer != nil && *peer == "":
-		out["stage"] = "skipped"
+		out.Stage = "skipped"
 	case mine != nil && peer != nil:
-		out["stage"] = "results"
-		out["mine"] = *mine
-		out["peer"] = *peer
-		out["xp"] = xp
+		out.Stage = "results"
+		out.Mine, out.Peer, out.XP = *mine, *peer, answers.XP
 	case mine != nil:
-		out["stage"] = "waiting"
+		out.Stage = "waiting"
 	}
 	return out, nil
 }
@@ -70,10 +81,10 @@ func (m match) answerDay(ctx context.Context, tx domain.SocialTransaction, o *op
 	if e != nil {
 		return e
 	}
-	if view["stage"] != "self" {
+	if view.Stage != "self" {
 		return stale
 	}
-	q := view["question"].(question)
+	q := view.Question
 	value := ""
 	if in.Action == "answer" {
 		if q.Format == "text" {
@@ -100,8 +111,11 @@ func (m match) answerDay(ctx context.Context, tx domain.SocialTransaction, o *op
 	if e = tx.InsertDailyAnswer(ctx, m.ID, m.Me, m.Day, value); e != nil {
 		return e
 	}
-	view, e = m.dayView(ctx, tx)
-	if e != nil || view["stage"] != "results" {
+	if value == "" {
+		return nil
+	}
+	answers, e := tx.DailyAnswers(ctx, m.ID, m.Day, m.Me, fmt.Sprint("task:", m.Day))
+	if e != nil || answers.Peer == nil || *answers.Peer == "" {
 		return e
 	}
 	return award(ctx, tx, m.ID, fmt.Sprint("task:", m.Day), o.values["daily_challenge_xp"])

@@ -118,7 +118,7 @@ func TestSettingsReadAndScheduling(t *testing.T) {
 	pool.ExpectQuery("SELECT pg_try_advisory_xact_lock").WillReturnRows(pgxmock.NewRows([]string{"locked"}).AddRow(true))
 	pool.ExpectQuery("SELECT id::text FROM weekly_match").WillReturnRows(pgxmock.NewRows([]string{"id"}))
 	pool.ExpectExec("UPDATE matching_settings SET next_at").WillReturnResult(pgxmock.NewResult("UPDATE", 0))
-	pool.ExpectQuery("SELECT m.profile_id,mode,goal,pace").WithArgs(3).WillReturnRows(pgxmock.NewRows([]string{"id", "mode", "goal", "pace", "wait", "recent", "interests"}))
+	pool.ExpectQuery("SELECT m.profile_id,goal,pace").WithArgs(3).WillReturnRows(pgxmock.NewRows([]string{"id", "goal", "pace", "wait", "recent", "interests"}))
 	pool.ExpectCommit()
 	if err = s.tick(ctx); err != nil {
 		t.Fatalf("empty scheduler: %v", err)
@@ -209,7 +209,7 @@ func TestWeeklyActionDeclineAndUnknown(t *testing.T) {
 	var cont *bool
 	var date *time.Time
 	matchRow := func() *pgxmock.Rows {
-		return pgxmock.NewRows([]string{"status", "me", "peer", "accepted", "continuation", "games", "friends", "expires", "start", "end", "final", "chat", "day", "days"}).AddRow("pending", int64(1), int64(2), false, cont, false, false, time.Now().Add(time.Hour), date, date, date, "", 0, 0)
+		return pgxmock.NewRows([]string{"status", "me", "peer", "accepted", "continuation", "friends", "expires", "start", "end", "final", "chat", "day", "days"}).AddRow("pending", int64(1), int64(2), false, cont, false, time.Now().Add(time.Hour), date, date, date, "", 0, 0)
 	}
 	pool.ExpectBegin()
 	pool.ExpectQuery("SELECT w.status,a.profile_id").WithArgs(uid, int64(1)).WillReturnRows(matchRow())
