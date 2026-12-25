@@ -67,6 +67,10 @@ func (c *Cache) Runtime(userID int64) map[string]any {
 			result[prefix+name] = value
 		}
 		for name, flag := range scope.Flags {
+			if prefix+name == "frontend.demo_feed" {
+				result[prefix+name] = c.Presentation(userID)
+				continue
+			}
 			result[prefix+name] = domain.FlagEnabled(flag, userID, scope.Scope, name)
 		}
 	}

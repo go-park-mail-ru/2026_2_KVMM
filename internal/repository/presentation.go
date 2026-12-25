@@ -3,14 +3,20 @@ package repository
 import (
 	"context"
 	"errors"
+	"strconv"
+
 	"github.com/jackc/pgx/v5"
 	"kvmm/internal/domain"
-	"strconv"
 )
 
 // A snapshot spans the decision, the full repost chain and its attachments.
 func (r *PostRepository) PresentationPage(ctx context.Context, status, cursor string, limit int, viewer int64) (domain.PresentationPage, error) {
 	page := domain.PresentationPage{Posts: []domain.Post{}, Versions: map[string]string{}}
+	if status == "pending" || status == "approved" {
+		if err := r.approveHostPosts(ctx); err != nil {
+			return page, err
+		}
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return page, err
@@ -21,10 +27,16 @@ func (r *PostRepository) PresentationPage(ctx context.Context, status, cursor st
 	}
 	err = tx.QueryRow(ctx, "SELECT uid::text FROM presentation").Scan(&page.Session)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if status == "users" {
+			return r.presentationUsers(ctx, tx, page, cursor, limit)
+		}
 		return page, nil
 	}
 	if err != nil {
 		return page, err
+	}
+	if status == "users" {
+		return r.presentationUsers(ctx, tx, page, cursor, limit)
 	}
 	if status == "blocked" {
 		rows, e := tx.Query(ctx, "SELECT author,label FROM presentation_block")
@@ -119,6 +131,7 @@ func (r *PostRepository) PresentationPage(ctx context.Context, status, cursor st
 	}
 	return page, nil
 }
+
 func presentationCursor(s string) int64 {
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n <= 0 {
@@ -134,7 +147,7 @@ func (r *PostRepository) Moderate(ctx context.Context, a domain.PresentationActi
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(79421017)"); err != nil {
+	if err = lockPresentation(ctx, tx); err != nil {
 		return err
 	}
 	var session string
@@ -147,6 +160,13 @@ func (r *PostRepository) Moderate(ctx context.Context, a domain.PresentationActi
 	switch a.Action {
 	case "start":
 		_, err = tx.Exec(ctx, "INSERT INTO presentation(after_id) SELECT coalesce(max(id),0) FROM post")
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO presentation_decision(session_uid, post_id, version, approved)
+ SELECT s.uid, q.root, q.version, true FROM presentation_queue q
+ JOIN post p ON p.id=q.root CROSS JOIN presentation s
+ WHERE p.id <= s.after_id AND p.created_at <= s.started_at ORDER BY q.root`)
 	case "end":
 		_, err = tx.Exec(ctx, "DELETE FROM presentation")
 	case "unblock":
@@ -157,20 +177,24 @@ func (r *PostRepository) Moderate(ctx context.Context, a domain.PresentationActi
 		if tag.RowsAffected() != 1 {
 			return domain.ErrPresentationConflict
 		}
-	case "block":
+	case "block", "block_user":
 		// Resolve the author on the server, including authors of originals.
 		var key int64
 		var label string
-		err = tx.QueryRow(ctx, `SELECT coalesce(-p.author_community_id,p.author_profile_id),coalesce(c.community_name,u.nickname)
+		if a.Action == "block_user" {
+			err = tx.QueryRow(ctx, `SELECT id,nickname FROM profile WHERE uid=$1::uuid AND deleted_at IS NULL`, a.UID).Scan(&key, &label)
+		} else {
+			err = tx.QueryRow(ctx, `SELECT coalesce(-p.author_community_id,p.author_profile_id),coalesce(c.community_name,u.nickname)
  FROM post p LEFT JOIN profile u ON u.id=p.author_profile_id LEFT JOIN community c ON c.id=p.author_community_id
  WHERE p.uid=$1::uuid`, a.UID).Scan(&key, &label)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrPresentationConflict
 		}
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "DELETE FROM presentation_decision WHERE post_id IN (SELECT root FROM presentation_queue WHERE $1=ANY(authors))", key)
+		_, err = tx.Exec(ctx, "DELETE FROM presentation_decision WHERE post_id IN (SELECT root FROM presentation_queue WHERE $1=ANY(authors) AND root > (SELECT after_id FROM presentation))", key)
 		if err != nil {
 			return err
 		}
@@ -205,6 +229,9 @@ func (r *PostRepository) Moderate(ctx context.Context, a domain.PresentationActi
 
 func (r *PostRepository) PresentationUpdate(ctx context.Context) (domain.PresentationUpdate, error) {
 	var u domain.PresentationUpdate
+	if err := r.approveHostPosts(ctx); err != nil {
+		return u, err
+	}
 	err := r.pool.QueryRow(ctx, `SELECT coalesce((SELECT uid::text FROM presentation),''),
  coalesce(jsonb_object_agg(uid,ticket::text||'.'||version) FILTER(WHERE status='approved'),'{}'),
  md5(coalesce(string_agg(uid::text||version||status,',' ORDER BY root),'')||

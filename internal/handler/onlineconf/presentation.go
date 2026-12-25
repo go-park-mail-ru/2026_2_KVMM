@@ -65,7 +65,7 @@ func (h *Handler) Presentation(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	status := q.Get("status")
-	if status != "approved" && status != "blocked" {
+	if status != "approved" && status != "blocked" && status != "users" {
 		status = "pending"
 	}
 	page, err := p.store.PresentationPage(ctx, status, q.Get("cursor"), 30, 0)
