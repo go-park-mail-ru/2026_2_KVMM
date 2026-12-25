@@ -16,6 +16,7 @@ import (
 
 	onlineconfv1 "kvmm/api/gen/onlineconf/v1"
 	"kvmm/internal/authgrpc"
+	"kvmm/internal/communitygrpc"
 	"kvmm/internal/config"
 	onlineconfhandler "kvmm/internal/handler/onlineconf"
 	"kvmm/internal/logging"
@@ -116,6 +117,12 @@ func main() {
 
 	stickerRepo := repository.NewStickerRepository(database)
 	adminHandler := onlineconfhandler.NewHandler(adminUseCase)
+	communities, err := communitygrpc.Dial(dialTarget(cfg.Community.GRPCAddr, "community"))
+	if err != nil {
+		logger.Fatal("community client", zap.Error(err))
+	}
+	defer communities.Close()
+	adminHandler.SetPresentation(adminUseCase, repository.NewPostRepository(database, profilesClient, communities))
 	adminHandler.SetStickers(stickerusecase.NewAdministration(adminUseCase, stickerusecase.NewAdmin(stickerRepo, storage.StickerDirectory(cfg.Media.Dir)), stickerRepo))
 	server := &http.Server{
 		Addr:              cfg.OnlineConf.HTTPAddr,

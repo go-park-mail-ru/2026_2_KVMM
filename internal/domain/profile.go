@@ -23,6 +23,7 @@ type Profile struct {
 	Nickname            string     `json:"nickname" example:"ivan_petrov"`
 	Age                 *int       `json:"age,omitempty"`
 	InteractionDisabled bool       `json:"interaction_disabled,omitempty"`
+	MessageRestriction  string     `json:"message_restriction,omitempty"`
 	BlockedByMe         bool       `json:"blocked_by_me,omitempty"`
 	Email               *string    `json:"email,omitempty" example:"ivan@example.com"`
 	PhoneNumber         *string    `json:"phone_number,omitempty" example:"+79999999999"`
@@ -51,6 +52,7 @@ type ShortProfile struct {
 	Patronymic          *string `json:"patronymic,omitempty" example:"Иванович"`
 	AvatarURL           *string `json:"avatar_url,omitempty" example:"/api/media/avatar1.png"`
 	InteractionDisabled bool    `json:"interaction_disabled,omitempty"`
+	MessageRestriction  string  `json:"message_restriction,omitempty"`
 	BlockedByMe         bool    `json:"blocked_by_me,omitempty"`
 }
 

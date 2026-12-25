@@ -159,6 +159,7 @@ func newUserRouter(profileHandler *profile.ProfileHandler, chatHandler *chat.Cha
 	}
 	router.PathPrefix("/api/media/").Handler(http.StripPrefix("/api/media/", http.FileServer(http.Dir(cfg.Media.Dir))))
 	router.HandleFunc("/api/chats/list", chatHandler.List).Methods(http.MethodGet)
+	router.HandleFunc("/api/chats/detail", chatHandler.Detail).Methods(http.MethodGet)
 	router.HandleFunc("/api/chats/messages", chatHandler.Messages).Methods(http.MethodGet)
 	router.HandleFunc("/api/chats/send", chatHandler.Send).Methods(http.MethodPost)
 	router.HandleFunc("/api/chats/create", chatHandler.Create).Methods(http.MethodPost)

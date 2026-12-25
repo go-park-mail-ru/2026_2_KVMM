@@ -158,7 +158,7 @@ components:
                     type: object
                     properties:
                       stage: {type: string, enum: [start, self, wait_self, guess, wait_results, results]}
-                      questions: {type: array, nullable: true, items: {type: object}}
+                      questions: {type: array, items: {type: object}}
   schemas:
     general:
       type: object
@@ -201,12 +201,12 @@ components:
       type: object
       properties:
         enabled: { type: boolean, default: false }
-        frequency: { type: string, enum: [weekly, fortnight, monthly, manual] }
-        mode: { type: string, enum: [similar, mixed, surprise] }
+        frequency: { type: string, enum: [weekly, fortnight, monthly, manual], deprecated: true }
+        mode: { type: string, enum: [similar, mixed, surprise], deprecated: true }
         goal: { type: string, enum: [friend, interests, talk] }
         pace: { type: string, enum: [daily, slow, often] }
-        auto_rematch: { type: boolean, default: true }
-        games_enabled: { type: boolean, default: true }
+        auto_rematch: { type: boolean, default: true, deprecated: true }
+        games_enabled: { type: boolean, deprecated: true, description: "Устаревшее поле. Вопросы дня и финал доступны независимо от значения." }
         paused: { type: boolean, default: false }
         skip_next: { type: boolean, default: false }
-        use_interests: { type: boolean, default: true }
+        use_interests: { type: boolean, default: true, deprecated: true }

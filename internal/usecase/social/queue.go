@@ -91,12 +91,6 @@ func score(a, b candidate) float64 {
 	}
 	j := float64(common) / float64(max(1, len(a.Interests)+len(b.Interests)-common))
 	value := j + float64(min(common, 5))*.04
-	switch a.Mode {
-	case "mixed":
-		value = 1 - abs(j-.5)*2
-	case "surprise":
-		value = .5 - j*.35
-	}
 	if a.Goal == b.Goal {
 		value += .2
 	}
@@ -107,12 +101,6 @@ func score(a, b candidate) float64 {
 		value += .1
 	}
 	return value + min(b.Wait/604800, .25)
-}
-func abs(n float64) float64 {
-	if n < 0 {
-		return -n
-	}
-	return n
 }
 func pair(ctx context.Context, tx domain.SocialTransaction, pool []candidate, o *options) error {
 	// At most eight anchor queries against an indexed and bounded candidate set per pass.

@@ -2,6 +2,26 @@ package domain
 
 import "testing"
 
+func TestMessageRestriction(t *testing.T) {
+	p := SocialPrivacyPolicy{Visibility: map[string]string{"messages": "friends"}}
+	if p.ProjectProfile(Profile{}, "").Profile.MessageRestriction != "friends" ||
+		p.ProjectShortProfile(ShortProfile{}, "").MessageRestriction != "friends" {
+		t.Fatal("strangers must see the friends-only restriction")
+	}
+	p.Friend = true
+	if p.ProjectProfile(Profile{}, "").Profile.MessageRestriction != "" {
+		t.Fatal("friends can write")
+	}
+	p.Visibility["messages"] = "nobody"
+	if p.ProjectShortProfile(ShortProfile{}, "").MessageRestriction != "nobody" {
+		t.Fatal("messages disabled for everyone")
+	}
+	p.MessageAllowed = true
+	if p.ProjectProfile(Profile{}, "").Profile.MessageRestriction != "" {
+		t.Fatal("active weekly chat allows messages")
+	}
+}
+
 func TestSocialPrivacyVisibility(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

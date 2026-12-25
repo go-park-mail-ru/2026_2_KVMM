@@ -97,7 +97,7 @@ func main() {
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
 			Config:      cfg,
 			ServiceName: "posts",
-			Feed:        feed.NewFeedHandler(feedUseCase),
+			Feed:        feed.NewFeedHandler(feedUseCase).WithPresentation(runtime.Presentation, postRepository),
 			Posts:       posts.NewPostHandler(postUseCase),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

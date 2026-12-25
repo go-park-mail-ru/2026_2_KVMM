@@ -72,8 +72,14 @@ func TestWeeklyGameStages(t *testing.T) {
 			pool.ExpectQuery("SELECT prompt,format").WithArgs("id", 1, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"prompt", "format", "choices", "answers"}).AddRow("Question", "single", []string{"a", "b"}, []int{1, 2, 2, 1}))
 			pool.ExpectQuery("SELECT count\\(DISTINCT profile_id\\)").WithArgs("id", 1, int64(1)).WillReturnRows(pgxmock.NewRows([]string{"self", "guess", "mine", "predicted"}).AddRow(tc.self, tc.guess, tc.mine, tc.predicted))
 			g, err := m.game(ctx, tx, 1)
-			if err != nil || g.Stage != tc.stage || g.Hits != 2 || g.Total != 2 || len(g.Questions) != 1 {
+			if err != nil || g.Stage != tc.stage || len(g.Questions) != 1 {
 				t.Fatalf("game=%+v err=%v", g, err)
+			}
+			if tc.stage == "results" && (g.Hits != 2 || g.Total != 2 || len(g.Questions[0].Reveal) != 4) {
+				t.Fatal("missing final results")
+			}
+			if tc.stage != "results" && (g.Hits != 0 || g.Total != 0 || len(g.Questions[0].Reveal) != 0) {
+				t.Fatal("answers leaked before both participants finished")
 			}
 		})
 	}
@@ -83,7 +89,7 @@ func TestWeeklyMatchState(t *testing.T) {
 	future := now.Add(time.Hour)
 	past := now.Add(-time.Hour)
 	enabled := &options{flags: domain.OnlineConfSnapshot{Flags: map[string]domain.OnlineConfFlagSnapshot{"settings": {Rollout: 100}}}}
-	m := match{Me: 1, Peer: 2, BothGames: true, Status: "active", Day: 1, Days: 7, End: &future, Final: &future}
+	m := match{Me: 1, Peer: 2, Status: "active", Day: 1, Days: 7, End: &future, Final: &future}
 	if !m.available(enabled, 1) || m.available(enabled, 2) || m.available(enabled, 7) || m.available(enabled, 0) {
 		t.Fatal("daily availability")
 	}
@@ -110,7 +116,6 @@ func TestWeeklyMatchState(t *testing.T) {
 func expectDailyView(pool pgxmock.PgxPoolIface, id string, me int64, format string, choices []string, mine, peer *string) {
 	pool.ExpectExec("SELECT id FROM weekly_match WHERE id=").WithArgs(id).WillReturnResult(pgxmock.NewResult("SELECT", 1))
 	pool.ExpectQuery("SELECT prompt,format").WithArgs(id, 1, me).WillReturnRows(pgxmock.NewRows([]string{"prompt", "format", "choices", "answers"}).AddRow("Question", format, choices, []int{}))
-	pool.ExpectQuery("SELECT count\\(DISTINCT profile_id\\)").WithArgs(id, 1, me).WillReturnRows(pgxmock.NewRows([]string{"self", "guess", "mine", "predicted"}).AddRow(0, 0, false, false))
 	pool.ExpectQuery("SELECT max\\(coalesce").WithArgs(id, 1, me, "task:1").WillReturnRows(pgxmock.NewRows([]string{"mine", "peer", "xp"}).AddRow(mine, peer, 10))
 }
 func TestDailyQuestionViewsAndAnswers(t *testing.T) {
@@ -127,10 +132,10 @@ func TestDailyQuestionViewsAndAnswers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			expectDailyView(pool, "id", 1, "text", nil, tc.mine, tc.peer)
 			out, err := m.dayView(ctx, tx)
-			if err != nil || out["stage"] != tc.stage {
+			if err != nil || out.Stage != tc.stage {
 				t.Fatalf("view=%v err=%v", out, err)
 			}
-			if tc.stage == "results" && (out["mine"] != "Yes" || out["peer"] != "No" || out["xp"] != 10) {
+			if tc.stage == "results" && (out.Mine != "Yes" || out.Peer != "No" || out.XP != 10) {
 				t.Fatalf("answers=%v", out)
 			}
 		})
@@ -158,7 +163,7 @@ func TestDailyQuestionViewsAndAnswers(t *testing.T) {
 	}
 	expectDailyView(pool, "id", 1, "text", nil, nil, nil)
 	pool.ExpectExec("INSERT INTO weekly_answer").WithArgs("id", int64(1), 1, "Hello").WillReturnResult(pgxmock.NewResult("INSERT", 1))
-	expectDailyView(pool, "id", 1, "text", nil, &yes, nil)
+	pool.ExpectQuery("SELECT max\\(coalesce").WithArgs("id", 1, int64(1), "task:1").WillReturnRows(pgxmock.NewRows([]string{"mine", "peer", "xp"}).AddRow(&yes, nil, 0))
 	if err := m.answerDay(ctx, tx, opts, input{Action: "answer", Text: "  Hello  "}); err != nil {
 		t.Fatalf("answer: %v", err)
 	}
@@ -169,15 +174,12 @@ func TestDailyQuestionViewsAndAnswers(t *testing.T) {
 func TestWeeklyPairingAndRanking(t *testing.T) {
 	ctx, pool, tx := mockWeeklyTx(t)
 	opts := &options{values: map[string]int{"repeat_pair_cooldown_days": 90, "offer_ttl_hours": 24}}
-	candidates := []candidate{{ID: 1, Interests: []string{"go"}, Mode: "mixed"}, {ID: 2, Interests: []string{"go"}, Mode: "surprise"}, {ID: 3, Interests: []string{"books"}}}
-	pool.ExpectQuery("SELECT b FROM unnest").WithArgs(int64(1), []int64{2, 3}, 90).WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(2)))
+	candidates := []candidate{{ID: 1, Interests: []string{"go"}}, {ID: 2, Interests: []string{"go"}}, {ID: 3, Interests: []string{"books"}}}
+	pool.ExpectQuery("SELECT b FROM unnest").WithArgs(int64(1), []int64{2, 3}, 90).WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(2)).AddRow(int64(3)))
 	pool.ExpectExec("WITH offer AS").WithArgs(24, []int64{1, 2}).WillReturnResult(pgxmock.NewResult("INSERT", 2))
 	pool.ExpectExec("UPDATE matching_settings SET requested_at").WithArgs(int64(1), int64(2)).WillReturnResult(pgxmock.NewResult("UPDATE", 2))
 	if err := pair(ctx, tx, candidates, opts); err != nil {
 		t.Fatal(err)
-	}
-	if abs(-2) != 2 || abs(2) != 2 || score(candidate{Mode: "mixed"}, candidate{}) <= 0 {
-		t.Fatal("ranking")
 	}
 }
 
@@ -215,7 +217,6 @@ func TestWeeklyActionsAndFinalization(t *testing.T) {
 	if err := m.finish(ctx, tx, opts, false); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
-	m.BothGames = true
 	expectSafe(pool, 1, 2, true)
 	if err := m.play(ctx, tx, opts, input{Round: 0, Action: "unexpected"}); !errors.Is(err, invalid) {
 		t.Fatalf("invalid action: %v", err)

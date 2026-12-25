@@ -30,6 +30,15 @@ func New(fetch func(context.Context, domain.OnlineConfScope) (domain.OnlineConfS
 	return &Cache{fetch: fetch}
 }
 
+func (c *Cache) Presentation(userID int64) bool {
+	current := c.current.Load()
+	if current == nil || userID <= 0 {
+		return false
+	}
+	f := current.frontend.Flags["demo_feed"]
+	return f.Rollout == 0 && len(f.IncludeIDs) == 1 && f.IncludeIDs[0] == userID
+}
+
 func (c *Cache) Values(userID int64) Values {
 	return c.current.Load().values(userID)
 }
@@ -58,6 +67,10 @@ func (c *Cache) Runtime(userID int64) map[string]any {
 			result[prefix+name] = value
 		}
 		for name, flag := range scope.Flags {
+			if prefix+name == "frontend.demo_feed" {
+				result[prefix+name] = c.Presentation(userID)
+				continue
+			}
 			result[prefix+name] = domain.FlagEnabled(flag, userID, scope.Scope, name)
 		}
 	}

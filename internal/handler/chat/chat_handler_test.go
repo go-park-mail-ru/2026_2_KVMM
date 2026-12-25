@@ -29,7 +29,10 @@ func newChatHandler(t *testing.T) *ChatHandler {
 	session.EXPECT().Read("session").Return(int64(7), "csrf", nil).AnyTimes()
 	session.EXPECT().ValidateCSRF("session", "csrf").Return(nil).AnyTimes()
 	chats.EXPECT().CreateByUUID(gomock.Any(), int64(7), gomock.Any()).Return(domain.Chat{ID: 1, UID: "550e8400-e29b-41d4-a716-446655440000"}, nil).AnyTimes()
+	chats.EXPECT().ActiveParticipantIDs(gomock.Any(), int64(1)).Return([]int64{7, 8}, nil).AnyTimes()
+	chats.EXPECT().ReadChatByUID(gomock.Any(), int64(7), "550e8400-e29b-41d4-a716-446655440000").Return(domain.Chat{ID: 1, UID: "550e8400-e29b-41d4-a716-446655440000"}, nil).AnyTimes()
 	chats.EXPECT().ListChatsByUUID(gomock.Any(), int64(7), gomock.Any(), gomock.Any()).Return(domain.ChatsResponse{Chats: []domain.Chat{{ID: 1, UID: "550e8400-e29b-41d4-a716-446655440000"}}}, nil).AnyTimes()
+	chats.EXPECT().ListSubscriptionChats(gomock.Any(), int64(7), gomock.Any(), gomock.Any()).Return(domain.ChatsResponse{Chats: []domain.Chat{{ID: 1, UID: "550e8400-e29b-41d4-a716-446655440000"}}}, nil).AnyTimes()
 	chats.EXPECT().IsParticipantByUUID(gomock.Any(), gomock.Any(), int64(7)).Return(nil).AnyTimes()
 	messages.EXPECT().ListMessagesByUUID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(domain.MessagesResponse{ChatUID: "550e8400-e29b-41d4-a716-446655440000"}, nil).AnyTimes()
 	messages.EXPECT().CreateByUUID(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, params repository.CreateMessageByUUIDParams) (domain.Message, error) {
@@ -72,6 +75,12 @@ func TestChatHandlers(t *testing.T) {
 	h.List(w, chatRequest(http.MethodGet, "/api/chats/list", ""))
 	if w.Code != http.StatusOK {
 		t.Fatalf("List() status = %d", w.Code)
+	}
+
+	w = httptest.NewRecorder()
+	h.Detail(w, chatRequest(http.MethodGet, "/api/chats/detail?chat_uid=550e8400-e29b-41d4-a716-446655440000", ""))
+	if w.Code != http.StatusOK {
+		t.Fatalf("Detail() status = %d", w.Code)
 	}
 
 	w = httptest.NewRecorder()

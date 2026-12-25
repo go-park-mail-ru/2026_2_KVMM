@@ -15,7 +15,7 @@ func TestVisibleInterestsAndSubscriptions(t *testing.T) {
 	ctx := context.Background()
 	pool := newMockPool(t)
 	policyRows := func(owner, friend, blocked bool, visibility map[string]string) *pgxmock.Rows {
-		return pgxmock.NewRows([]string{"uid", "owner", "friend", "blocked", "mine", "nickname", "age", "visibility"}).AddRow(uid, owner, friend, blocked, false, "name", nil, visibility)
+		return pgxmock.NewRows([]string{"uid", "owner", "friend", "blocked", "mine", "nickname", "age", "visibility", "allowed"}).AddRow(uid, owner, friend, blocked, false, "name", nil, visibility, true)
 	}
 	pool.ExpectQuery(queryPattern(listInterestsProfileQuery)).WithArgs(uid).WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(7)))
 	pool.ExpectQuery(queryPattern(listInterestsQuery)).WithArgs(int64(7)).WillReturnRows(pgxmock.NewRows([]string{"uid", "name", "created_at"}).AddRow(pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, "private", time.Now()))
